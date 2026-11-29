@@ -102,7 +102,7 @@ BEGIN
   -- Cleanup check
   INSERT INTO public.rate_limit_log (key, resource, created_at)
   VALUES ('old-key', 'pg-val-test', now() - interval '2 hours');
-  SELECT public.cleanup_rate_limit_log(interval '1 hour') INTO _purged;
+  SELECT public.cleanup_rate_limit_log(3600) INTO _purged;
   IF _purged < 1 THEN
     RAISE EXCEPTION 'FAIL: cleanup_rate_limit_log did not remove expired rows';
   END IF;
