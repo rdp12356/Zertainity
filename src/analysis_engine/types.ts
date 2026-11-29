@@ -282,11 +282,13 @@ export interface AnalysisResult {
   college_recommendations: CollegeRecommendation[];
   insights: Insight[];
   data_completeness: DataCompleteness;
-  ai_explanation?: {
-    overview: string;
-    key_advice: string;
-    strengths_summary: string;
-  };
+  ai_explanation?:
+    | string
+    | {
+        overview: string;
+        key_advice: string;
+        strengths_summary: string;
+      };
   methodology: {
     calculated_result: string;
     prediction: string;

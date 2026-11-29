@@ -4,7 +4,7 @@
 
 
 import { useState, useEffect, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import { User } from "@supabase/supabase-js";
 import {
@@ -93,6 +93,12 @@ const Settings = () => {
   const [userRoles, setUserRoles] = useState<string[]>([]);
   const [exporting, setExporting] = useState(false);
   const [clearingHistory, setClearingHistory] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [reauthingOAuth, setReauthingOAuth] = useState(false);
+  const [authNowMs, setAuthNowMs] = useState(() => Date.now());
   const [compareMode, setCompareMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
@@ -156,6 +162,15 @@ const Settings = () => {
       loadProfile(session.user.id);
       loadHistory(session.user.id);
       loadRoles(session.user.id);
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("reauth") === "delete") {
+        setAuthNowMs(Date.now());
+        setActiveSection("security");
+        setDeleteConfirmText("");
+        setDeletePassword("");
+        setDeleteDialogOpen(true);
+        navigate("/settings", { replace: true });
+      }
     });
     return () => subscription.unsubscribe();
   }, [navigate, loadProfile, loadHistory, loadRoles]);
@@ -215,11 +230,28 @@ const Settings = () => {
     if (!user) return;
     setExporting(true);
     try {
-      const [{ data: prof }, { data: hist }] = await Promise.all([
-        supabase.from("user_profiles").select("*").eq("id", user.id).single(),
+      const [
+        { data: prof, error: profErr },
+        { data: hist, error: histErr },
+        { data: saved, error: savedErr },
+        { data: shared, error: sharedErr },
+      ] = await Promise.all([
+        supabase.from("user_profiles").select("*").eq("id", user.id).maybeSingle(),
         supabase.from("career_history").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
+        supabase.from("user_saved_careers").select("career_slug, created_at").eq("user_id", user.id).order("created_at", { ascending: false }),
+        supabase.from("shared_results").select("slug, education_level, top_recommendation, top_match_percent, created_at").eq("user_id", user.id).order("created_at", { ascending: false }),
       ]);
-      const blob = new Blob([JSON.stringify({ profile: prof, career_history: hist, email: user.email, exported_at: new Date().toISOString() }, null, 2)], { type: "application/json" });
+      if (profErr || histErr || savedErr || sharedErr) {
+        throw new Error("Could not read all account records");
+      }
+      const blob = new Blob([JSON.stringify({
+        profile: prof,
+        career_history: hist ?? [],
+        saved_careers: saved ?? [],
+        shared_results: shared ?? [],
+        email: user.email,
+        exported_at: new Date().toISOString(),
+      }, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a"); a.href = url; a.download = `zertainity-data-${Date.now()}.json`; a.click();
       URL.revokeObjectURL(url);
@@ -238,6 +270,104 @@ const Settings = () => {
       toast({ title: "History cleared", description: "All career assessments have been removed." });
     } catch { toast({ title: "Failed to clear", variant: "destructive" }); }
     finally { setClearingHistory(false); }
+  };
+
+  const rawProvider = (user?.app_metadata?.provider || "email").toLowerCase();
+  const isOAuthAccount = rawProvider !== "email";
+  const authProvider =
+    rawProvider === "google" ? "Google" :
+    rawProvider === "github" ? "GitHub" :
+    rawProvider === "email" ? "Email" :
+    rawProvider.charAt(0).toUpperCase() + rawProvider.slice(1);
+  const lastSignInMs = user?.last_sign_in_at ? Date.parse(user.last_sign_in_at) : NaN;
+  const hasFreshInteractiveAuth = !Number.isNaN(lastSignInMs) && authNowMs - lastSignInMs < 4.5 * 60 * 1000;
+
+  useEffect(() => {
+    if (!deleteDialogOpen) return;
+    const id = setInterval(() => setAuthNowMs(Date.now()), 5000);
+    return () => clearInterval(id);
+  }, [deleteDialogOpen]);
+
+  const handleOAuthReauth = async () => {
+    if (!user || !isOAuthAccount) return;
+    setReauthingOAuth(true);
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: rawProvider as "google" | "github",
+        options: {
+          redirectTo: `${window.location.origin}/settings?reauth=delete`,
+          queryParams: rawProvider === "google" ? { prompt: "login" } : undefined,
+        },
+      });
+      if (error) throw error;
+    } catch (err: any) {
+      toast({
+        title: "Re-authentication failed",
+        description: err?.message || `Unable to re-authenticate with ${authProvider}.`,
+        variant: "destructive",
+      });
+      setReauthingOAuth(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!user || deleteConfirmText !== "DELETE") return;
+    if (!isOAuthAccount && !deletePassword) {
+      toast({ title: "Password required", description: "Please enter your current password to confirm deletion.", variant: "destructive" });
+      return;
+    }
+    if (isOAuthAccount && !hasFreshInteractiveAuth) {
+      toast({ title: "Re-authentication required", description: `Please re-authenticate with ${authProvider} before deleting your account.`, variant: "destructive" });
+      return;
+    }
+    setDeletingAccount(true);
+    try {
+      if (!isOAuthAccount && user.email) {
+        const { error: reauthErr } = await supabase.auth.signInWithPassword({
+          email: user.email,
+          password: deletePassword,
+        });
+        if (reauthErr) {
+          throw new Error("Current password is incorrect. Reauthentication failed.");
+        }
+      }
+      const confirmationNonce = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const { data, error } = await supabase.functions.invoke("delete-own-account", {
+        body: { confirmText: "DELETE", confirmationNonce },
+      });
+      if (error || data?.error) {
+        let serverError = data?.error || "";
+        const ctx = (error as { context?: Response } | null)?.context;
+        if (!serverError && ctx && typeof ctx.json === "function") {
+          try {
+            const payload = await ctx.json() as { error?: string };
+            if (payload?.error) serverError = payload.error;
+          } catch { /* ignore non-JSON body */ }
+        }
+        throw new Error(serverError || error?.message || "Failed to delete account");
+      }
+      await supabase.auth.signOut({ scope: "local" });
+      localStorage.removeItem("z_impersonate_user_id");
+      localStorage.removeItem("z_impersonate_user_email");
+      localStorage.removeItem("z_impersonate_profile");
+      setDeleteDialogOpen(false);
+      setDeletePassword("");
+      toast({
+        title: "Account deleted",
+        description: "Your account and personal data have been permanently removed.",
+      });
+      navigate("/");
+    } catch (err: any) {
+      toast({
+        title: "Account deletion failed",
+        description: err?.message || "Unable to delete your account right now. Contact privacy@zertainity.in.",
+        variant: "destructive",
+      });
+    } finally {
+      setDeletingAccount(false);
+    }
   };
 
   /** Builds and generates one history-entry PDF; shared by single + batch flows. Throws on failure. */
@@ -738,7 +868,6 @@ const Settings = () => {
 
   const memberSince = user?.created_at ? new Date(user.created_at).toLocaleDateString("en-IN", { month: "long", year: "numeric" }) : "";
   const lastSignIn = user?.last_sign_in_at ? new Date(user.last_sign_in_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
-  const authProvider = user?.app_metadata?.provider === "google" ? "Google" : "Email";
   const initials = (profile.display_name || user?.email || "U").slice(0, 2).toUpperCase();
 
   const NAV_ITEMS: { key: SettingsSection; label: string; icon: React.ReactNode; desc: string }[] = [
@@ -914,12 +1043,12 @@ const Settings = () => {
                     <CardDescription>Set a new password for your account. Must be at least 6 characters.</CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    {authProvider === "Google" ? (
+                    {isOAuthAccount ? (
                       <div className="flex items-start gap-3 rounded-lg bg-muted/50 border border-border/40 p-4">
                         <Shield className="h-5 w-5 text-muted-foreground mt-0.5 shrink-0" />
                         <div>
-                          <p className="text-sm font-medium">Managed by Google</p>
-                          <p className="text-xs text-muted-foreground mt-0.5">Your account uses Google OAuth. Password is managed through your Google account settings.</p>
+                          <p className="text-sm font-medium">Managed by {authProvider}</p>
+                          <p className="text-xs text-muted-foreground mt-0.5">Your account uses {authProvider} OAuth. Password is managed through your {authProvider} account settings.</p>
                         </div>
                       </div>
                     ) : (
@@ -948,7 +1077,7 @@ const Settings = () => {
                     <CardTitle className="text-lg text-destructive">Danger Zone</CardTitle>
                     <CardDescription>Irreversible account actions.</CardDescription>
                   </CardHeader>
-                  <CardContent>
+                  <CardContent className="space-y-3">
                     <div className="flex items-center justify-between rounded-lg border border-destructive/20 bg-destructive/5 p-4">
                       <div>
                         <p className="text-sm font-medium">Sign out of all devices</p>
@@ -958,8 +1087,95 @@ const Settings = () => {
                         Sign Out
                       </Button>
                     </div>
+                    <div className="flex items-center justify-between rounded-lg border border-destructive/30 bg-destructive/10 p-4">
+                      <div>
+                        <p className="text-sm font-medium text-destructive">Delete account permanently</p>
+                        <p className="text-xs text-muted-foreground mt-0.5">Permanently erase your profile, assessment history, saved careers, and login credentials.</p>
+                      </div>
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        className="rounded-full shrink-0"
+                        onClick={() => {
+                          setAuthNowMs(Date.now());
+                          setDeleteConfirmText("");
+                          setDeletePassword("");
+                          setDeleteDialogOpen(true);
+                        }}
+                      >
+                        <Trash2 className="h-4 w-4 mr-1.5" />Delete Account
+                      </Button>
+                    </div>
                   </CardContent>
                 </Card>
+
+                <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle className="text-destructive flex items-center gap-2">
+                        <AlertTriangle className="h-5 w-5" /> Permanently Delete Account
+                      </DialogTitle>
+                      <DialogDescription>
+                        This action cannot be undone. Your profile, career assessments, shared links, and login account will be permanently erased. Type <strong>DELETE</strong> below to confirm.
+                      </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-4 pt-2">
+                      {!isOAuthAccount ? (
+                        <Input
+                          type="password"
+                          value={deletePassword}
+                          onChange={(e) => setDeletePassword(e.target.value)}
+                          placeholder="Enter your current password"
+                          aria-label="Current password to confirm account deletion"
+                        />
+                      ) : hasFreshInteractiveAuth ? (
+                        <div className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-300">
+                          <CheckCircle2 className="h-4 w-4 shrink-0" />
+                          <span>Verified via {authProvider} within the last 5 minutes.</span>
+                        </div>
+                      ) : (
+                        <div className="space-y-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3">
+                          <p className="text-xs text-muted-foreground">
+                            For your security, please re-authenticate with {authProvider} before deleting your account.
+                          </p>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={handleOAuthReauth}
+                            disabled={reauthingOAuth || deletingAccount}
+                            className="w-full"
+                          >
+                            {reauthingOAuth ? "Redirecting..." : `Re-authenticate with ${authProvider}`}
+                          </Button>
+                        </div>
+                      )}
+                      <Input
+                        value={deleteConfirmText}
+                        onChange={(e) => setDeleteConfirmText(e.target.value)}
+                        placeholder="Type DELETE to confirm"
+                        aria-label="Type DELETE to confirm account deletion"
+                      />
+                      <div className="flex justify-end gap-2">
+                        <Button variant="outline" onClick={() => setDeleteDialogOpen(false)} disabled={deletingAccount}>
+                          Cancel
+                        </Button>
+                        <Button
+                          variant="destructive"
+                          onClick={handleDeleteAccount}
+                          disabled={
+                            deleteConfirmText !== "DELETE" ||
+                            (!isOAuthAccount && !deletePassword) ||
+                            (isOAuthAccount && !hasFreshInteractiveAuth) ||
+                            deletingAccount
+                          }
+                        >
+                          {deletingAccount ? "Deleting..." : "Confirm Deletion"}
+                        </Button>
+                      </div>
+                    </div>
+                  </DialogContent>
+                </Dialog>
               </>
             )}
 
@@ -1058,8 +1274,8 @@ const Settings = () => {
                       <p>• Assessment data is used solely to provide personalized career recommendations.</p>
                     </div>
                     <div className="flex gap-3 pt-2">
-                      <a href="/privacy-policy" className="text-xs text-primary hover:underline flex items-center gap-1"><ExternalLink className="h-3 w-3" />Privacy Policy</a>
-                      <a href="/terms-of-service" className="text-xs text-primary hover:underline flex items-center gap-1"><ExternalLink className="h-3 w-3" />Terms of Service</a>
+                      <Link to="/privacy-policy" className="text-xs text-primary hover:underline flex items-center gap-1"><ExternalLink className="h-3 w-3" />Privacy Policy</Link>
+                      <Link to="/terms-of-service" className="text-xs text-primary hover:underline flex items-center gap-1"><ExternalLink className="h-3 w-3" />Terms of Service</Link>
                     </div>
                   </CardContent>
                 </Card>
@@ -1348,14 +1564,14 @@ const Settings = () => {
                     </div>
                     <Separator />
                     <div className="space-y-2">
-                      <a href="/privacy-policy" className="flex items-center justify-between rounded-lg p-3 hover:bg-muted/30 transition-colors group">
+                      <Link to="/privacy-policy" className="flex items-center justify-between rounded-lg p-3 hover:bg-muted/30 transition-colors group">
                         <span className="text-sm font-medium">Privacy Policy</span>
                         <ExternalLink className="h-4 w-4 text-muted-foreground group-hover:text-foreground transition-colors" />
-                      </a>
-                      <a href="/terms-of-service" className="flex items-center justify-between rounded-lg p-3 hover:bg-muted/30 transition-colors group">
+                      </Link>
+                      <Link to="/terms-of-service" className="flex items-center justify-between rounded-lg p-3 hover:bg-muted/30 transition-colors group">
                         <span className="text-sm font-medium">Terms of Service</span>
                         <ExternalLink className="h-4 w-4 text-muted-foreground group-hover:text-foreground transition-colors" />
-                      </a>
+                      </Link>
                       <a href="mailto:support@zertainity.in" className="flex items-center justify-between rounded-lg p-3 hover:bg-muted/30 transition-colors group">
                         <span className="text-sm font-medium">Contact Support</span>
                         <Mail className="h-4 w-4 text-muted-foreground group-hover:text-foreground transition-colors" />

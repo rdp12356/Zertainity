@@ -24,12 +24,20 @@ import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useSetCurves } from "@/components/CurvesContext";
 import { isOwnerEmail, OWNER_EMAILS } from "@/hooks/usePermission";
+import { deleteAdminUser } from "@/lib/adminUserDeletion";
+import { saveAdminUserProfile } from "@/lib/adminUserProfile";
+import {
+  ALLOWED_CAREER_DEMANDS,
+  deleteAdminCareer,
+  saveAdminCareer,
+  type CanonicalCareer,
+} from "@/lib/adminCareers";
 
 // ─── TYPES ───────────────────────────────────────────────────────────────────
 
 type UserWithRoles = {
-  id: string; email: string; display_name: string; created_at: string;
-  last_sign_in_at: string | null; roles: string[]; is_suspended?: boolean;
+  id: string; email: string; display_name: string; bio?: string; phone_number?: string; location?: string;
+  created_at: string; last_sign_in_at: string | null; roles: string[]; is_suspended?: boolean;
 };
 type CollegeItem = {
   id: string; name: string; location: string; courses: string[];
@@ -39,9 +47,7 @@ type SchoolItem = {
   id: string; name: string; location: string; board?: string;
   description?: string; grade_11_cutoff?: number; latitude?: number; longitude?: number; created_at?: string;
 };
-type CareerItem = {
-  id: string; title: string; category: string; salary: string; demand: string;
-};
+type CareerItem = CanonicalCareer;
 type ActivityLogEntry = {
   id: string; user_id: string; action: string; details: any;
   ip_address?: string; user_agent?: string; created_at: string;
@@ -105,7 +111,7 @@ const Admin = () => {
   const [searchUser, setSearchUser] = useState("");
   const [showAddUserModal, setShowAddUserModal] = useState(false);
   const [newUserEmail, setNewUserEmail] = useState("");
-  const [newUserRole, setNewUserRole] = useState("student");
+  const [newUserRole, setNewUserRole] = useState("user");
 
   const [colleges, setColleges] = useState<CollegeItem[]>([]);
   const [collegeName, setCollegeName] = useState("");
@@ -124,10 +130,15 @@ const Admin = () => {
   const [editingSchoolId, setEditingSchoolId] = useState<string | null>(null);
 
   const [careers, setCareers] = useState<CareerItem[]>([]);
-  const [careerTitle, setCareerTitle] = useState("");
+  const [careerName, setCareerName] = useState("");
   const [careerCategory, setCareerCategory] = useState("");
-  const [careerSalary, setCareerSalary] = useState("");
-  const [careerDemand, setCareerDemand] = useState("High");
+  const [careerEducation, setCareerEducation] = useState("");
+  const [careerSalaryEntry, setCareerSalaryEntry] = useState("");
+  const [careerSalaryMid, setCareerSalaryMid] = useState("");
+  const [careerSalarySenior, setCareerSalarySenior] = useState("");
+  const [careerTagline, setCareerTagline] = useState("");
+  const [careerOfficialUrl, setCareerOfficialUrl] = useState("");
+  const [careerDemand, setCareerDemand] = useState<string>("High");
   const [editingCareerId, setEditingCareerId] = useState<string | null>(null);
 
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
@@ -178,9 +189,8 @@ const Admin = () => {
             .eq('user_id', session.user.id);
           if (!cancelled) {
             const roleNames = (roles ?? []).map((r) => r.role);
-            const emailIsOwner = isOwnerEmail(session.user.email);
-            setIsOwner(roleNames.includes('owner') || emailIsOwner);
-            setIsAdmin(roleNames.includes('admin') || roleNames.includes('owner') || emailIsOwner);
+            setIsOwner(roleNames.includes('owner'));
+            setIsAdmin(roleNames.includes('admin') || roleNames.includes('owner'));
           }
         }
       } catch (e) { console.warn("Auth check:", e); }
@@ -195,10 +205,20 @@ const Admin = () => {
   const fetchUsers = useCallback(async () => {
     setLoadingUsers(true);
     try {
-      // Fetch display names from user_profiles
-      const { data: profiles } = await supabase.from('user_profiles').select('id, display_name');
-      const nameMap: Record<string, string> = {};
-      if (profiles) profiles.forEach(p => { if (p.display_name) nameMap[p.id] = p.display_name; });
+      const { data: profiles } = await supabase
+        .from('user_profiles')
+        .select('id, display_name, bio, phone_number, location');
+      const profileMap: Record<string, { display_name?: string; bio?: string; phone_number?: string; location?: string }> = {};
+      if (profiles) {
+        profiles.forEach(p => {
+          profileMap[p.id] = {
+            display_name: p.display_name ?? undefined,
+            bio: p.bio ?? undefined,
+            phone_number: p.phone_number ?? undefined,
+            location: p.location ?? undefined,
+          };
+        });
+      }
 
       const sess = await supabase.auth.getSession();
       const token = sess.data.session?.access_token;
@@ -206,28 +226,24 @@ const Admin = () => {
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
       if (!ee && ed?.users?.length) {
-        setUsers(ed.users.map((u: any) => ({
-          id: u.id, email: u.email || u.id, display_name: nameMap[u.id] || u.display_name || "",
-          created_at: u.created_at || new Date().toISOString(),
-          last_sign_in_at: u.last_sign_in_at, roles: isOwnerEmail(u.email) ? ["owner"] : (u.roles || ["student"]),
-          is_suspended: Boolean(u.is_suspended)
-        })));
+        setUsers(ed.users.map((u: any) => {
+          const prof = profileMap[u.id] || u.profile || {};
+          return {
+            id: u.id,
+            email: u.email || u.id,
+            display_name: prof.display_name || u.display_name || "",
+            bio: prof.bio || "",
+            phone_number: prof.phone_number || "",
+            location: prof.location || "",
+            created_at: u.created_at || new Date().toISOString(),
+            last_sign_in_at: u.last_sign_in_at,
+            roles: u.roles?.length ? u.roles : (isOwnerEmail(u.email) ? ["owner"] : ["user"]),
+            is_suspended: Boolean(u.is_suspended),
+          };
+        }));
         return;
       }
-      const { data: rpc } = await supabase.rpc('get_all_users_with_roles');
-      if (rpc?.length) {
-        setUsers(rpc.map((u: any) => ({
-          id: u.id, email: u.email || u.id, display_name: nameMap[u.id] || "",
-          created_at: u.created_at || new Date().toISOString(),
-          last_sign_in_at: u.last_sign_in_at, roles: isOwnerEmail(u.email) ? ["owner"] : (u.roles || ["student"]),
-        })));
-        return;
-      }
-      // Fallback: owner accounts
-      setUsers(OWNER_EMAILS.map((e, i) => ({
-        id: `usr-owner-${i}`, email: e, display_name: e.split('@')[0], created_at: new Date().toISOString(),
-        last_sign_in_at: new Date().toISOString(), roles: ["owner"]
-      })));
+      setUsers([]);
     } catch (e) { console.warn("fetchUsers:", e); }
     finally { setLoadingUsers(false); }
   }, []);
@@ -256,10 +272,12 @@ const Admin = () => {
 
   const fetchCareers = useCallback(async () => {
     try {
-      const { data } = await supabase.from('careers').select('*').order('created_at', { ascending: false });
-      if (data) setCareers(data.map(c => ({
-        id: c.id, title: c.title, category: c.category, salary: c.salary || "", demand: c.demand || "High", created_at: c.created_at
-      })));
+      const { data, error } = await supabase.from('careers').select('*').order('created_at', { ascending: false });
+      if (error) {
+        console.warn("fetchCareers:", error);
+        return;
+      }
+      if (data) setCareers(data);
     } catch (e) { console.warn("fetchCareers:", e); }
   }, []);
 
@@ -301,6 +319,7 @@ const Admin = () => {
   // ─── INIT + REALTIME SUBSCRIPTIONS (8 CHANNELS) ───────────────────────────
 
   useEffect(() => {
+    if (!isAdmin) return;
     let cancelled = false;
 
     const loadInitialData = async () => {
@@ -321,7 +340,7 @@ const Admin = () => {
       }
     };
 
-    loadInitialData();
+    if (!cancelled) loadInitialData();
 
     const ch1 = supabase.channel('rt-colleges').on('postgres_changes', { event: '*', schema: 'public', table: 'colleges' }, () => { fetchColleges(); }).subscribe();
     const ch2 = supabase.channel('rt-schools').on('postgres_changes', { event: '*', schema: 'public', table: 'schools' }, () => { fetchSchools(); }).subscribe();
@@ -336,205 +355,287 @@ const Admin = () => {
       cancelled = true;
       [ch1, ch2, ch3, ch4, ch5, ch6, ch7, ch8].forEach(c => supabase.removeChannel(c));
     };
-  }, [fetchUsers, fetchColleges, fetchSchools, fetchCareers, fetchActivityLogs, fetchAuditLogs, fetchCareerHistory, fetchSharedResults, fetchRolePermissions]);
+  }, [isAdmin, fetchUsers, fetchColleges, fetchSchools, fetchCareers, fetchActivityLogs, fetchAuditLogs, fetchCareerHistory, fetchSharedResults, fetchRolePermissions]);
 
   // ─── USER CRUD ─────────────────────────────────────────────────────────────
 
   const handleCreateUser = async () => {
-    if (!newUserEmail.trim()) { toast({ title: "Error", description: "Email required.", variant: "destructive" }); return; }
-    const id = `usr-${Date.now().toString().slice(-6)}`;
+    const email = newUserEmail.trim().toLowerCase();
+    if (!email) { toast({ title: "Error", description: "Email required.", variant: "destructive" }); return; }
     try {
-      await supabase.from('user_profiles').insert({ id, display_name: newUserEmail.trim() });
-      await supabase.from('user_roles').insert({ user_id: id, role: newUserRole as any });
-    } catch (e) { console.warn("Create user DB:", e); }
-    setUsers(p => [{ id, email: newUserEmail.trim(), display_name: newUserEmail.trim(), created_at: new Date().toISOString(), last_sign_in_at: null, roles: [newUserRole] }, ...p]);
-    toast({ title: "User Created", description: `${newUserEmail} added as ${newUserRole}.` });
-    setNewUserEmail(""); setShowAddUserModal(false);
+      const { data, error } = await supabase.functions.invoke('invite-user', {
+        body: { email, role: newUserRole },
+      });
+      if (error || data?.error) {
+        throw new Error(data?.error || error?.message || "Failed to invite user");
+      }
+      toast({ title: "Invitation Sent", description: `${email} invited as ${newUserRole}.` });
+      setNewUserEmail("");
+      setShowAddUserModal(false);
+      await fetchUsers();
+    } catch (e: any) {
+      toast({ title: "Invite Failed", description: e?.message || "Unable to invite user.", variant: "destructive" });
+    }
   };
 
   const handleUpdateRole = async (uid: string, email: string, role: string) => {
-    try { await supabase.from('user_roles').upsert({ user_id: uid, role: role as any }); } catch (e) { console.warn(e); }
-    setUsers(p => p.map(u => u.id === uid ? { ...u, roles: [role] } : u));
-    toast({ title: "Role Updated", description: `${email} → ${role}` });
+    const existing = users.find((u) => u.id === uid);
+    const oldRole = existing?.roles?.[0] || "user";
+    try {
+      const { data, error } = await supabase.functions.invoke('update-user-role', {
+        body: { userId: uid, oldRole, newRole: role },
+      });
+      if (error || data?.error) {
+        throw new Error(data?.error || error?.message || "Unable to update role");
+      }
+      setUsers(p => p.map(u => u.id === uid ? { ...u, roles: [role] } : u));
+      toast({ title: "Role Updated", description: `${email} → ${role}` });
+    } catch (e: any) {
+      toast({ title: "Role Update Failed", description: e?.message || "Only owners can change user roles.", variant: "destructive" });
+    }
   };
 
   const handleToggleSuspend = async (uid: string, email: string, suspended?: boolean) => {
+    const fnName = suspended ? 'unsuspend-user' : 'suspend-user';
     try {
-      if (!suspended) await supabase.from('suspended_users').insert({ user_id: uid, reason: 'Admin suspension' });
-      else await supabase.from('suspended_users').delete().eq('user_id', uid);
-    } catch (e) { console.warn(e); }
-    setUsers(p => p.map(u => u.id === uid ? { ...u, is_suspended: !suspended } : u));
-    toast({ title: !suspended ? "Suspended" : "Re-activated", description: email });
+      const { data, error } = await supabase.functions.invoke(fnName, {
+        body: suspended ? { userId: uid } : { userId: uid, reason: 'Admin suspension' },
+      });
+      if (error || data?.error) {
+        throw new Error(data?.error || error?.message || `Failed to ${fnName}`);
+      }
+      setUsers(p => p.map(u => u.id === uid ? { ...u, is_suspended: !suspended } : u));
+      toast({ title: !suspended ? "Suspended" : "Re-activated", description: email });
+    } catch (e: any) {
+      toast({ title: "Action Failed", description: e?.message || "Could not update suspension state.", variant: "destructive" });
+    }
   };
 
   const handleDeleteUser = async (uid: string, email: string) => {
-    try {
-      await supabase.from('user_roles').delete().eq('user_id', uid);
-      await supabase.from('user_profiles').delete().eq('id', uid);
-      await supabase.from('suspended_users').delete().eq('user_id', uid);
-      const sess = await supabase.auth.getSession();
-      if (sess.data.session?.access_token) {
-        await supabase.functions.invoke('delete-user', { headers: { Authorization: `Bearer ${sess.data.session.access_token}` }, body: { user_id: uid } });
-      }
-    } catch (e) { console.warn(e); }
-    setUsers(p => p.filter(u => u.id !== uid));
-    toast({ title: "User Deleted", description: `${email} removed from Supabase.` });
+    await deleteAdminUser({
+      uid,
+      email,
+      supabaseClient: supabase,
+      onUserRemoved: (deletedId) => setUsers(p => p.filter(u => u.id !== deletedId)),
+      refreshUsers: fetchUsers,
+      toast,
+    });
   };
 
   // ─── COLLEGE CRUD ──────────────────────────────────────────────────────────
 
   const handleSaveCollege = async () => {
     if (!collegeName.trim() || !collegeLocation.trim()) { toast({ title: "Error", description: "Name & location required.", variant: "destructive" }); return; }
-    const courseList = collegeCourses ? collegeCourses.split(",").map(c => c.trim()) : [];
-    const payload = { name: collegeName, location: collegeLocation, courses: courseList, description: collegeDesc || null, cutoffs: collegeCutoffs || null };
+    const courseList = collegeCourses ? collegeCourses.split(",").map(c => c.trim()).filter(Boolean) : [];
+    const payload = { name: collegeName.trim(), location: collegeLocation.trim(), courses: courseList, description: collegeDesc || null, cutoffs: collegeCutoffs || null };
     try {
       if (editingCollegeId) {
-        await supabase.from('colleges').update(payload).eq('id', editingCollegeId);
+        const { error } = await supabase.from('colleges').update(payload).eq('id', editingCollegeId);
+        if (error) throw error;
         setColleges(p => p.map(c => c.id === editingCollegeId ? { ...c, ...payload, courses: courseList } : c));
-        toast({ title: "College Updated", description: collegeName });
+        toast({ title: "College Updated", description: payload.name });
         setEditingCollegeId(null);
       } else {
-        const { data } = await supabase.from('colleges').insert(payload).select();
+        const { data, error } = await supabase.from('colleges').insert(payload).select();
+        if (error) throw error;
         if (data?.[0]) setColleges(p => [{ ...data[0], courses: data[0].courses || courseList }, ...p]);
-        toast({ title: "College Created", description: `${collegeName} saved to Supabase.` });
+        toast({ title: "College Created", description: `${payload.name} saved to Supabase.` });
       }
-    } catch (e) { console.warn(e); }
-    setCollegeName(""); setCollegeLocation(""); setCollegeCourses(""); setCollegeDesc(""); setCollegeCutoffs("");
+      setCollegeName(""); setCollegeLocation(""); setCollegeCourses(""); setCollegeDesc(""); setCollegeCutoffs("");
+    } catch (e: any) {
+      toast({ title: "College Save Failed", description: e?.message || "Permission denied or database error.", variant: "destructive" });
+    }
   };
 
   const handleDeleteCollege = async (id: string, name: string) => {
-    try { await supabase.from('colleges').delete().eq('id', id); } catch (e) { console.warn(e); }
-    setColleges(p => p.filter(c => c.id !== id));
-    toast({ title: "College Deleted", description: `${name} removed from Supabase.` });
+    try {
+      const { error } = await supabase.from('colleges').delete().eq('id', id);
+      if (error) throw error;
+      setColleges(p => p.filter(c => c.id !== id));
+      toast({ title: "College Deleted", description: `${name} removed from Supabase.` });
+    } catch (e: any) {
+      toast({ title: "Delete Failed", description: e?.message || "Could not delete college.", variant: "destructive" });
+    }
   };
 
   // ─── SCHOOL CRUD ───────────────────────────────────────────────────────────
 
   const handleSaveSchool = async () => {
     if (!schoolName.trim() || !schoolLocation.trim()) { toast({ title: "Error", description: "Name & location required.", variant: "destructive" }); return; }
-    const payload = { name: schoolName, location: schoolLocation, board: schoolBoard || "CBSE", description: schoolDesc || null, grade_11_cutoff: schoolCutoff ? Number(schoolCutoff) : null };
+    const payload = { name: schoolName.trim(), location: schoolLocation.trim(), board: schoolBoard || "CBSE", description: schoolDesc || null, grade_11_cutoff: schoolCutoff ? Number(schoolCutoff) : null };
     try {
       if (editingSchoolId) {
-        await supabase.from('schools').update(payload).eq('id', editingSchoolId);
+        const { error } = await supabase.from('schools').update(payload).eq('id', editingSchoolId);
+        if (error) throw error;
         setSchools(p => p.map(s => s.id === editingSchoolId ? { ...s, ...payload } : s));
-        toast({ title: "School Updated", description: schoolName });
+        toast({ title: "School Updated", description: payload.name });
         setEditingSchoolId(null);
       } else {
-        const { data } = await supabase.from('schools').insert(payload).select();
+        const { data, error } = await supabase.from('schools').insert(payload).select();
+        if (error) throw error;
         if (data?.[0]) setSchools(p => [{ ...data[0] }, ...p]);
-        toast({ title: "School Created", description: `${schoolName} saved to Supabase.` });
+        toast({ title: "School Created", description: `${payload.name} saved to Supabase.` });
       }
-    } catch (e) { console.warn(e); }
-    setSchoolName(""); setSchoolLocation(""); setSchoolBoard(""); setSchoolDesc(""); setSchoolCutoff("");
+      setSchoolName(""); setSchoolLocation(""); setSchoolBoard(""); setSchoolDesc(""); setSchoolCutoff("");
+    } catch (e: any) {
+      toast({ title: "School Save Failed", description: e?.message || "Permission denied or database error.", variant: "destructive" });
+    }
   };
 
   const handleDeleteSchool = async (id: string, name: string) => {
-    try { await supabase.from('schools').delete().eq('id', id); } catch (e) { console.warn(e); }
-    setSchools(p => p.filter(s => s.id !== id));
-    toast({ title: "School Deleted", description: `${name} removed from Supabase.` });
+    try {
+      const { error } = await supabase.from('schools').delete().eq('id', id);
+      if (error) throw error;
+      setSchools(p => p.filter(s => s.id !== id));
+      toast({ title: "School Deleted", description: `${name} removed from Supabase.` });
+    } catch (e: any) {
+      toast({ title: "Delete Failed", description: e?.message || "Could not delete school.", variant: "destructive" });
+    }
   };
 
   // ─── USER PROFILE CRUD ─────────────────────────────────────────────────────
 
   const handleSaveUserProfile = async () => {
     if (!editingUserId) return;
-    try {
-      const updates = {
-        display_name: editUserDisplayName,
-        phone_number: editUserPhone,
-        location: editUserLocation,
-        bio: editUserBio,
-        updated_at: new Date().toISOString(),
-      };
-      const { error } = await supabase.from('user_profiles').update(updates).eq('id', editingUserId);
-      if (error) throw error;
-      toast({ title: "Success", description: "User profile updated." });
-      setEditingUserId(null);
-      // realtime subscription will fetchUsers
-    } catch (e: any) {
-      toast({ title: "Error", description: e.message || "Failed to update profile.", variant: "destructive" });
-    }
+    await saveAdminUserProfile({
+      targetUserId: editingUserId,
+      display_name: editUserDisplayName,
+      phone_number: editUserPhone,
+      location: editUserLocation,
+      bio: editUserBio,
+      supabaseClient: supabase,
+      onSaved: () => setEditingUserId(null),
+      refreshUsers: fetchUsers,
+      toast,
+    });
   };
 
   // ─── CAREER CRUD ───────────────────────────────────────────────────────────
 
-  const handleSaveCareer = async () => {
-    if (!careerTitle.trim() || !careerCategory.trim()) { toast({ title: "Error", description: "Title & category required.", variant: "destructive" }); return; }
-    try {
-      if (editingCareerId) {
-        const { error } = await supabase.from('careers').update({
-          title: careerTitle, category: careerCategory, salary: careerSalary, demand: careerDemand
-        }).eq('id', editingCareerId);
-        if (error) throw error;
-        toast({ title: "Career Updated", description: careerTitle });
-      } else {
-        const id = `car-${Date.now().toString().slice(-4)}`;
-        const { error } = await supabase.from('careers').insert({
-          id, title: careerTitle, category: careerCategory, salary: careerSalary, demand: careerDemand
-        });
-        if (error) throw error;
-        toast({ title: "Career Added", description: careerTitle });
-      }
-      setEditingCareerId(null); setCareerTitle(""); setCareerCategory(""); setCareerSalary(""); setCareerDemand("High");
-    } catch (e: any) {
-      toast({ title: "Error", description: e.message || "Failed to save career.", variant: "destructive" });
-    }
+  const resetCareerForm = () => {
+    setEditingCareerId(null);
+    setCareerName("");
+    setCareerCategory("");
+    setCareerEducation("");
+    setCareerSalaryEntry("");
+    setCareerSalaryMid("");
+    setCareerSalarySenior("");
+    setCareerTagline("");
+    setCareerOfficialUrl("");
+    setCareerDemand("High");
   };
 
-  const handleDeleteCareer = async (id: string, title: string) => {
-    try {
-      const { error } = await supabase.from('careers').delete().eq('id', id);
-      if (error) throw error;
-      toast({ title: "Career Removed", description: title });
-    } catch (e: any) {
-      toast({ title: "Error", description: e.message || "Failed to delete career.", variant: "destructive" });
-    }
+  const handleSaveCareer = async () => {
+    await saveAdminCareer({
+      editingCareerId,
+      input: {
+        name: careerName,
+        category: careerCategory,
+        demand: careerDemand,
+        education: careerEducation,
+        tagline: careerTagline,
+        salary_entry: careerSalaryEntry,
+        salary_mid: careerSalaryMid,
+        salary_senior: careerSalarySenior,
+        official_source_url: careerOfficialUrl,
+      },
+      supabaseClient: supabase,
+      onSaved: () => {
+        resetCareerForm();
+      },
+      refreshCareers: fetchCareers,
+      toast,
+    });
+  };
+
+  const handleDeleteCareer = async (id: string, name: string) => {
+    await deleteAdminCareer({
+      id,
+      name,
+      confirmDelete: () =>
+        window.confirm(`Delete career "${name}"? This removes it permanently from the catalog.`),
+      supabaseClient: supabase,
+      onDeleted: (deletedId) => {
+        setCareers((prev) => prev.filter((item) => item.id !== deletedId));
+        if (editingCareerId === deletedId) resetCareerForm();
+      },
+      refreshCareers: fetchCareers,
+      toast,
+    });
   };
 
   // ─── ACTIVITY / AUDIT LOG DELETE ───────────────────────────────────────────
 
   const handleDeleteActivityLog = async (id: string) => {
-    try { await supabase.from('user_activity_log').delete().eq('id', id); } catch (e) { console.warn(e); }
-    setActivityLogs(p => p.filter(l => l.id !== id));
-    toast({ title: "Activity Log Deleted" });
+    try {
+      const { error } = await supabase.from('user_activity_log').delete().eq('id', id);
+      if (error) throw error;
+      setActivityLogs(p => p.filter(l => l.id !== id));
+      toast({ title: "Activity Log Deleted" });
+    } catch (e: any) {
+      toast({ title: "Delete Failed", description: e?.message || "Permission denied.", variant: "destructive" });
+    }
   };
 
   const handleDeleteAuditLog = async (id: string) => {
-    try { await supabase.from('audit_log').delete().eq('id', id); } catch (e) { console.warn(e); }
-    setAuditLogs(p => p.filter(l => l.id !== id));
-    toast({ title: "Audit Log Deleted" });
+    try {
+      const { error } = await supabase.from('audit_log').delete().eq('id', id);
+      if (error) throw error;
+      setAuditLogs(p => p.filter(l => l.id !== id));
+      toast({ title: "Audit Log Deleted" });
+    } catch (e: any) {
+      toast({ title: "Delete Failed", description: e?.message || "Permission denied.", variant: "destructive" });
+    }
   };
 
   // ─── CAREER HISTORY DELETE ─────────────────────────────────────────────────
 
   const handleDeleteCareerHistory = async (id: string) => {
-    try { await supabase.from('career_history').delete().eq('id', id); } catch (e) { console.warn(e); }
-    setCareerHistory(p => p.filter(h => h.id !== id));
-    toast({ title: "Assessment Deleted" });
+    try {
+      const { error } = await supabase.from('career_history').delete().eq('id', id);
+      if (error) throw error;
+      setCareerHistory(p => p.filter(h => h.id !== id));
+      toast({ title: "Assessment Deleted" });
+    } catch (e: any) {
+      toast({ title: "Delete Failed", description: e?.message || "Permission denied.", variant: "destructive" });
+    }
   };
 
   // ─── SHARED RESULTS DELETE ─────────────────────────────────────────────────
 
   const handleDeleteSharedResult = async (id: string) => {
-    try { await supabase.from('shared_results').delete().eq('id', id); } catch (e) { console.warn(e); }
-    setSharedResults(p => p.filter(r => r.id !== id));
-    toast({ title: "Shared Result Deleted" });
+    try {
+      const { error } = await supabase.from('shared_results').delete().eq('id', id);
+      if (error) throw error;
+      setSharedResults(p => p.filter(r => r.id !== id));
+      toast({ title: "Shared Result Deleted" });
+    } catch (e: any) {
+      toast({ title: "Delete Failed", description: e?.message || "Permission denied.", variant: "destructive" });
+    }
   };
 
   // ─── ROLE PERMISSIONS CRUD ─────────────────────────────────────────────────
 
   const handleAddPermission = async () => {
     try {
-      const { data } = await supabase.from('role_permissions').insert({ role: newPermRole as any, permission: newPermission as any }).select();
+      const { data, error } = await supabase.from('role_permissions').insert({ role: newPermRole as any, permission: newPermission as any }).select();
+      if (error) throw error;
       if (data?.[0]) setRolePermissions(p => [data[0], ...p]);
       toast({ title: "Permission Added", description: `${newPermRole} → ${newPermission}` });
-    } catch (e) { console.warn(e); toast({ title: "Error", description: "May already exist.", variant: "destructive" }); }
+    } catch (e: any) {
+      toast({ title: "Error", description: e?.message || "May already exist or permission denied.", variant: "destructive" });
+    }
   };
 
   const handleDeletePermission = async (id: string) => {
-    try { await supabase.from('role_permissions').delete().eq('id', id); } catch (e) { console.warn(e); }
-    setRolePermissions(p => p.filter(r => r.id !== id));
-    toast({ title: "Permission Revoked" });
+    try {
+      const { error } = await supabase.from('role_permissions').delete().eq('id', id);
+      if (error) throw error;
+      setRolePermissions(p => p.filter(r => r.id !== id));
+      toast({ title: "Permission Revoked" });
+    } catch (e: any) {
+      toast({ title: "Revoke Failed", description: e?.message || "Permission denied.", variant: "destructive" });
+    }
   };
   const getUserName = (uid: string | null) => {
     if (!uid) return "System";
@@ -602,7 +703,7 @@ const Admin = () => {
               <div className="flex items-center gap-2">
                 <span className="font-bold text-base tracking-tight">Zertainity Control Console</span>
                 <Badge variant="secondary" className="text-[10px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20">
-                  Full CRUD • 7 Realtime Channels
+                  Full CRUD • 8 Realtime Channels
                 </Badge>
               </div>
               <p className="text-[11px] text-muted-foreground">admin.zertainity.in</p>
@@ -751,10 +852,10 @@ const Admin = () => {
                       <TableCell className="text-xs font-semibold">{u.display_name || <span className="text-muted-foreground italic">No name</span>} {isOwnerEmail(u.email) && <Crown className="w-3 h-3 inline-block ml-1 text-amber-500" />}</TableCell>
                       <TableCell className="text-xs font-mono text-muted-foreground">{u.email}</TableCell>
                       <TableCell>
-                        <Select value={u.roles[0] || "student"} onValueChange={r => handleUpdateRole(u.id, u.email, r)}>
+                        <Select value={u.roles[0] || "user"} onValueChange={r => handleUpdateRole(u.id, u.email, r)}>
                           <SelectTrigger className="h-7 w-28 text-[11px] rounded-full border-border/60"><SelectValue /></SelectTrigger>
                           <SelectContent className="rounded-xl">
-                            {["owner","admin","manager","student"].map(r => <SelectItem key={r} value={r} className="text-xs">{r}</SelectItem>)}
+                            {["owner","admin","manager","editor","user"].map(r => <SelectItem key={r} value={r} className="text-xs">{r}</SelectItem>)}
                           </SelectContent>
                         </Select>
                       </TableCell>
@@ -771,7 +872,7 @@ const Admin = () => {
                           <Button size="sm" variant="ghost" onClick={() => handleToggleSuspend(u.id, u.email, u.is_suspended)} className="h-7 rounded-full">
                             {u.is_suspended ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Ban className="h-3.5 w-3.5 text-amber-500" />}
                           </Button>
-                          <Button size="sm" variant="ghost" onClick={() => handleDeleteUser(u.id, u.email)} className="h-7 rounded-full text-red-500 hover:bg-red-500/10">
+                          <Button size="sm" variant="ghost" aria-label={`Delete user ${u.email}`} onClick={() => handleDeleteUser(u.id, u.email)} className="h-7 rounded-full text-red-500 hover:bg-red-500/10">
                             <Trash2 className="h-3.5 w-3.5" />
                           </Button>
                         </div>
@@ -812,7 +913,7 @@ const Admin = () => {
                   <div className="space-y-1"><Label className="text-xs font-semibold">Email</Label><Input value={newUserEmail} onChange={e => setNewUserEmail(e.target.value)} placeholder="user@example.com" className="rounded-xl text-xs" /></div>
                   <div className="space-y-1"><Label className="text-xs font-semibold">Role</Label>
                     <Select value={newUserRole} onValueChange={setNewUserRole}><SelectTrigger className="rounded-xl text-xs"><SelectValue /></SelectTrigger>
-                      <SelectContent className="rounded-xl">{["owner","admin","manager","student"].map(r => <SelectItem key={r} value={r} className="text-xs">{r}</SelectItem>)}</SelectContent>
+                      <SelectContent className="rounded-xl">{["owner","admin","manager","editor","user"].map(r => <SelectItem key={r} value={r} className="text-xs">{r}</SelectItem>)}</SelectContent>
                     </Select>
                   </div>
                 </div>
@@ -918,16 +1019,23 @@ const Admin = () => {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
               <Card className="rounded-2xl border border-border/40 bg-card/80 p-5 space-y-3">
                 <h3 className="text-sm font-bold flex items-center gap-2"><Briefcase className="h-4 w-4 text-primary" /> {editingCareerId ? "Edit Career" : "Add Career"}</h3>
-                <div className="space-y-1"><Label className="text-xs">Title</Label><Input value={careerTitle} onChange={e => setCareerTitle(e.target.value)} placeholder="Robotics Engineer" className="rounded-xl text-xs" /></div>
-                <div className="space-y-1"><Label className="text-xs">Domain</Label><Input value={careerCategory} onChange={e => setCareerCategory(e.target.value)} placeholder="Engineering" className="rounded-xl text-xs" /></div>
-                <div className="space-y-1"><Label className="text-xs">Salary Range</Label><Input value={careerSalary} onChange={e => setCareerSalary(e.target.value)} placeholder="₹10-28 LPA" className="rounded-xl text-xs" /></div>
+                <div className="space-y-1"><Label className="text-xs">Career Name</Label><Input value={careerName} onChange={e => setCareerName(e.target.value)} placeholder="Robotics Engineer" className="rounded-xl text-xs" /></div>
+                <div className="space-y-1"><Label className="text-xs">Domain / Category</Label><Input value={careerCategory} onChange={e => setCareerCategory(e.target.value)} placeholder="Engineering" className="rounded-xl text-xs" /></div>
+                <div className="space-y-1"><Label className="text-xs">Education Path</Label><Input value={careerEducation} onChange={e => setCareerEducation(e.target.value)} placeholder="B.Tech / M.Tech in Robotics or Mechanical" className="rounded-xl text-xs" /></div>
                 <div className="space-y-1"><Label className="text-xs">Demand</Label>
                   <Select value={careerDemand} onValueChange={setCareerDemand}><SelectTrigger className="rounded-xl text-xs"><SelectValue /></SelectTrigger>
-                    <SelectContent className="rounded-xl">{["High","Moderate","Low"].map(d => <SelectItem key={d} value={d} className="text-xs">{d}</SelectItem>)}</SelectContent>
+                    <SelectContent className="rounded-xl">{ALLOWED_CAREER_DEMANDS.map(d => <SelectItem key={d} value={d} className="text-xs">{d}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="space-y-1"><Label className="text-[11px]">Entry</Label><Input value={careerSalaryEntry} onChange={e => setCareerSalaryEntry(e.target.value)} placeholder="₹6-10 LPA" className="rounded-xl text-xs" /></div>
+                  <div className="space-y-1"><Label className="text-[11px]">Mid</Label><Input value={careerSalaryMid} onChange={e => setCareerSalaryMid(e.target.value)} placeholder="₹12-22 LPA" className="rounded-xl text-xs" /></div>
+                  <div className="space-y-1"><Label className="text-[11px]">Senior</Label><Input value={careerSalarySenior} onChange={e => setCareerSalarySenior(e.target.value)} placeholder="₹25+ LPA" className="rounded-xl text-xs" /></div>
+                </div>
+                <div className="space-y-1"><Label className="text-xs">Tagline (Optional)</Label><Input value={careerTagline} onChange={e => setCareerTagline(e.target.value)} placeholder="Autonomous systems & mechatronics" className="rounded-xl text-xs" /></div>
+                <div className="space-y-1"><Label className="text-xs">Official Source URL (Optional)</Label><Input value={careerOfficialUrl} onChange={e => setCareerOfficialUrl(e.target.value)} placeholder="https://ncs.gov.in" className="rounded-xl text-xs" /></div>
                 <div className="flex gap-2">
-                  {editingCareerId && <Button variant="outline" onClick={() => { setEditingCareerId(null); setCareerTitle(""); setCareerCategory(""); setCareerSalary(""); setCareerDemand("High"); }} className="w-full rounded-full text-xs">Cancel</Button>}
+                  {editingCareerId && <Button variant="outline" onClick={resetCareerForm} className="w-full rounded-full text-xs">Cancel</Button>}
                   <Button onClick={handleSaveCareer} className="w-full rounded-full text-xs">{editingCareerId ? "Update" : "Create"}</Button>
                 </div>
               </Card>
@@ -935,24 +1043,29 @@ const Admin = () => {
                 <Card className="rounded-2xl border border-border/40 bg-card/80 overflow-hidden">
                   <Table>
                     <TableHeader><TableRow className="border-b border-border/40">
-                      <TableHead className="text-xs">Title</TableHead><TableHead className="text-xs">Domain</TableHead><TableHead className="text-xs">Salary</TableHead><TableHead className="text-xs">Demand</TableHead><TableHead className="text-xs text-right">Actions</TableHead>
+                      <TableHead className="text-xs">Name</TableHead><TableHead className="text-xs">Domain</TableHead><TableHead className="text-xs">Entry Salary</TableHead><TableHead className="text-xs">Demand</TableHead><TableHead className="text-xs text-right">Actions</TableHead>
                     </TableRow></TableHeader>
                     <TableBody>{careers.map(c => (
                       <TableRow key={c.id} className="border-b border-border/20">
-                        <TableCell className="text-xs font-bold">{c.title}</TableCell>
+                        <TableCell className="text-xs font-bold">{c.name}</TableCell>
                         <TableCell className="text-xs text-muted-foreground">{c.category}</TableCell>
-                        <TableCell className="text-xs font-mono text-primary">{c.salary}</TableCell>
-                        <TableCell><Badge variant={c.demand === "High" ? "default" : "secondary"} className="text-[10px]">{c.demand}</Badge></TableCell>
+                        <TableCell className="text-xs font-mono text-primary">{c.salary_entry || "—"}</TableCell>
+                        <TableCell><Badge variant={c.demand === "High" || c.demand === "Very High" ? "default" : "secondary"} className="text-[10px]">{c.demand}</Badge></TableCell>
                         <TableCell className="text-right">
                           <div className="flex justify-end gap-1">
                             <Button size="sm" variant="outline" onClick={() => {
                               setEditingCareerId(c.id);
-                              setCareerTitle(c.title);
+                              setCareerName(c.name);
                               setCareerCategory(c.category);
-                              setCareerSalary(c.salary || "");
+                              setCareerEducation(c.education);
+                              setCareerSalaryEntry(c.salary_entry || "");
+                              setCareerSalaryMid(c.salary_mid || "");
+                              setCareerSalarySenior(c.salary_senior || "");
+                              setCareerTagline(c.tagline || "");
+                              setCareerOfficialUrl(c.official_source_url || "");
                               setCareerDemand(c.demand || "High");
                             }} className="h-7 rounded-full"><Edit3 className="h-3.5 w-3.5" /></Button>
-                            <Button size="sm" variant="ghost" onClick={() => handleDeleteCareer(c.id, c.title)} className="h-7 rounded-full text-red-500 hover:bg-red-500/10"><Trash2 className="h-3.5 w-3.5" /></Button>
+                            <Button size="sm" variant="ghost" onClick={() => handleDeleteCareer(c.id, c.name)} className="h-7 rounded-full text-red-500 hover:bg-red-500/10"><Trash2 className="h-3.5 w-3.5" /></Button>
                           </div>
                         </TableCell>
                       </TableRow>

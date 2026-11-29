@@ -46,10 +46,16 @@ verify_jwt = true
 verify_jwt = true
 
 [functions.consume-impersonation]
-verify_jwt = false
+verify_jwt = true
 
 [functions.list-users]
 verify_jwt = true
 
 [functions.test-email-sender]
+verify_jwt = true
+
+[functions.delete-own-account]
+verify_jwt = true
+
+[functions.update-user-profile]
 verify_jwt = true

@@ -2,7 +2,7 @@
 
 
 import { useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import { useSetCurves } from "@/components/CurvesContext";
 import { SEO } from "@/components/SEO";
@@ -115,14 +115,14 @@ export default function About() {
                     <section className="rounded-xl p-6 bg-[color:var(--z-canvas-soft)] border border-[color:var(--z-border)]">
                         <h3 className="text-[13px] font-medium uppercase tracking-[0.12em] mb-3 text-[color:var(--z-ink-muted)]">Full transparency</h3>
                         <div className="grid sm:grid-cols-2 gap-3">
-                            <a href="/methodology" className="group flex items-center justify-between gap-3 rounded-lg px-4 py-3 bg-[color:var(--z-canvas)] border border-[color:var(--z-border)] transition-colors hover:border-[color:var(--z-primary)]/40">
+                            <Link to="/methodology" className="group flex items-center justify-between gap-3 rounded-lg px-4 py-3 bg-[color:var(--z-canvas)] border border-[color:var(--z-border)] transition-colors hover:border-[color:var(--z-primary)]/40">
                                 <span className="text-[13.5px] font-normal text-[color:var(--z-ink)]">Analysis Engine Methodology</span>
                                 <span aria-hidden className="text-[color:var(--z-primary)]">→</span>
-                            </a>
-                            <a href="/compare" className="group flex items-center justify-between gap-3 rounded-lg px-4 py-3 bg-[color:var(--z-canvas)] border border-[color:var(--z-border)] transition-colors hover:border-[color:var(--z-primary)]/40">
+                            </Link>
+                            <Link to="/compare" className="group flex items-center justify-between gap-3 rounded-lg px-4 py-3 bg-[color:var(--z-canvas)] border border-[color:var(--z-border)] transition-colors hover:border-[color:var(--z-primary)]/40">
                                 <span className="text-[13.5px] font-normal text-[color:var(--z-ink)]">Degree Comparison Tool</span>
                                 <span aria-hidden className="text-[color:var(--z-primary)]">→</span>
-                            </a>
+                            </Link>
                         </div>
                     </section>
 
@@ -135,19 +135,30 @@ export default function About() {
                     </section>
                 </div>
 
-                {/* Team section */}
+                {/* Credits & Origin section */}
                 <div className="rounded-xl p-8 md:p-12 text-center bg-[color:var(--z-cream)] border border-[color:var(--z-cream-border)]">
                     <h3
-                        className="text-[28px] font-light tracking-[-0.4px] mb-6 text-[color:var(--z-ink)] font-serif"
+                        className="text-[28px] font-light tracking-[-0.4px] mb-4 text-[color:var(--z-ink)] font-serif"
                     >
-                        The Architects
+                        Project Credits
                     </h3>
-                    <p className="text-[16px] font-light leading-[1.6] max-w-[480px] mx-auto mb-8 text-[color:var(--z-ink-secondary)]">
-                        Zertainity was co-founded and built by{" "}
-                        <strong className="font-normal text-[color:var(--z-ink)]">Johan Manoj</strong> and{" "}
-                        <strong className="font-normal text-[color:var(--z-ink)]">Viney Ragesh</strong>.
-                        Built with a deep understanding of the challenges faced by Indian students, the platform represents a leap forward in educational technology.
+                    <p className="text-[15px] font-light leading-[1.6] max-w-[520px] mx-auto mb-6 text-[color:var(--z-ink-secondary)]">
+                        An educational discovery and career-guidance platform built to help Indian students make confident academic and career decisions.
                     </p>
+                    <div className="grid sm:grid-cols-2 gap-4 max-w-[540px] mx-auto mb-8 text-left">
+                        <div className="rounded-lg p-4 bg-[color:var(--z-canvas)] border border-[color:var(--z-border)]">
+                            <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-[color:var(--z-primary)] mb-1">
+                                Original Idea &amp; Concept
+                            </p>
+                            <p className="text-[16px] font-normal text-[color:var(--z-ink)]">Viney Ragesh</p>
+                        </div>
+                        <div className="rounded-lg p-4 bg-[color:var(--z-canvas)] border border-[color:var(--z-border)]">
+                            <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-[color:var(--z-primary)] mb-1">
+                                Development &amp; Implementation
+                            </p>
+                            <p className="text-[16px] font-normal text-[color:var(--z-ink)]">Johan Manoj</p>
+                        </div>
+                    </div>
                     <div
                         className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-[13px] font-light bg-[color:var(--z-canvas)] border border-[color:var(--z-border)] text-[color:var(--z-ink-muted)]"
                     >

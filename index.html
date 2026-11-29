@@ -1,11 +1,13 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-IN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Zertainity — Academic Mapping &amp; Career Guidance for Indian Students</title>
 
     <!-- Primary SEO -->
-    <meta name="author" content="Zertainity - Johan Manoj & Viney Ragesh" />
+    <meta name="description" content="Take India's free career assessment for Class 10, 12, and graduates. Explore 108 career guides, 38 national and state entrance exams, and step-by-step degree pathways." />
+    <meta name="author" content="Original Idea & Concept: Viney Ragesh; Development & Implementation: Johan Manoj" />
     <meta name="google-adsense-account" content="ca-pub-4407603057931203" />
     <meta name="keywords" content="career guidance India, career counselling, free career aptitude test, career after 10th 12th, best careers in India, college recommendations India, career quiz for students, stream selection after 10th, career roadmap India, UPSC career, engineering career, medical career India, career counsellor online, career planning for students, Zertainity" />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
@@ -36,39 +38,20 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&display=swap" rel="stylesheet">
-    <!-- Deferred Analytics -->
+    <!-- Default Consent Mode v2 (privacy-first until user consents) -->
     <script>
-      let analyticsLoaded = false;
-      function loadAnalytics() {
-        if (analyticsLoaded) return;
-        analyticsLoaded = true;
-
-        // Google tag (gtag.js)
-        var gtagScript = document.createElement('script');
-        gtagScript.async = true;
-        gtagScript.src = "https://www.googletagmanager.com/gtag/js?id=G-255T5WRZV7";
-        document.head.appendChild(gtagScript);
-
-        window.dataLayer = window.dataLayer || [];
-        function gtag(){dataLayer.push(arguments);}
-        window.gtag = gtag;
-        gtag('js', new Date());
-        gtag('config', 'G-255T5WRZV7');
-
-        // Microsoft Clarity
-        (function(c,l,a,r,i,t,y){
-            c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
-            t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
-            y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
-        })(window, document, "clarity", "script", "wwqxza9uy6");
-      }
-      
-      // Load analytics strictly on user interaction to avoid impacting Lighthouse
-      ['scroll', 'mousemove', 'touchstart', 'click', 'keydown'].forEach(function(e) {
-        window.addEventListener(e, loadAnalytics, { once: true, passive: true });
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      window.gtag = gtag;
+      gtag('consent', 'default', {
+        ad_storage: 'denied',
+        ad_user_data: 'denied',
+        ad_personalization: 'denied',
+        analytics_storage: 'denied',
+        wait_for_update: 500
       });
-      // Fallback for visitors who do not interact immediately
-      setTimeout(loadAnalytics, 6000);
+      window.adsbygoogle = window.adsbygoogle || [];
+      window.adsbygoogle.requestNonPersonalizedAds = 1;
     </script>
     <!-- Geo targeting for India -->
     <meta name="geo.region" content="IN" />
@@ -108,8 +91,8 @@
       "email": "support@zertainity.in",
       "foundingDate": "2026",
       "founders": [
-        { "@type": "Person", "name": "Johan Manoj" },
-        { "@type": "Person", "name": "Viney Ragesh" }
+        { "@type": "Person", "name": "Viney Ragesh", "jobTitle": "Original Idea & Concept" },
+        { "@type": "Person", "name": "Johan Manoj", "jobTitle": "Development & Implementation" }
       ],
       "description": "India's leading career guidance platform helping students discover their perfect career path.",
       "areaServed": "IN",
@@ -245,36 +228,41 @@
           "name": "Who created Zertainity?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Zertainity was co-founded by Johan Manoj and Viney Ragesh with the mission to provide every Indian student with access to quality career guidance, democratizing what was previously available only through expensive career counsellors."
+            "text": "Zertainity is based on the original idea and concept by Viney Ragesh, and was developed, modified, and implemented by Johan Manoj to provide Indian students with structured, accessible career guidance."
           }
         }
       ]
     }
     </script>
 
-    <!-- JSON-LD: ItemList of Career Paths -->
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "ItemList",
-      "name": "Top Career Paths Available on Zertainity",
-      "description": "Explore 100+ career options for Indian students across all major fields",
-      "url": "https://www.zertainity.in/careers",
-      "numberOfItems": 4,
-      "itemListElement": [
-        { "@type": "ListItem", "position": 1, "name": "Software Engineer", "url": "https://www.zertainity.in/careers" },
-        { "@type": "ListItem", "position": 2, "name": "Doctor (MBBS)", "url": "https://www.zertainity.in/careers" },
-        { "@type": "ListItem", "position": 3, "name": "Civil Services (IAS/IPS)", "url": "https://www.zertainity.in/careers" },
-        { "@type": "ListItem", "position": 4, "name": "Chartered Accountant", "url": "https://www.zertainity.in/careers" }
-      ]
-    }
-    </script>
-
-
+    <!-- Route-specific FAQPage & ItemList JSON-LD are managed dynamically by SEO.tsx -->
   </head>
 
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main style="max-width:760px;margin:0 auto;padding:48px 24px;font-family:system-ui,-apple-system,sans-serif;line-height:1.6;color:#111827">
+        <h1>Zertainity — Academic Mapping &amp; Career Guidance for Indian Students</h1>
+        <p>
+          Zertainity helps Class 10, Class 12, and undergraduate students in India explore 108+ career guides,
+          compare higher education degrees, track national entrance examinations (JEE, NEET, CUET, CLAT, UPSC),
+          and review an explainable Multi-Criteria Decision Analysis (MCDA) methodology.
+        </p>
+        <nav aria-label="Core sections">
+          <ul>
+            <li><a href="/careers">Explore 108+ Career Guides in India</a></li>
+            <li><a href="/exams">Indian Entrance Exams Directory</a></li>
+            <li><a href="/compare">Compare Degrees &amp; Pathways</a></li>
+            <li><a href="/pathways">Career Roadmaps</a></li>
+            <li><a href="/methodology">Scoring &amp; Evaluation Methodology</a></li>
+            <li><a href="/about">About Zertainity</a></li>
+            <li><a href="/contact">Contact Support</a></li>
+            <li><a href="/privacy-policy">Privacy Policy</a></li>
+            <li><a href="/terms-of-service">Terms of Service</a></li>
+            <li><a href="/disclaimer">Disclaimer</a></li>
+          </ul>
+        </nav>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

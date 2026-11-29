@@ -150,12 +150,20 @@ const SharedResult = () => {
     if (!slug) return;
     let cancelled = false;
 
+    const timeoutId = setTimeout(() => {
+      if (!cancelled) {
+        setNotFound(true);
+        setLoading(false);
+      }
+    }, 2500);
+
     supabase
       .from("shared_results")
       .select("*")
       .eq("slug", slug)
       .maybeSingle()
       .then(({ data: row, error }) => {
+        clearTimeout(timeoutId);
         if (cancelled) return;
         if (error || !row) {
           setNotFound(true);
@@ -163,10 +171,18 @@ const SharedResult = () => {
           setData(row as unknown as SharedData);
         }
         setLoading(false);
+      })
+      .catch(() => {
+        clearTimeout(timeoutId);
+        if (!cancelled) {
+          setNotFound(true);
+          setLoading(false);
+        }
       });
 
     return () => {
       cancelled = true;
+      clearTimeout(timeoutId);
     };
   }, [slug]);
 
@@ -189,6 +205,12 @@ const SharedResult = () => {
   if (notFound || !data) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background p-6">
+        <SEO
+          title="Results Not Found"
+          description="The requested shared assessment results could not be found or have expired."
+          canonical={`/r/${slug || ""}`}
+          noindex
+        />
         <div className="text-center space-y-4 max-w-sm">
           <div className="w-16 h-16 rounded-2xl bg-muted flex items-center justify-center mx-auto">
             <Lock className="h-8 w-8 text-muted-foreground" />
@@ -257,8 +279,9 @@ const SharedResult = () => {
       <SEO
         title={data.top_recommendation ? `${data.display_name || "A student"}'s career match: ${data.top_recommendation}` : "Shared Career Result"}
         description={data.top_recommendation ? `${data.display_name || "A Zertainity user"}'s personalised career recommendation — top match ${data.top_recommendation} (${data.top_match_percent ?? 0}% fit). Take your own free assessment to see yours.` : "A shared Zertainity career assessment result."}
-        canonical={`/share/${slug}`}
+        canonical={`/r/${slug}`}
         ogType="article"
+        noindex
       />
       {/* Header */}
       <header className="border-b border-border/60 bg-background/95 sticky top-0 z-50 backdrop-blur-xl">
@@ -289,7 +312,7 @@ const SharedResult = () => {
           {data.top_recommendation && (
             <p className="text-muted-foreground text-base">
               Top match: <span className="text-primary font-semibold">{data.top_recommendation}</span>
-              {data.top_match_percent && (
+              {typeof data.top_match_percent === "number" && data.top_match_percent > 0 && (
                 <span className="ml-2">({data.top_match_percent}%)</span>
               )}
             </p>
@@ -482,12 +505,6 @@ const SharedResult = () => {
           </CardContent>
         </Card>
       </main>
-
-      {/* Footer */}
-      <footer className="border-t border-border/40 py-8 text-center text-xs text-muted-foreground">
-        <Link to="/" className="hover:text-foreground transition-colors">Zertainity</Link>
-        {" • "}Career guidance for Indian students
-      </footer>
     </div>
   );
 };

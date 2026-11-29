@@ -104,12 +104,26 @@ export default function Index() {
 
   const meshY = `${Math.min(scrollY * 0.1, 25)}%`;
 
+  const faqSchema = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: faqs.map((faq) => ({
+      "@type": "Question",
+      name: faq.question,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: faq.answer,
+      },
+    })),
+  };
+
   return (
     <div className="min-h-screen relative overflow-x-hidden bg-[color:var(--z-canvas)] text-[color:var(--z-ink)]">
       <SEO
         title="Zertainity — Academic Mapping & Career Guidance"
         description="A structured, evidence-based career mapping platform for Indian students. Map subjects and interests to verified exam and college tracks."
         canonical="/"
+        jsonLd={faqSchema}
       />
 
       {/* ━━━ NAVIGATION ━━━ */}
@@ -473,8 +487,8 @@ export default function Index() {
                     Built by students, for students
                   </h3>
                   <p className="text-[15px] font-light leading-[1.5] max-w-[340px] text-[color:var(--z-ink-secondary)]">
-                    Created by high school student Johan Manoj to address
-                    the confusion faced during post-exam selection cycles.
+                    Born from an original concept by Viney Ragesh, developed and engineered by
+                    Johan Manoj to remove confusion during post-exam selection cycles.
                   </p>
                 </div>
                 <blockquote className="z-cream-quote pl-4 text-[14px] italic font-light leading-[1.6] my-4">
@@ -482,10 +496,10 @@ export default function Index() {
                   platform where mapping pathways is structured and obvious."
                 </blockquote>
                 <span
-                  onClick={() => navigate("/contact")}
+                  onClick={() => navigate("/about")}
                   className="text-[15px] font-normal hover:underline cursor-pointer inline-flex items-center gap-1 text-[color:var(--z-cream-text)]"
                 >
-                  Contact the founders
+                  Read about Zertainity
                   <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M6 3l5 5-5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
                 </span>
               </div>
@@ -650,7 +664,7 @@ const faqs = [
   {
     category: "Platform & Services",
     question: "Who created Zertainity?",
-    answer: "Zertainity was created by Johan Manoj with the mission to provide every Indian student with access to quality career guidance, democratizing what was previously available only through expensive career counsellors."
+    answer: "Zertainity is based on the original idea and concept by Viney Ragesh, and was developed, modified, and implemented by Johan Manoj to provide Indian students with structured, accessible career guidance."
   },
 
   // Stream & Career Guidance

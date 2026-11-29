@@ -13,10 +13,13 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 
 // ─── App-level components ─────────────────────────────────────────────────────
 import { Footer } from "@/components/Footer";
+import { ConsentBanner } from "@/components/ConsentBanner";
 import { SupportChatbot } from "@/components/SupportChatbot";
 import { SupportChatProvider } from "@/contexts/SupportChatContext";
+import { ConsentProvider, useConsent } from "@/contexts/ConsentContext";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { FloatingThemeToggle } from "@/components/FloatingThemeToggle";
+import { isAdSenseEligiblePath, isPrivateOrAssessmentPath } from "@/lib/adsensePolicy";
 
 // ─── Pages (alphabetical) ─────────────────────────────────────────────────────
 const About = lazy(() => import("./pages/About"));
@@ -58,8 +61,18 @@ const queryClient = new QueryClient({
 });
 const routerBasename = import.meta.env.BASE_URL === "/" ? undefined : import.meta.env.BASE_URL;
 
-const loadAdSense = (client: string) => {
+const loadAdSense = (client: string, adPersonalization: boolean) => {
   const scriptId = "zertainity-adsbygoogle";
+  try {
+    const w = window as unknown as {
+      adsbygoogle?: unknown[] & { requestNonPersonalizedAds?: number };
+    };
+    w.adsbygoogle = w.adsbygoogle || [];
+    w.adsbygoogle.requestNonPersonalizedAds = adPersonalization ? 0 : 1;
+  } catch (e) {
+    console.warn("AdSense initializer error", e);
+  }
+
   if (document.getElementById(scriptId)) return;
   const script = document.createElement("script");
   script.id = scriptId;
@@ -67,12 +80,22 @@ const loadAdSense = (client: string) => {
   script.crossOrigin = "anonymous";
   script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(client)}`;
   document.head.appendChild(script);
+};
 
-  try {
-    (window as any).adsbygoogle = (window as any).adsbygoogle || [];
-  } catch (e) {
-    console.warn("AdSense initializer error", e);
-  }
+let analyticsInjected = false;
+const loadConsentedAnalytics = () => {
+  if (analyticsInjected) return;
+  analyticsInjected = true;
+  const gtagScript = document.createElement("script");
+  gtagScript.async = true;
+  gtagScript.src = "https://www.googletagmanager.com/gtag/js?id=G-255T5WRZV7";
+  document.head.appendChild(gtagScript);
+
+  const w = window as unknown as { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void };
+  w.dataLayer = w.dataLayer || [];
+  w.gtag = w.gtag || ((...args: unknown[]) => { w.dataLayer!.push(args); });
+  w.gtag("js", new Date());
+  w.gtag("config", "G-255T5WRZV7", { anonymize_ip: true });
 };
 
 const cleanupAdSense = () => {
@@ -102,31 +125,49 @@ const cleanupAdSense = () => {
   });
 };
 
-/** Loads AdSense only on content-rich allowed public pages and cleans it up completely on other routes. */
+/** Loads AdSense only on approved content-rich public pages and cleans it up completely on private/assessment routes. */
 const AdSenseLoader = () => {
   const location = useLocation();
+  const { prefs } = useConsent();
 
   useEffect(() => {
+    // Load analytics strictly with explicit consent on non-private/non-assessment public routes
+    if (prefs.analytics && !isPrivateOrAssessmentPath(location.pathname)) {
+      loadConsentedAnalytics();
+    }
+
     const client = import.meta.env.VITE_ADSENSE_CLIENT_ID?.trim();
     if (!client || !/^ca-pub-\d{10,20}$/i.test(client)) return;
 
-    const pathname = location.pathname;
-    const isAllowed = 
-      pathname === "/" ||
-      pathname === "/about" ||
-      pathname === "/careers" ||
-      pathname.startsWith("/careers/");
-
-    if (isAllowed) {
-      if ('requestIdleCallback' in window) {
-        window.requestIdleCallback(() => loadAdSense(client), { timeout: 3000 });
+    if (isAdSenseEligiblePath(location.pathname)) {
+      let cancelled = false;
+      let timerId: number | undefined;
+      let idleId: number | undefined;
+      if ("requestIdleCallback" in window) {
+        idleId = window.requestIdleCallback(
+          () => {
+            if (!cancelled) loadAdSense(client, prefs.adPersonalization);
+          },
+          { timeout: 3000 }
+        );
       } else {
-        setTimeout(() => loadAdSense(client), 1000);
+        timerId = window.setTimeout(() => {
+          if (!cancelled) loadAdSense(client, prefs.adPersonalization);
+        }, 1000);
       }
+      return () => {
+        cancelled = true;
+        if (idleId !== undefined && "cancelIdleCallback" in window) {
+          window.cancelIdleCallback(idleId);
+        }
+        if (timerId !== undefined) {
+          window.clearTimeout(timerId);
+        }
+      };
     } else {
       cleanupAdSense();
     }
-  }, [location.pathname]);
+  }, [location.pathname, prefs.analytics, prefs.adPersonalization]);
 
   return null;
 };
@@ -288,6 +329,7 @@ const AppShell = () => {
         </Suspense>
       </div>
       <Footer />
+      <ConsentBanner />
     </div>
   );
 
@@ -298,15 +340,17 @@ const App = () => (
     <HelmetProvider>
       <QueryClientProvider client={queryClient}>
         <SupportChatProvider>
-          <TooltipProvider>
-            <Toaster />
-            <Sonner />
-            <BrowserRouter basename={routerBasename}>
-              <CurvesProvider>
-                <AppShell />
-              </CurvesProvider>
-            </BrowserRouter>
-          </TooltipProvider>
+          <ConsentProvider>
+            <TooltipProvider>
+              <Toaster />
+              <Sonner />
+              <BrowserRouter basename={routerBasename}>
+                <CurvesProvider>
+                  <AppShell />
+                </CurvesProvider>
+              </BrowserRouter>
+            </TooltipProvider>
+          </ConsentProvider>
         </SupportChatProvider>
       </QueryClientProvider>
     </HelmetProvider>

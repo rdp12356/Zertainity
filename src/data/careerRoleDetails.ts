@@ -49,6 +49,7 @@ CAREER_SLUG_BY_LIST_NAME["Nutritionist / Dietitian"] = "nutritionist-dietitian";
 CAREER_SLUG_BY_LIST_NAME["Cost Accountant (CMA)"] = "cost-accountant-cma";
 CAREER_SLUG_BY_LIST_NAME["Company Secretary (CS)"] = "company-secretary-cs";
 CAREER_SLUG_BY_LIST_NAME["Bank PO (Probationary Officer)"] = "bank-po-probationary-officer";
+CAREER_SLUG_BY_LIST_NAME["Bank PO / Clerical Officer"] = "bank-po-probationary-officer";
 CAREER_SLUG_BY_LIST_NAME["Bank PO / Clercial Officer"] = "bank-po-probationary-officer";
 CAREER_SLUG_BY_LIST_NAME["Defense Officer (Army/Navy/Air)"] = "defense-officer-army-navy-air";
 CAREER_SLUG_BY_LIST_NAME["Defense Services (Army/Navy/AF)"] = "defense-officer-army-navy-air";

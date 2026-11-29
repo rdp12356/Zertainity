@@ -37,6 +37,7 @@ import { cn } from "@/lib/utils";
 import { useSavedCareers } from "@/hooks/useSavedCareers";
 import { usePdfDownload } from "@/hooks/usePdfDownload";
 import { downloadAssessmentReportPdf } from "@/utils/pdfGenerator";
+import { CAREER_ROLE_DETAILS } from "@/data/careerRoleDetails";
 import {
   analyzeStudentProfile,
   downloadAnalysisExcel,
@@ -183,12 +184,16 @@ const Results = () => {
       quiz_answers: answers,
     };
 
+    if (!effectiveEducationLevel || mappedSubjects.length === 0) {
+      return null;
+    }
+
     return analyzeStudentProfile(payload);
   }, [currentSubjectRows, previousSubjectRows, class9Marks, class11Subjects, effectiveEducationLevel, board, interests, answers, marks]);
 
   // Sync to Database & Generate Share Slug
   useEffect(() => {
-    if (!effectiveEducationLevel || savedRef.current) return;
+    if (!effectiveEducationLevel || !analysis || savedRef.current) return;
     savedRef.current = true;
 
     const slug = generateSlug();
@@ -261,7 +266,7 @@ const Results = () => {
     });
   }, [effectiveEducationLevel, analysis]);
 
-  if (!effectiveEducationLevel) {
+  if (!effectiveEducationLevel || !analysis) {
     return <Navigate to="/education-level" replace />;
   }
 
@@ -770,7 +775,13 @@ const Results = () => {
                                 variant="outline"
                                 size="sm"
                                 className="rounded-full gap-1.5 text-xs shrink-0 h-8 px-3.5 border-border/70"
-                                onClick={() => navigate(`/careers/${c.career_slug}`)}
+                                onClick={() => {
+                                  if (c.career_slug && CAREER_ROLE_DETAILS[c.career_slug]) {
+                                    navigate(`/careers/${c.career_slug}`);
+                                  } else {
+                                    navigate("/pathways", { state: { career: c.career } });
+                                  }
+                                }}
                               >
                                 Roadmap <ArrowRight className="h-3.5 w-3.5" />
                               </Button>

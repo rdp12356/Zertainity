@@ -1,218 +1,310 @@
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
+import {
+  deduplicateSavedCareers,
+  getSavedCareersStorageKey,
+  mapDbRowToSavedCareer,
+  normalizeCareerSlug,
+  resolveCareerMetadata,
+  type SavedCareerItem,
+} from "@/lib/savedCareers";
 
-export interface SavedCareerItem {
-  id: string;
-  slug: string;
-  title: string;
-  category: string;
-  saved_at: string;
-}
+export type { SavedCareerItem } from "@/lib/savedCareers";
 
-const STORAGE_KEY = "zertainity_saved_careers";
 const UPDATE_EVENT = "zertainity_saved_careers_updated";
 
-function getLocalSavedCareers(): SavedCareerItem[] {
+function readCachedBookmarks(storageKey: string): SavedCareerItem[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(storageKey);
     if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const normalized: SavedCareerItem[] = [];
+    for (const entry of parsed) {
+      if (!entry || typeof entry !== "object") continue;
+      const obj = entry as Partial<SavedCareerItem>;
+      const slug = normalizeCareerSlug(obj.slug || obj.title || "");
+      if (!slug) continue;
+      const resolved = resolveCareerMetadata(slug, {
+        title: obj.title,
+        category: obj.category,
+      });
+      normalized.push({
+        id: obj.id || resolved.slug,
+        slug: resolved.slug,
+        title: resolved.title,
+        category: resolved.category,
+        saved_at: obj.saved_at || new Date().toISOString(),
+        isKnownSlug: resolved.isKnownSlug,
+      });
+    }
+    return deduplicateSavedCareers(normalized);
   } catch {
     return [];
   }
 }
 
-function setLocalSavedCareers(items: SavedCareerItem[]): void {
+function writeCachedBookmarks(storageKey: string, items: SavedCareerItem[]): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-    window.dispatchEvent(new CustomEvent(UPDATE_EVENT, { detail: items }));
+    localStorage.setItem(storageKey, JSON.stringify(items));
+    window.dispatchEvent(new CustomEvent(UPDATE_EVENT, { detail: { storageKey, items } }));
   } catch (err) {
-    console.error("Failed to save career to localStorage:", err);
+    console.error("Failed to persist saved careers cache:", err);
   }
 }
 
 export function useSavedCareers() {
-  const [savedCareers, setSavedCareers] = useState<SavedCareerItem[]>(getLocalSavedCareers);
   const [userId, setUserId] = useState<string | null>(null);
+  const [savedCareers, setSavedCareers] = useState<SavedCareerItem[]>(() =>
+    readCachedBookmarks(getSavedCareersStorageKey(null))
+  );
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
 
-  // Sync state on custom event or storage event
-  const refreshFromLocal = useCallback(() => {
-    setSavedCareers(getLocalSavedCareers());
-  }, []);
+  const storageKey = getSavedCareersStorageKey(userId);
 
   useEffect(() => {
-    const handleCustomUpdate = () => refreshFromLocal();
+    const handleCustomUpdate = (e: Event) => {
+      const detail = (e as CustomEvent<{ storageKey?: string; items?: SavedCareerItem[] }>).detail;
+      if (!detail || detail.storageKey === storageKey) {
+        setSavedCareers(readCachedBookmarks(storageKey));
+      }
+    };
+    const handleStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === storageKey) {
+        setSavedCareers(readCachedBookmarks(storageKey));
+      }
+    };
     window.addEventListener(UPDATE_EVENT, handleCustomUpdate);
-    window.addEventListener("storage", handleCustomUpdate);
+    window.addEventListener("storage", handleStorage);
     return () => {
       window.removeEventListener(UPDATE_EVENT, handleCustomUpdate);
-      window.removeEventListener("storage", handleCustomUpdate);
+      window.removeEventListener("storage", handleStorage);
     };
-  }, [refreshFromLocal]);
+  }, [storageKey]);
 
-  // Load from Supabase on mount
-  useEffect(() => {
-    let isMounted = true;
-
-    async function initUser() {
-      try {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (!isMounted) return;
-
-        if (session?.user?.id) {
-          setUserId(session.user.id);
-          // Fetch from Supabase
-          const { data, error } = await supabase
-            .from("user_saved_careers" as any)
-            .select("career_id, created_at, careers(slug, name, category)")
-            .eq("user_id", session.user.id)
-            .order("created_at", { ascending: false });
-
-          if (!error && data && isMounted) {
-            const dbItems: SavedCareerItem[] = (data as any[]).map((row) => ({
-              id: row.career_id || row.careers?.slug || row.careers?.name || "",
-              slug: row.careers?.slug || row.careers?.name?.toLowerCase().replace(/\s+/g, "-") || "",
-              title: row.careers?.name || row.careers?.title || "Career",
-              category: row.careers?.category || "General",
-              saved_at: row.created_at || new Date().toISOString(),
-            }));
-
-            // Merge with local storage
-            const local = getLocalSavedCareers();
-            const mergedMap = new Map<string, SavedCareerItem>();
-            [...local, ...dbItems].forEach((item) => {
-              const key = item.slug.toLowerCase() || item.title.toLowerCase();
-              if (!mergedMap.has(key)) mergedMap.set(key, item);
-            });
-
-            const merged = Array.from(mergedMap.values());
-            setSavedCareers(merged);
-            setLocalSavedCareers(merged);
-          }
-        }
-      } catch (e) {
-        console.warn("Could not sync saved careers with Supabase:", e);
-      } finally {
-        if (isMounted) setIsLoading(false);
+  const syncFromSession = useCallback(async (uid: string | null, isActive: () => boolean) => {
+    const key = getSavedCareersStorageKey(uid);
+    if (!uid) {
+      if (isActive()) {
+        setUserId(null);
+        setSavedCareers(readCachedBookmarks(key));
+        setError(null);
+        setIsLoading(false);
       }
+      return;
     }
 
-    initUser();
-    return () => {
-      isMounted = false;
-    };
+    if (isActive()) {
+      setUserId(uid);
+      setIsLoading(true);
+      setError(null);
+    }
+
+    try {
+      const { data, error: queryError } = await supabase
+        .from("user_saved_careers")
+        .select("id, career_slug, created_at")
+        .eq("user_id", uid)
+        .order("created_at", { ascending: false });
+
+      if (!isActive()) return;
+
+      if (queryError) {
+        setError(queryError.message);
+        setSavedCareers(readCachedBookmarks(key));
+        return;
+      }
+
+      const dbItems = (data ?? [])
+        .map(mapDbRowToSavedCareer)
+        .filter((item): item is SavedCareerItem => item !== null);
+      const merged = deduplicateSavedCareers(dbItems);
+      setSavedCareers(merged);
+      writeCachedBookmarks(key, merged);
+    } catch (err) {
+      if (!isActive()) return;
+      const msg = err instanceof Error ? err.message : "Failed to load saved careers";
+      setError(msg);
+      setSavedCareers(readCachedBookmarks(key));
+    } finally {
+      if (isActive()) setIsLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    const isActive = () => mounted;
+
+    supabase.auth
+      .getSession()
+      .then(({ data: { session } }) => {
+        void syncFromSession(session?.user?.id ?? null, isActive);
+      })
+      .catch(() => {
+        if (mounted) {
+          setUserId(null);
+          setIsLoading(false);
+        }
+      });
+
+    const { data: authSubscription } = supabase.auth.onAuthStateChange((_event, session) => {
+      void syncFromSession(session?.user?.id ?? null, isActive);
+    });
+
+    return () => {
+      mounted = false;
+      authSubscription?.subscription?.unsubscribe();
+    };
+  }, [syncFromSession]);
 
   const isSaved = useCallback(
     (slugOrTitle: string): boolean => {
-      if (!slugOrTitle) return false;
-      const target = slugOrTitle.toLowerCase().replace(/\s+/g, "-").trim();
-      return savedCareers.some(
-        (c) =>
-          c.slug.toLowerCase().trim() === target ||
-          c.title.toLowerCase().replace(/\s+/g, "-").trim() === target
-      );
+      const target = normalizeCareerSlug(slugOrTitle);
+      if (!target) return false;
+      return savedCareers.some((c) => normalizeCareerSlug(c.slug || c.title) === target);
     },
     [savedCareers]
   );
 
   const toggleSaveCareer = useCallback(
     async (career: { slug?: string; title: string; category?: string }): Promise<boolean> => {
-      const slug = (
-        career.slug ||
-        career.title.toLowerCase().replace(/\s+/g, "-")
-      ).trim();
-      const title = career.title.trim();
-      const category = career.category || "General";
+      const resolved = resolveCareerMetadata(career.slug || career.title, {
+        title: career.title,
+        category: career.category,
+      });
+      if (!resolved.slug) return false;
 
-      const currentlySaved = isSaved(slug);
-      let updated: SavedCareerItem[];
+      const currentlySaved = savedCareers.some(
+        (c) => normalizeCareerSlug(c.slug || c.title) === resolved.slug
+      );
+      const previous = savedCareers;
+      setError(null);
 
       if (currentlySaved) {
-        // Remove
-        updated = savedCareers.filter(
-          (c) =>
-            c.slug.toLowerCase() !== slug.toLowerCase() &&
-            c.title.toLowerCase() !== title.toLowerCase()
+        const updated = savedCareers.filter(
+          (c) => normalizeCareerSlug(c.slug || c.title) !== resolved.slug
         );
         setSavedCareers(updated);
-        setLocalSavedCareers(updated);
+        writeCachedBookmarks(storageKey, updated);
 
         if (userId) {
-          try {
-            await supabase
-              .from("user_saved_careers" as any)
-              .delete()
-              .eq("user_id", userId)
-              .eq("career_id", slug);
-          } catch (e) {
-            console.warn("Could not delete from Supabase user_saved_careers:", e);
+          const { error: deleteErr } = await supabase
+            .from("user_saved_careers")
+            .delete()
+            .eq("user_id", userId)
+            .eq("career_slug", resolved.slug);
+
+          if (deleteErr) {
+            setSavedCareers(previous);
+            writeCachedBookmarks(storageKey, previous);
+            setError(deleteErr.message);
+            toast({
+              title: "Unable to Remove Bookmark",
+              description: "Please sign in again or retry in a moment.",
+              variant: "destructive",
+            });
+            return true;
           }
         }
 
         toast({
           title: "Removed from Saved Careers",
-          description: `${title} has been removed from your saved list.`,
+          description: `${resolved.title} has been removed from your saved list.`,
         });
         return false;
-      } else {
-        // Add
-        const newItem: SavedCareerItem = {
-          id: slug,
-          slug,
-          title,
-          category,
-          saved_at: new Date().toISOString(),
-        };
-
-        updated = [newItem, ...savedCareers.filter((c) => c.slug !== slug)];
-        setSavedCareers(updated);
-        setLocalSavedCareers(updated);
-
-        if (userId) {
-          try {
-            await supabase.from("user_saved_careers" as any).insert({
-              user_id: userId,
-              career_id: slug,
-            });
-          } catch (e) {
-            console.warn("Could not save to Supabase user_saved_careers:", e);
-          }
-        }
-
-        toast({
-          title: "Career Saved! 🎯",
-          description: `${title} is now saved in your bookmarks & dashboard.`,
-        });
-        return true;
       }
+
+      const newItem: SavedCareerItem = {
+        id: resolved.slug,
+        slug: resolved.slug,
+        title: resolved.title,
+        category: resolved.category,
+        saved_at: new Date().toISOString(),
+        isKnownSlug: resolved.isKnownSlug,
+      };
+      const updated = deduplicateSavedCareers([newItem, ...savedCareers]);
+      setSavedCareers(updated);
+      writeCachedBookmarks(storageKey, updated);
+
+      if (userId) {
+        const { data: insertedRow, error: insertErr } = await supabase
+          .from("user_saved_careers")
+          .insert({
+            user_id: userId,
+            career_slug: resolved.slug,
+          })
+          .select("id, career_slug, created_at")
+          .single();
+
+        if (insertErr) {
+          // Treat Postgres unique violation (23505) as idempotent bookmark preservation
+          if (insertErr.code !== "23505") {
+            setSavedCareers(previous);
+            writeCachedBookmarks(storageKey, previous);
+            setError(insertErr.message);
+            toast({
+              title: "Unable to Save Career",
+              description: "Your bookmark could not be saved. Please try again.",
+              variant: "destructive",
+            });
+            return false;
+          }
+        } else if (insertedRow?.id) {
+          const persisted = updated.map((item) =>
+            item.slug === resolved.slug
+              ? {
+                  ...item,
+                  id: insertedRow.id,
+                  saved_at: insertedRow.created_at || item.saved_at,
+                }
+              : item
+          );
+          setSavedCareers(persisted);
+          writeCachedBookmarks(storageKey, persisted);
+        }
+      }
+
+      toast({
+        title: "Career Saved! 🎯",
+        description: `${resolved.title} is now saved in your bookmarks & dashboard.`,
+      });
+      return true;
     },
-    [savedCareers, isSaved, userId]
+    [savedCareers, storageKey, userId]
   );
 
   const removeSavedCareer = useCallback(
     async (slugOrTitle: string): Promise<void> => {
-      const target = slugOrTitle.toLowerCase().replace(/\s+/g, "-").trim();
+      const target = normalizeCareerSlug(slugOrTitle);
+      if (!target) return;
+
+      const previous = savedCareers;
       const updated = savedCareers.filter(
-        (c) =>
-          c.slug.toLowerCase() !== target &&
-          c.title.toLowerCase().replace(/\s+/g, "-") !== target
+        (c) => normalizeCareerSlug(c.slug || c.title) !== target
       );
+      setError(null);
       setSavedCareers(updated);
-      setLocalSavedCareers(updated);
+      writeCachedBookmarks(storageKey, updated);
 
       if (userId) {
-        try {
-          await supabase
-            .from("user_saved_careers" as any)
-            .delete()
-            .eq("user_id", userId)
-            .eq("career_id", target);
-        } catch (e) {
-          console.warn("Could not delete from Supabase user_saved_careers:", e);
+        const { error: deleteErr } = await supabase
+          .from("user_saved_careers")
+          .delete()
+          .eq("user_id", userId)
+          .eq("career_slug", target);
+
+        if (deleteErr) {
+          setSavedCareers(previous);
+          writeCachedBookmarks(storageKey, previous);
+          setError(deleteErr.message);
+          toast({
+            title: "Unable to Remove Bookmark",
+            description: "Please retry in a moment.",
+            variant: "destructive",
+          });
+          return;
         }
       }
 
@@ -221,7 +313,7 @@ export function useSavedCareers() {
         description: "Removed from your saved list.",
       });
     },
-    [savedCareers, userId]
+    [savedCareers, storageKey, userId]
   );
 
   return {
@@ -230,5 +322,6 @@ export function useSavedCareers() {
     toggleSaveCareer,
     removeSavedCareer,
     isLoading,
+    error,
   };
 }

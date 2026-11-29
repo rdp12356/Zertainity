@@ -55,10 +55,7 @@ const CareerRolePage = () => {
     "@type": "Article",
     headline: `${detail.title} — Career Guide for Indian Students`,
     description: detail.metaDescription,
-    author: [
-      { "@type": "Person", name: "Johan Manoj", url: "https://www.zertainity.in/about" },
-      { "@type": "Organization", name: "Zertainity", url: "https://www.zertainity.in" },
-    ],
+    author: { "@type": "Organization", name: "Zertainity", url: "https://www.zertainity.in" },
     publisher: {
       "@type": "Organization",
       name: "Zertainity",
@@ -72,6 +69,16 @@ const CareerRolePage = () => {
     image: "https://www.zertainity.in/favicon.png",
     articleSection: "Career Guidance",
     keywords: [detail.title, detail.listName, "career India", "career path", detail.ncoCode || ""].filter(Boolean).join(", "),
+  };
+
+  const occupationSchema = {
+    "@context": "https://schema.org",
+    "@type": "Occupation",
+    name: detail.listName,
+    description: detail.intro,
+    occupationalCategory: detail.ncoCode ? `NCO-${detail.ncoCode}` : detail.listName,
+    qualifications: detail.keyExams.join("; "),
+    skills: detail.typicalSubjects.join(", "),
   };
 
   const actionSteps = [
@@ -96,7 +103,7 @@ const CareerRolePage = () => {
           { name: "Careers", path: "/careers" },
           { name: detail.title, path: canonical },
         ]}
-        jsonLd={articleSchema}
+        jsonLd={[articleSchema, occupationSchema]}
       />
 
       <header className="border-b border-border bg-card shadow-card">

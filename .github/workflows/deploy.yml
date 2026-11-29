@@ -1,8 +1,10 @@
-name: Deploy to GitHub Pages
+# NOTE: Authoritative production hosting for https://zertainity.in is Vercel
+# (root path `/`, configured in `vercel.json` with CSP/security headers).
+# GitHub Pages is retained strictly as an optional manual fallback (`workflow_dispatch`)
+# so automatic pushes to `main` never serve a stale `/Zertainity/` mirror.
+name: Deploy Fallback Mirror (Manual)
 
 on:
-  push:
-    branches: ["main"]
   workflow_dispatch:
 
 permissions:

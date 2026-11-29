@@ -55,7 +55,7 @@ export const MEDICAL_CAREER_DETAILS: Record<string, CareerRoleDetail> = {
       "State Dental Council Permanent Registration Examination"
     ],
     colleges: [
-      { name: "Maulana Azad Institute of Dental Sciences (MAIDS New Delhi)", context: "India's consistently #1 ranked government dental institute with state-of-the-art specialized dental OPD clinics." },
+      { name: "Maulana Azad Institute of Dental Sciences (MAIDS New Delhi)", context: "Leading government dental institute with specialized oral surgery and dental OPD clinics." },
       { name: "Manipal College of Dental Sciences (MCODS Manipal / Mangalore)", context: "Pioneering private dental college with international accreditations and advanced digital dentistry implantology labs." },
       { name: "Government Dental College and Hospital (GDC Mumbai / GDC Chennai)", context: "Historic public dental institutions providing enormous clinical patient flow for surgical extractions and prosthetics." },
       { name: "Faculty of Dental Sciences, King George's Medical University (KGMU Lucknow)", context: "Top government dental university known for maxillofacial surgery and trauma reconstructions." }

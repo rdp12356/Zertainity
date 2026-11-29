@@ -85,12 +85,66 @@ graph TD
     ```
     The application will be accessible at [http://localhost:5173](http://localhost:5173).
 
+### Environment Variables & Server-Side Secrets
+
+> [!CAUTION]
+> Keep frontend `VITE_*` variables strictly separated from server-side secrets. Any `VITE_*` variable is compiled into public browser JavaScript; **never** expose `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `AUDIT_HASH_SECRET`, `PDF_SERVICE_SECRET`, or LLM provider keys with a `VITE_` prefix. Presence in `.env.example` or this checklist documents configuration requirements only—verify live deployment state per target environment.
+
+#### Frontend Build Variables (Vite / Vercel)
+
+| Variable | Requirement | Purpose |
+| :--- | :--- | :--- |
+| `VITE_SUPABASE_URL` | Required | Supabase project URL for client auth & queries |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Required | Supabase anon/publishable client key |
+| `VITE_ADSENSE_CLIENT_ID` | Optional | AdSense client ID (`ca-pub-...`; omit on staging/preview) |
+| `VITE_SENTRY_DSN` | Optional | Sentry browser DSN for error reporting |
+| `VITE_SENTRY_RELEASE` | Optional | Sentry release identifier |
+
+#### Supabase Edge Function Secrets (`supabase secrets set --project-ref <REF>`)
+
+| Variable | Requirement | Consumers / Notes |
+| :--- | :--- | :--- |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Auto-injected | Provided automatically by Supabase runtime |
+| `AUDIT_HASH_SECRET` | Optional (Recommended) | `delete-own-account` — keyed HMAC-SHA256 deletion tombstones (`anon:<uuid>` fallback if unset) |
+| `RESEND_API_KEY` | Conditional / Required | Required by `send-notification` & `test-email-sender`; best-effort in `delete-own-account` |
+| `INITIAL_ADMIN_EMAIL` | Required (bootstrap) | `setup-admin` — exact email permitted to claim first admin role |
+| `OPENROUTER_KEY_1` | Required for AI narration | `explain-analysis` (single provider) and slot 1 of `support-chat` |
+| `OPENROUTER_KEY_2`..`OPENROUTER_KEY_6`, `NVIDIA_API_KEY`, `GEMINI_API_KEY` | Optional fallback chain | `support-chat` multi-provider failover (at least one LLM key required) |
+| `PDF_SERVICE_SECRET` | Required | `generate-pdf` — fails closed (`503`) if unset; must match upstream PDF services |
+| `PRIMARY_PDF_SERVICE_URL`, `FALLBACK_PDF_SERVICE_URL` | Optional (Prod: Required) | `generate-pdf` upstream URLs (default `http://localhost:8001/generate-pdf` & `:8000`) |
+| `RENDER_TIMEOUT` | Optional | `generate-pdf` upstream request timeout in ms (default `12000`) |
+| `ALLOWED_ORIGINS` | Optional (Staging: Required) | `_shared/cors.ts` CSV list of extra allowed origins beyond production defaults |
+
+#### PDF Microservices Environment (`zertainity-pdf-service/` & `backend/`)
+
+| Variable | Requirement | Service & Behavior |
+| :--- | :--- | :--- |
+| `PDF_SERVICE_SECRET` | Required | Both services — fails closed (`503`) if unset; verified with constant-time comparison |
+| `CORS_ORIGINS` | Optional (Staging: Required) | Both services — CSV allow-list (default `https://www.zertainity.in,https://zertainity.in`; `*` ignored) |
+| `MAX_CONCURRENT_RENDERS`, `MAX_PDF_OUTPUT_BYTES`, `RENDER_TIMEOUT` | Optional | Node Puppeteer concurrency (`3`), PDF size cap (`15 MiB`), timeout (`25000 ms`) |
+| `PUPPETEER_EXECUTABLE_PATH` | Optional | Node Puppeteer custom Chromium binary path |
+| `PDF_LINEARIZE` | Optional | Python FastAPI (`backend/main.py`) linearize output when `1`/`true`/`yes` |
+
+#### Secret Generation, Rotation & Safe Verification
+
+- **Generate high-entropy secrets (`AUDIT_HASH_SECRET`, `PDF_SERVICE_SECRET`)**: Run `openssl rand -hex 32` (or `[Convert]::ToHexString((1..32 | ForEach-Object { Get-Random -Maximum 256 }))` / `RandomNumberGenerator` in PowerShell). Never reuse the same secret between `AUDIT_HASH_SECRET` and `PDF_SERVICE_SECRET`, or across staging and production.
+- **Rotation (`PDF_SERVICE_SECRET`)**: Set a new secret on standby PDF instances or coordinate updating both PDF services and `supabase secrets set --project-ref <REF> PDF_SERVICE_SECRET=...` during a brief maintenance window.
+- **Rotation (`AUDIT_HASH_SECRET`)**: Safe to rotate cleanly via `supabase secrets set --project-ref <REF> AUDIT_HASH_SECRET=...`; existing audit tombstones remain stored as non-reversible HMAC digests, and new deletions use the new key.
+- **Verify presence without exposing values**:
+  ```bash
+  # Lists secret names and SHA-256 digests only (never prints plaintext values)
+  supabase secrets list --project-ref <REF>
+  ```
+
 ---
 
-## 👥 Founders
+## 👥 Project Credits & Attribution
 
-* **Johan Manoj** — Founder & Lead Developer ([rdp12356](https://github.com/rdp12356))
-* **Viney Ragesh** — Co-Founder
+**Zertainity**
+An educational discovery and career-guidance platform.
+
+* **Original Idea & Concept:** Viney Ragesh
+* **Development, Modifications & Implementation:** Johan Manoj ([rdp12356](https://github.com/rdp12356))
 
 ---
 
@@ -99,6 +153,7 @@ graph TD
 > [!IMPORTANT]
 > Please review our guidelines and standards before editing source code or proposing changes.
 
+*   📖 **[STAGING_SETUP_RUNBOOK.md](./docs/STAGING_SETUP_RUNBOOK.md)**: Step-by-step staging provisioning, isolated PostgreSQL validation, and rollback procedures.
 *   📖 **[AGENTS.md](./AGENTS.md)**: Workspace configuration and rules for AI assistants.
 *   📖 **[DESIGN.md](./DESIGN.md)**: Visual identity guidelines and design system specifications.
 *   📖 **[CONTRIBUTING.md](./CONTRIBUTING.md)**: Contribution guidelines and local testing setup.

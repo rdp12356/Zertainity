@@ -15,6 +15,7 @@ import { ArrowLeft, ArrowRight, Info, CheckCircle2, Circle, Check, ChevronsUpDow
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { cn } from "@/lib/utils";
+import { SEO } from "@/components/SEO";
 const SUBJECT_OPTIONS_12TH = [
   "English", "Hindi", "Sanskrit", "Mathematics", "Applied Mathematics",
   "Physics", "Chemistry", "Biology", "Biotechnology", "Computer Science",
@@ -414,6 +415,12 @@ const MarksEntry = () => {
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
+      <SEO
+        title="Academic Marks Entry"
+        description="Enter your school subjects and marks for personalized career mapping."
+        canonical="/marks-entry"
+        noindex
+      />
       <header className="sticky top-0 z-10 bg-background/80 backdrop-blur-md border-b border-border">
         <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
             <button

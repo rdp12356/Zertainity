@@ -148,3 +148,12 @@ Please refer to the following local documents for extra guides:
 *   [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md) — Community covenant rules.
 *   [SECURITY.md](./SECURITY.md) — Security policies.
 *   [DESIGN.md](./DESIGN.md) — Design system specification.
+
+---
+
+## 🙌 Project Attribution
+
+**Zertainity** — An educational discovery and career-guidance platform.
+
+* **Original Idea & Concept:** Viney Ragesh
+* **Development & Implementation:** Johan Manoj

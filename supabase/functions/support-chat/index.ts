@@ -5,12 +5,13 @@
 // ────────────────────────────────────────────────────────────────────────────
 
 
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
 import { corsHeadersFor } from '../_shared/cors.ts';
+import { checkRateLimit, getTrustedClientIp } from '../_shared/rate-limit.ts';
 
 // ─── Rate Limiting ─────────────────────────────────────────────────────────
-const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_WINDOW_SECS = 60;
 const RATE_LIMIT_MAX_REQUESTS = 10;
-const requestBuckets = new Map<string, { count: number; resetAt: number }>();
 
 
 // ─── System Prompt ─────────────────────────────────────────────────────────
@@ -24,7 +25,8 @@ const SYSTEM_PROMPT = `You are the **Zertainity Support Assistant**, the officia
 ## About Zertainity
 Zertainity empowers students to discover their ideal career paths through comprehensive psychometric assessments, personalized recommendations, and detailed roadmap tracking from school to their dream careers.
 
-**Founded by:** Johan Manoj (founder and lead developer) and Viney Ragesh (co-founder).
+**Original Idea & Concept:** Viney Ragesh.
+**Development, Modifications & Implementation:** Johan Manoj.
 **Website:** zertainity.in
 **Support email:** support@zertainity.in
 
@@ -227,7 +229,7 @@ function getStaticFallback(messages: ChatMessage[]): string {
 }
 
 // ─── SSE Response Builder ──────────────────────────────────────────────────
-function buildSseResponse(reply: string, status = 200) {
+function buildSseResponse(reply: string, corsHeaders: Record<string, string>, status = 200) {
   const payload = [
     `data: ${JSON.stringify({ choices: [{ delta: { content: reply } }] })}`,
     "",
@@ -241,53 +243,35 @@ function buildSseResponse(reply: string, status = 200) {
   });
 }
 
-// ─── Client Key for Rate Limiting ──────────────────────────────────────────
-function getClientKey(req: Request) {
-  return (
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    req.headers.get("x-real-ip") ||
-    req.headers.get("cf-connecting-ip") ||
-    "unknown"
-  );
-}
-
 // ─── Main Handler ──────────────────────────────────────────────────────────
 Deno.serve(async (req: Request) => {
   const corsHeaders = corsHeadersFor(req.headers.get("origin"));
   if (req.method === "OPTIONS")
     return new Response(null, { headers: corsHeaders });
+  if (req.method !== "POST") {
+    return new Response(
+      JSON.stringify({ error: "Method not allowed" }),
+      { status: 405, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
 
   try {
-    // Rate limiting
-    const clientKey = getClientKey(req);
-    const now = Date.now();
-    const bucket = requestBuckets.get(clientKey);
-
-    if (!bucket || bucket.resetAt <= now) {
-      requestBuckets.set(clientKey, {
-        count: 1,
-        resetAt: now + RATE_LIMIT_WINDOW_MS,
-      });
-    } else if (bucket.count >= RATE_LIMIT_MAX_REQUESTS) {
+    // Parse & validate JSON BEFORE hitting DB rate limiter or external providers
+    let body: { messages?: unknown };
+    try {
+      body = await req.json();
+    } catch {
       return new Response(
-        JSON.stringify({
-          error: "Too many requests. Please try again in a moment.",
-        }),
-        {
-          status: 429,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        }
+        JSON.stringify({ error: "Invalid JSON payload" }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
-    } else {
-      bucket.count += 1;
     }
 
-    // Parse & validate
-    const { messages } = await req.json();
+    const rawMessages = body?.messages;
     if (
-      !Array.isArray(messages) ||
-      messages.length === 0 ||
-      messages.length > 20
+      !Array.isArray(rawMessages) ||
+      rawMessages.length === 0 ||
+      rawMessages.length > 20
     ) {
       return new Response(
         JSON.stringify({ error: "Invalid chat payload" }),
@@ -298,24 +282,76 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    const totalLength = messages.reduce(
-      (sum: number, message: ChatMessage) =>
-        sum + String(message?.content ?? "").length,
-      0
-    );
-    if (totalLength > 8000) {
+    const sanitizedMessages: ChatMessage[] = [];
+    let totalLength = 0;
+    for (const item of rawMessages) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) {
+        return new Response(
+          JSON.stringify({ error: "Invalid message item" }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+      const rec = item as { role?: unknown; content?: unknown };
+      // Only allow student ('user') or assistant turns — never caller-injected 'system' prompts
+      const role = rec.role === "assistant" ? "assistant" : rec.role === "user" ? "user" : null;
+      if (!role || typeof rec.content !== "string") {
+        return new Response(
+          JSON.stringify({ error: "Invalid message role or content" }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+      const trimmed = rec.content.trim();
+      if (!trimmed) continue;
+      totalLength += trimmed.length;
+      if (totalLength > 8000) {
+        return new Response(
+          JSON.stringify({ error: "Conversation too long" }),
+          {
+            status: 400,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          }
+        );
+      }
+      sanitizedMessages.push({ role, content: trimmed });
+    }
+
+    if (sanitizedMessages.length === 0) {
       return new Response(
-        JSON.stringify({ error: "Conversation too long" }),
+        JSON.stringify({ error: "At least one non-empty message is required" }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // Distributed rate limiting (explicit per-isolate emergency fallback on DB outage)
+    const clientKey = getTrustedClientIp(req);
+    const supabaseAdmin = createClient(
+      Deno.env.get("SUPABASE_URL") ?? "",
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
+      { auth: { persistSession: false } }
+    );
+    const rl = await checkRateLimit(
+      supabaseAdmin,
+      clientKey,
+      "support-chat",
+      RATE_LIMIT_MAX_REQUESTS,
+      RATE_LIMIT_WINDOW_SECS
+    );
+
+    if (!rl.allowed) {
+      return new Response(
+        JSON.stringify({
+          error: rl.error ?? "Too many requests. Please try again in a moment.",
+        }),
         {
-          status: 400,
+          status: rl.statusCode,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         }
       );
     }
 
     // Call LLM with fallback chain
-    const reply = await callLLMWithFallback(messages);
-    return buildSseResponse(reply);
+    const reply = await callLLMWithFallback(sanitizedMessages);
+    return buildSseResponse(reply, corsHeaders);
   } catch (e) {
     console.error("support-chat error:", e);
     return new Response(

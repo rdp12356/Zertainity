@@ -588,6 +588,27 @@ export type Database = {
         }
         Relationships: []
       }
+      user_saved_careers: {
+        Row: {
+          career_slug: string
+          created_at: string
+          id: string
+          user_id: string
+        }
+        Insert: {
+          career_slug: string
+          created_at?: string
+          id?: string
+          user_id: string
+        }
+        Update: {
+          career_slug?: string
+          created_at?: string
+          id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       grouped_colleges: {

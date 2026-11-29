@@ -1,0 +1,193 @@
+# Zertainity — Full Knowledge Base & Career Taxonomy for AI Engines
+
+> Comprehensive educational data schema, career pathways catalog, examination prerequisites, and institutional eligibility rules for India.
+
+## About Zertainity
+Zertainity is India's verified, non-commercial educational navigation platform. Founded by students for students, it provides transparent, algorithmically verified career mapping based on real curriculum requirements (CBSE, ICSE, NIOS, and State Examination Boards).
+
+Website: https://www.zertainity.in
+API/Assessment Engine: Deterministic client-side RIASEC + Academic Multi-weight Matrix (v2.0)
+License: All public guides are open and accessible free of cost.
+
+---
+
+## 1. Indian Higher Education Landscape & Regulatory Bodies
+- **UGC (University Grants Commission)**: Central statutory body maintaining standards of higher education in India.
+- **AICTE (All India Council for Technical Education)**: Statutory authority for planning and coordinated development of technical education (Engineering, MBA, Pharmacy, Architecture).
+- **NMC (National Medical Commission)**: Regulatory body for medical education and medical professionals (MBBS, MD, MS, DM, MCh).
+- **BCI (Bar Council of India)**: Regulatory body for legal education and legal profession (LL.B, Integrated BA LL.B / BBA LL.B).
+- **CoA (Council of Architecture)**: Regulates architectural education and profession (B.Arch).
+- **NTA (National Testing Agency)**: Premier testing organization administering JEE Main, NEET-UG, CUET-UG, UGC-NET, and CMAT.
+
+---
+
+## 2. Academic Streams & Eligibility Rules (After 10th Grade)
+
+### Science Stream (PCM)
+- **Mandatory Subjects**: Physics, Chemistry, Mathematics, English.
+- **Typical Electives**: Computer Science, Informatics Practices, Physical Education, Economics.
+- **Key Higher Education Paths**: B.Tech / B.E. (4 Years), B.Arch (5 Years), B.Sc Computer Science / Data Science (3-4 Years), Integrated M.Sc (5 Years), Commercial Pilot License (DGCA CPL), Merchant Navy (B.Sc Nautical Science / Marine Engineering), Indian Armed Forces (NDA).
+
+### Science Stream (PCB)
+- **Mandatory Subjects**: Physics, Chemistry, Biology / Biotechnology, English.
+- **Typical Electives**: Psychology, Physical Education, Home Science, Computer Science.
+- **Key Higher Education Paths**: MBBS (5.5 Years), BDS (5 Years), BAMS / BHMS (5.5 Years), B.Pharm (4 Years), B.Sc Nursing (4 Years), B.Sc Biotechnology / Microbiology (3-4 Years), Physiotherapy (BPT - 4.5 Years).
+
+### Science Stream (PCMB)
+- **Mandatory Subjects**: Physics, Chemistry, Mathematics, Biology, English.
+- **Key Advantages**: Dual eligibility for both Engineering (JEE) and Medicine (NEET). High suitability for interdisciplinary fields like Biomedical Engineering, Bioinformatics, Computational Biology, and Biophysics.
+
+### Commerce Stream
+- **Mandatory Subjects**: Accountancy, Business Studies, Economics, English.
+- **With Mathematics (Recommended)**: Required for B.Com (Honours) and Economics (Honours) at top institutions like Delhi University (SRCC, Hindu College, LSR), as well as IPMAT and Actuarial Science.
+- **Without Mathematics**: Suitable for General B.Com, BBA, Law, Hotel Management, and Retail Operations.
+- **Key Professional Certifications**: Chartered Accountancy (ICAI CA), Company Secretary (ICSI CS), Cost & Management Accountancy (ICMAI CMA), Chartered Financial Analyst (CFA).
+
+### Arts & Humanities Stream
+- **Core Subjects**: History, Political Science, Geography, Psychology, Sociology, Economics, Legal Studies, Literature.
+- **Key Higher Education Paths**: BA (Honours), Integrated BA LL.B (5 Years), Bachelor of Design (B.Des - 4 Years), Bachelor of Journalism & Mass Communication (BJMC - 3 Years), Bachelor of Social Work (BSW - 3 Years).
+- **Top Careers**: Civil Services (IAS/IPS/IFS via UPSC CSE), Judicial Services, Corporate & Criminal Law, Policy Analysis, UX Research, Brand Strategy, Publishing, Curatorial & Archival Services.
+
+---
+
+## 3. Career Domains Catalog (108 Verified Roles)
+
+### Engineering, Computing & Emerging Tech
+1. Software Engineer (B.Tech CSE/IT via JEE/BITSAT)
+2. AI/ML Engineer (B.Tech AI/Data Science)
+3. Data Scientist (B.Stat / B.Math / B.Tech via ISI/JEE)
+4. Cybersecurity Analyst (B.Tech CSE / Information Security)
+5. Cloud Solutions Architect (B.Tech CSE/ECE + AWS/GCP/Azure)
+6. Full Stack Developer (B.Tech / BCA + MCA)
+7. DevOps Engineer (B.Tech CSE / IT)
+8. Mobile App Developer (iOS/Android)
+9. Robotics Engineer (B.Tech Mechatronics/Mechanical/ECE)
+10. Aerospace Engineer (B.Tech Aerospace via JEE Advanced / IIST)
+11. Mechanical Engineer (B.Tech Mechanical)
+12. Civil Engineer (B.Tech Civil via JEE / State CETs)
+13. Electrical & Electronics Engineer (B.Tech EEE)
+14. Chemical Engineer (B.Tech Chemical via JEE)
+15. Biomedical Engineer (B.Tech Biomedical)
+16. Blockchain Developer (B.Tech CSE / Applied Crypto)
+17. Semiconductor / VLSI Design Engineer (B.Tech ECE / Microelectronics)
+18. Game Developer (B.Des / B.Tech Computer Graphics)
+19. AR/VR Developer (B.Tech / Interactive Media)
+20. Network Architect (B.Tech IT/ECE + CCIE)
+
+### Medicine, Healthcare & Life Sciences
+21. Doctor (MBBS via NEET-UG + MD/MS via NEET-PG)
+22. Dental Surgeon (BDS via NEET-UG)
+23. Ayurvedic Doctor (BAMS via NEET-UG)
+24. Homeopathic Doctor (BHMS via NEET-UG)
+25. Pharmacist (B.Pharm via State Entrances)
+26. Clinical Research Associate (B.Pharm / M.Sc Clinical Research)
+27. Biotechnologist (B.Tech / B.Sc Biotech via JEE/CUET)
+28. Bioinformatician (M.Sc / M.Tech Bioinformatics)
+29. Physiotherapist (BPT via NEET/State CET)
+30. Registered Nurse (B.Sc Nursing via AIIMS/State CET)
+31. Medical Laboratory Technologist (B.Sc MLT)
+32. Nutritionist / Clinical Dietitian (B.Sc Clinical Nutrition)
+33. Radiologist / Medical Imaging Technologist (MBBS + MD Radiology / B.Sc Radiography)
+34. Genetic Counselor (M.Sc Human Genetics)
+35. Occupational Therapist (BOT via State Entrances)
+36. Speech & Language Pathologist (BASLP via AIIMS/AYJNIHH)
+37. Veterinarian (B.V.Sc & AH via NEET-UG)
+38. Epidemiologist / Public Health Specialist (MBBS/B.Sc + MPH)
+
+### Business, Finance & Management
+39. Chartered Accountant (CA via ICAI Foundation, Inter, Final)
+40. Investment Banker (B.Com/B.Tech + MBA Finance from IIM/XLRI/ISB)
+41. Financial Analyst (B.Com / BBA + CFA)
+42. Management Consultant (B.Tech/B.Com + Top-tier MBA)
+43. Corporate Lawyer (Integrated BA/BBA LL.B via CLAT)
+44. Actuary (ACET via Institute of Actuaries of India)
+45. Product Manager (B.Tech + MBA / Direct APM programs)
+46. Human Resources Manager (MBA HR / MA TISS)
+47. Marketing Director (MBA Marketing from Top B-Schools)
+48. Supply Chain & Logistics Director (B.Tech/BBA + MBA Operations)
+49. Risk Analyst (B.Sc Statistics / Actuarial)
+50. Wealth Manager / Private Banker (MBA Finance + CFP)
+51. Venture Capital / Private Equity Associate (B.Tech + IIM MBA / CA)
+52. Forensic Accountant (CA + Forensic Audit Certification)
+53. Company Secretary (CS via ICSI)
+54. Business Development Executive (BBA / B.Com / MBA)
+
+### Law, Policy & Civil Administration
+55. Indian Administrative Service (IAS via UPSC Civil Services)
+56. Indian Police Service (IPS via UPSC Civil Services)
+57. Indian Foreign Service (IFS via UPSC Civil Services)
+58. Advocate / Litigating Lawyer (LL.B + State Bar Council Enrollment)
+59. Corporate In-House Counsel (BA LL.B / LL.M)
+60. Judge / Magistrate (State Judicial Services Examination - PCS-J)
+61. Public Policy Specialist (MPP from NLSIU/IIM/ISPP)
+62. International Human Rights Lawyer (LL.M International Law)
+63. Legal Journalist / Editor (BA LL.B + Media)
+64. Intellectual Property Attorney (Patent Agent Exam + LL.B)
+65. Cyber Law Consultant (LL.B + Cyber Law Diploma)
+
+### Creative Arts, Design & Media
+66. UI/UX Designer (B.Des from NID/IIT IDC via UCEED/DAT)
+67. Industrial & Product Designer (B.Des from NID/IIT)
+68. Fashion Designer (B.Des from NIFT via NIFT Entrance)
+69. Graphic & Visual Communication Designer (B.Des / BFA)
+70. Animator & VFX Artist (B.Sc Animation / NID Animation)
+71. Film Director & Screenwriter (FTII / SRFTI Entrance)
+72. Cinematographer (FTII / Whistling Woods)
+73. Broadcast Journalist / Anchor (BJMC / Indian Institute of Mass Communication - IIMC)
+74. Content Strategist & Copywriter (BA English / Mass Comm)
+75. Architect (B.Arch via JEE Main Paper 2 / NATA)
+76. Interior Designer (B.Des Interior Design)
+77. Sound Engineer & Audio Producer (FTII / Sound Engineering Diploma)
+78. Digital Marketer & Growth Strategist (BBA/Mass Comm + Certifications)
+
+### Defence, Aviation & Maritime
+79. Indian Army Officer (NDA / CDS / TGC)
+80. Indian Navy Officer (NDA / INA / CDS)
+81. Indian Air Force Flying Officer (NDA / AFCAT / CDSE)
+82. Commercial Airline Pilot (DGCA CPL via IGRUA / Flying Academies)
+83. Air Traffic Controller (Aviation Authority of India - AAI ATC Exam)
+84. Merchant Navy Deck Officer (DNS / B.Sc Nautical Science via IMU-CET)
+85. Marine Engineer (B.Tech Marine Engineering via IMU-CET)
+86. Aircraft Maintenance Engineer (DGCA AME License)
+
+### Pure Sciences, Mathematics & Research
+87. Research Physicist (Integrated M.Sc / BS-MS from IISc/IISER via IAT)
+88. Research Chemist (B.Sc + M.Sc + Ph.D via CSIR-NET)
+89. Mathematician / Statistician (B.Math / B.Stat from ISI Kolkata/Bengaluru)
+90. Astronomer / Astrophysicist (BS-MS IISER / B.Tech Engineering Physics + IIA/IUCAA)
+91. Environmental Scientist (B.Sc Environmental Science + M.Sc)
+92. Geologist / Earth Scientist (B.Sc Geology via IIT-JAM)
+93. Oceanographer (M.Sc Oceanography / Marine Biology)
+94. Agricultural Scientist (B.Sc Agriculture via ICAR AIEEA)
+95. Food Technologist (B.Tech Food Technology via CFTRI/State Entrances)
+
+### Teaching, Academia & Social Sciences
+96. University Professor (Master's + UGC-NET / CSIR-NET + Ph.D)
+97. Clinical Psychologist (M.Phil / Psy.D Clinical Psychology - RCI Recognized)
+98. School Psychologist / Counselor (MA Psychology + Guidance Diploma)
+99. Economist (BA/B.Sc Economics from DSE/ISI/JNU via CUET-PG)
+100. Sociologist & Social Researcher (MA Sociology + NET)
+101. Historian & Archaeologist (MA History/Archaeology from ASI / JNU)
+102. Anthropologist (MA/M.Sc Anthropology)
+103. Foreign Language Specialist / Translator (BA/MA in Foreign Languages via JNU/EFL-U)
+
+### Specialized & Emerging Trades
+104. Renewable Energy Engineer (B.Tech Energy Engineering)
+105. Sports Scientist & Biomechanist (B.Sc Sports Science - NSNIS Patiala)
+106. Urban & Regional Planner (B.Planning via JEE Main Paper 3)
+107. Disaster Management Specialist (MA Disaster Management from TISS)
+108. Supply Chain Analyst & Operations Research Specialist (B.Tech + PGDIE from IIM Mumbai / NITIE)
+
+---
+
+## 4. Assessment Methodology & Data Science Model
+Zertainity's client-side algorithm processes:
+- **Academic Score Normalization**: Normalizes CBSE 100-mark percentages, ICSE raw averages, and IB 1-7 grade scale.
+- **Subject-Specific Weighting**: Analyzes grade-level subject performances against strict university eligibility requirements.
+- **RIASEC Psychometric Vectorization**: Calculates 6-dimensional vectors for Realistic, Investigative, Artistic, Social, Enterprising, and Conventional themes.
+- **Compatibility Scoring Formula**:
+  `Score = (0.40 × Academic_Fit) + (0.25 × Interest_Fit) + (0.20 × Skill_Fit) + (0.10 × Aptitude_Fit) + (0.05 × Preference_Fit)`
+- **Prerequisite Enforcement**: Identifies and alerts students to mandatory educational gatekeepers (e.g., Mathematics requirement for B.Com Hons at DU, PCB for NEET, PCM for JEE).
+
+For programmatic inquiries or integrations: contact@zertainity.in
+Official Web Application: https://www.zertainity.in

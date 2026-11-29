@@ -63,7 +63,7 @@ export const COMPREHENSIVE_CAREERS: CareerCatalogEntry[] = [
   { name: "Actuary", category: "Finance", demand: "Medium", education: "Actuarial Science + IAI Exams" },
   { name: "Stock Broker / Trader", category: "Finance", demand: "Medium", education: "Commerce Degree + NISM" },
   { name: "Mutual Fund Manager", category: "Finance", demand: "High", education: "MBA Finance + NISM" },
-  { name: "Bank PO / Clercial Officer", category: "Banking", demand: "Very High", education: "Any Degree + IBPS/SBI PO" },
+  { name: "Bank PO / Clerical Officer", category: "Banking", demand: "Very High", education: "Any Degree + IBPS/SBI PO" },
   { name: "GST Consultant", category: "Finance", demand: "High", education: "B.Com/CA/Law" },
   { name: "Wealth Manager", category: "Finance", demand: "Medium", education: "MBA Finance/CFP" },
   { name: "Credit Risk Analyst", category: "Finance", demand: "High", education: "BBA/MBA Finance/FRM" },

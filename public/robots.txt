@@ -1,35 +1,108 @@
 User-agent: *
 Allow: /
 Disallow: /admin
-Disallow: /setup
 Disallow: /reset-password
 Disallow: /auth
 Disallow: /settings
 Disallow: /dashboard
 Disallow: /results
-
-# Crawl-delay for polite bots
-Crawl-delay: 1
+Disallow: /marks-entry
+Disallow: /grade-selection
+Disallow: /subject-selection
+Disallow: /subject-quiz
+Disallow: /quiz
+Disallow: /education-level
 
 # Google — full access for indexing
 User-agent: Googlebot
 Allow: /
 Disallow: /admin
-Disallow: /setup
 Disallow: /reset-password
 Disallow: /auth
 Disallow: /settings
+Disallow: /dashboard
+Disallow: /results
+Disallow: /marks-entry
+Disallow: /grade-selection
+Disallow: /subject-selection
+Disallow: /subject-quiz
+Disallow: /quiz
+Disallow: /education-level
 
 # Bing
 User-agent: Bingbot
 Allow: /
 Disallow: /admin
-Disallow: /setup
 Disallow: /reset-password
 Disallow: /auth
 Disallow: /settings
+Disallow: /dashboard
+Disallow: /results
+Disallow: /marks-entry
+Disallow: /grade-selection
+Disallow: /subject-selection
+Disallow: /subject-quiz
+Disallow: /quiz
+Disallow: /education-level
 
-# ── AdSense ad crawlers: must be able to review every page that shows ads ──
+# Generative Engine Optimization (GEO) & AI Search Engines
+User-agent: GPTBot
+Allow: /
+Disallow: /admin
+Disallow: /auth
+Disallow: /settings
+Disallow: /dashboard
+Disallow: /results
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /admin
+Disallow: /auth
+Disallow: /settings
+Disallow: /dashboard
+Disallow: /results
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /admin
+Disallow: /auth
+Disallow: /settings
+Disallow: /dashboard
+Disallow: /results
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /admin
+Disallow: /auth
+Disallow: /settings
+Disallow: /dashboard
+Disallow: /results
+
+User-agent: GoogleOther
+Allow: /
+Disallow: /admin
+Disallow: /auth
+Disallow: /settings
+Disallow: /dashboard
+Disallow: /results
+
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /admin
+Disallow: /auth
+Disallow: /settings
+Disallow: /dashboard
+Disallow: /results
+
+User-agent: cohere-ai
+Allow: /
+Disallow: /admin
+Disallow: /auth
+Disallow: /settings
+Disallow: /dashboard
+Disallow: /results
+
+# AdSense ad crawlers: must be able to review pages showing ads
 User-agent: Mediapartners-Google
 Allow: /
 
@@ -40,3 +113,5 @@ User-agent: AdsBot-Google-Mobile
 Allow: /
 
 Sitemap: https://www.zertainity.in/sitemap.xml
+# LLM knowledge standard
+# https://www.zertainity.in/llms.txt

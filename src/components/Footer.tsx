@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { useConsent } from "@/contexts/ConsentContext";
 
 function scrollToTop() {
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -86,6 +87,7 @@ const linkGroups = [
 
 export function Footer() {
     const currentYear = new Date().getFullYear();
+    const { openPreferences } = useConsent();
 
     return (
         <footer className="relative transition-colors duration-300 bg-[var(--z-surface-dark)] text-[var(--z-surface-dark-muted)]">
@@ -171,17 +173,23 @@ export function Footer() {
                     <p className="mt-1">Exam targets map standard national and regional frameworks.</p>
                 </div>
 
-                {/* Copyright bar */}
+                {/* Copyright & credits bar */}
                 <div className="flex flex-col sm:flex-row justify-between items-center gap-4 text-[12px] font-light text-[var(--z-surface-dark-muted)]">
                     <span>
-                        Designed with care by Johan Manoj &amp; Viney Ragesh. © {currentYear}{" "}
+                        Original Idea &amp; Concept: Viney Ragesh · Development &amp; Implementation: Johan Manoj. © {currentYear}{" "}
                         Zertainity.
                     </span>
 
-                    <div className="flex items-center gap-4">
-                        <span>Registered Trademark ®</span>
+                    <div className="flex flex-wrap items-center gap-4">
+                        <button
+                          type="button"
+                          onClick={openPreferences}
+                          className="inline-flex items-center gap-1 underline underline-offset-4 text-[var(--z-surface-dark-text)] hover:text-white transition-colors duration-200 cursor-pointer"
+                        >
+                            Privacy &amp; Cookie Settings
+                        </button>
                         <span className="text-[var(--z-surface-dark-border)]">·</span>
-                        <span>Protected by Copyright</span>
+                        <span>© {currentYear} Zertainity</span>
                         <span className="text-[var(--z-surface-dark-border)]">·</span>
                         <button
                           type="button"

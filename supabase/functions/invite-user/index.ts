@@ -1,43 +1,80 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3'
-import { buildInviteEmail } from '../_shared/email-templates.ts'
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
 import { corsHeadersFor } from '../_shared/cors.ts';
+import { checkRateLimit, getTrustedClientIp } from '../_shared/rate-limit.ts';
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const VALID_ROLES = ['user', 'editor', 'manager', 'admin', 'owner'] as const;
+
+async function findExistingUserByEmail(supabaseAdmin: any, targetEmail: string) {
+  let page = 1;
+  const perPage = 1000;
+  while (true) {
+    const res = await supabaseAdmin.auth.admin.listUsers({ page, perPage });
+    if (res.error) return { error: res.error, user: null };
+    const users = res.data?.users ?? [];
+    const match = users.find((u: any) => String(u.email || '').trim().toLowerCase() === targetEmail);
+    if (match) return { error: null, user: match };
+    if (users.length < perPage) return { error: null, user: null };
+    page += 1;
+  }
+}
 
 Deno.serve(async (req) => {
-  const corsHeaders = corsHeadersFor(req.headers.get("origin"));
+  const corsHeaders = corsHeadersFor(req.headers.get('origin'));
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
   }
+  if (req.method !== 'POST') {
+    return new Response(
+      JSON.stringify({ error: 'Method not allowed' }),
+      { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 405 }
+    );
+  }
 
   try {
-    // Get the authorization header
     const authHeader = req.headers.get('Authorization');
-    if (!authHeader) {
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
       return new Response(
         JSON.stringify({ error: 'Authorization required' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
       );
     }
 
-    // Use service role client to verify the JWT and check admin/owner status
     const supabaseAdmin = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
+      { auth: { persistSession: false } }
     );
 
-    // Verify the JWT token
-    const token = authHeader.replace('Bearer ', '');
+    const token = authHeader.replace('Bearer ', '').trim();
     const { data: { user }, error: userError } = await supabaseAdmin.auth.getUser(token);
-    
     if (userError || !user) {
-      console.error('Authentication failed:', userError);
       return new Response(
         JSON.stringify({ error: 'Invalid authentication token' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
       );
     }
 
-    // Check if user is admin or owner
+    if (!user.email_confirmed_at) {
+      return new Response(
+        JSON.stringify({ error: 'Confirmed email required' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 403 }
+      );
+    }
+
+    const { data: suspendedRow, error: suspErr } = await supabaseAdmin
+      .from('suspended_users')
+      .select('id')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (suspErr || suspendedRow) {
+      return new Response(
+        JSON.stringify({ error: 'Account is not active' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 403 }
+      );
+    }
+
     const { data: userRoles, error: roleError } = await supabaseAdmin
       .from('user_roles')
       .select('role')
@@ -45,51 +82,68 @@ Deno.serve(async (req) => {
       .in('role', ['admin', 'owner']);
 
     if (roleError || !userRoles || userRoles.length === 0) {
-      console.error('Admin/Owner check failed:', roleError);
       return new Response(
         JSON.stringify({ error: 'Admin or Owner access required' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 403 }
       );
     }
 
-    // Get email and role from request body
-    const { email, role = 'user', profileData } = await req.json();
-    const normalizedEmail = String(email || '').trim().toLowerCase();
+    const isOwner = userRoles.some((r: { role: string }) => r.role === 'owner');
 
-    if (!normalizedEmail) {
+    const rl = await checkRateLimit(supabaseAdmin, user.id, 'invite-user', 20, 600);
+    if (!rl.allowed) {
       return new Response(
-        JSON.stringify({ error: 'Email is required' }),
+        JSON.stringify({ error: rl.error ?? 'Rate limit exceeded' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: rl.statusCode }
+      );
+    }
+
+    let body: { email?: unknown; role?: unknown; profileData?: unknown };
+    try {
+      body = await req.json();
+    } catch {
+      return new Response(
+        JSON.stringify({ error: 'Invalid JSON request body' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
       );
     }
 
-    // Validate role
-    const validRoles = ['user', 'editor', 'manager', 'admin', 'owner'];
-    if (!validRoles.includes(role)) {
+    const normalizedEmail = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const role = typeof body?.role === 'string' ? body.role.trim() : 'user';
+
+    if (!normalizedEmail || normalizedEmail.length > 254 || !EMAIL_REGEX.test(normalizedEmail)) {
+      return new Response(
+        JSON.stringify({ error: 'Valid email is required' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+      );
+    }
+
+    if (!VALID_ROLES.includes(role as (typeof VALID_ROLES)[number])) {
       return new Response(
         JSON.stringify({ error: 'Invalid role' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
       );
     }
 
-    console.log('Admin/Owner inviting user:', normalizedEmail, 'with role:', role);
+    // Prevent horizontal-to-vertical privilege escalation: only owner may invite admin/owner
+    if ((role === 'admin' || role === 'owner') && !isOwner) {
+      return new Response(
+        JSON.stringify({ error: 'Only owners can invite admin or owner accounts' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 403 }
+      );
+    }
 
-    const existingUsersResult = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 });
-    if (existingUsersResult.error) {
-      console.error('Error checking existing users:', existingUsersResult.error);
+    const existingCheck = await findExistingUserByEmail(supabaseAdmin, normalizedEmail);
+    if (existingCheck.error) {
+      console.error('Error checking existing users:', existingCheck.error.message);
       return new Response(
         JSON.stringify({ error: 'Failed to verify existing users' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
       );
     }
 
-    const existingUser = existingUsersResult.data.users.find((authUser: any) =>
-      String(authUser.email || '').trim().toLowerCase() === normalizedEmail
-    );
-
-    if (existingUser) {
-      const isPendingInvite = !existingUser.confirmed_at;
-
+    if (existingCheck.user) {
+      const isPendingInvite = !existingCheck.user.confirmed_at;
       return new Response(
         JSON.stringify({
           success: false,
@@ -102,78 +156,78 @@ Deno.serve(async (req) => {
       );
     }
 
-    const redirectTo = 'https://zertainity.in/auth';
-
-    // Invite user using admin client
     const { data: inviteData, error: inviteError } = await supabaseAdmin.auth.admin.inviteUserByEmail(
       normalizedEmail,
-      {
-        redirectTo: redirectTo,
-      }
+      { redirectTo: 'https://www.zertainity.in/auth' }
     );
 
-    if (inviteError) {
-      console.error('Error inviting user:', inviteError);
+    if (inviteError || !inviteData?.user) {
+      console.error('Error inviting user:', inviteError?.message);
       return new Response(
-        JSON.stringify({ error: inviteError.message || 'Failed to invite user' }),
+        JSON.stringify({ error: 'Failed to invite user' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
       );
     }
 
-    // Assign role to the invited user if it's not 'user'
-    if (role !== 'user' && inviteData.user) {
-      const { error: roleError } = await supabaseAdmin
+    if (role !== 'user') {
+      const { error: roleInsertError } = await supabaseAdmin
         .from('user_roles')
-        .insert({ user_id: inviteData.user.id, role: role });
+        .insert({ user_id: inviteData.user.id, role });
 
-      if (roleError) {
-        console.error('Error assigning role:', roleError);
-        // Don't fail the invitation, just log the error
+      if (roleInsertError) {
+        console.error('Error assigning invited user role; rolling back invite:', roleInsertError.message);
+        await supabaseAdmin.auth.admin.deleteUser(inviteData.user.id);
+        return new Response(
+          JSON.stringify({ error: 'Failed to assign role to invited user' }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
+        );
       }
     }
 
-    // Create user profile if profile data is provided
-    if (profileData && inviteData.user) {
-      const profileInsert: any = {
-        id: inviteData.user.id,
-      };
-
-      if (profileData.avatar_url) profileInsert.avatar_url = profileData.avatar_url;
-      if (profileData.date_of_birth) profileInsert.date_of_birth = profileData.date_of_birth;
-      if (profileData.phone_number) profileInsert.phone_number = profileData.phone_number;
-      if (profileData.location) profileInsert.location = profileData.location;
-
-      const { error: profileError } = await supabaseAdmin
-        .from('user_profiles')
-        .insert(profileInsert);
-
-      if (profileError) {
-        console.error('Error creating user profile:', profileError);
-        // Don't fail the invitation, just log the error
+    if (body?.profileData && typeof body.profileData === 'object' && !Array.isArray(body.profileData)) {
+      const p = body.profileData as Record<string, unknown>;
+      const profileUpsert: Record<string, string> = { id: inviteData.user.id };
+      if (typeof p.avatar_url === 'string' && /^https?:\/\//i.test(p.avatar_url.trim()) && p.avatar_url.trim().length <= 500) {
+        profileUpsert.avatar_url = p.avatar_url.trim();
+      }
+      if (typeof p.date_of_birth === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.date_of_birth.trim())) {
+        profileUpsert.date_of_birth = p.date_of_birth.trim();
+      }
+      if (typeof p.phone_number === 'string' && p.phone_number.trim().length <= 30) {
+        profileUpsert.phone_number = p.phone_number.trim();
+      }
+      if (typeof p.location === 'string' && p.location.trim().length <= 200) {
+        profileUpsert.location = p.location.trim();
+      }
+      if (Object.keys(profileUpsert).length > 1) {
+        const { error: profileError } = await supabaseAdmin
+          .from('user_profiles')
+          .upsert(profileUpsert, { onConflict: 'id' });
+        if (profileError) {
+          console.error('Error saving invited user profile:', profileError.message);
+        }
       }
     }
 
-    // Log audit trail
     const { error: auditError } = await supabaseAdmin
       .from('audit_log')
       .insert({
         user_id: user.id,
-        target_user_id: inviteData.user?.id,
+        target_user_id: inviteData.user.id,
         action: 'user_invited',
         after_snapshot: {
           email: normalizedEmail,
           role,
           invited_at: new Date().toISOString(),
         },
-        ip_address: req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip'),
+        ip_address: getTrustedClientIp(req),
         user_agent: req.headers.get('user-agent'),
       });
 
     if (auditError) {
-      console.error('Error logging audit trail:', auditError);
+      console.error('Error logging invite audit trail:', auditError.message);
     }
 
-    // Send notification email
     try {
       const notificationResponse = await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/send-notification`, {
         method: 'POST',
@@ -183,36 +237,34 @@ Deno.serve(async (req) => {
         },
         body: JSON.stringify({
           to: normalizedEmail,
-          subject: `You've been invited to Zertainity`,
+          subject: "You've been invited to Zertainity",
           type: 'invite',
           data: { role },
         }),
       });
-
       if (!notificationResponse.ok) {
-        const notificationError = await notificationResponse.text();
-        console.warn('Notification send failed:', notificationError);
+        console.warn('Notification send failed with status:', notificationResponse.status);
       }
     } catch (notifError) {
-      console.error('Error sending notification:', notifError);
-      // Don't fail the invitation if notification fails
+      console.error('Error sending invitation notification:', notifError);
     }
 
-    console.log('User invited successfully:', normalizedEmail, 'with role:', role);
-
     return new Response(
-      JSON.stringify({ 
-        success: true, 
+      JSON.stringify({
+        success: true,
         message: 'Invitation sent successfully',
-        user: inviteData.user
+        user: {
+          id: inviteData.user.id,
+          email: inviteData.user.email,
+        },
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
     );
-  } catch (error: any) {
-    console.error('Unexpected error:', error);
+  } catch (error) {
+    console.error('Unexpected error in invite-user:', error);
     return new Response(
-      JSON.stringify({ error: error.message || 'Internal server error' }),
+      JSON.stringify({ error: 'Internal server error' }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
     );
   }
-})
+});

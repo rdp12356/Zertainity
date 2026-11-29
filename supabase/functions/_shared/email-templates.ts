@@ -99,19 +99,40 @@ function buildEmailShell(bodyContent: string, preheader = ""): string {
 </html>`;
 }
 
+// ─── HTML & URL Sanitization Helpers ──────────────────────────────────────
+function escapeHtml(raw: unknown): string {
+  return String(raw ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function sanitizeHref(raw: unknown): string {
+  const trimmed = String(raw ?? "").trim();
+  if (trimmed === "{{ .ConfirmationURL }}") return trimmed;
+  if (/^(https?:|mailto:)/i.test(trimmed)) {
+    return escapeHtml(trimmed);
+  }
+  return BRAND.url;
+}
+
 // ─── Button Helper ─────────────────────────────────────────────────────────
 function buildButton(text: string, href: string): string {
+  const safeHref = sanitizeHref(href);
+  const safeText = escapeHtml(text);
   return `<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:24px 0;">
   <tr>
     <td align="center">
       <!--[if mso]>
-      <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="${href}" style="height:44px;v-text-anchor:middle;width:220px;" arcsize="50%" stroke="f" fillcolor="${BRAND.primaryColor}">
+      <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="${safeHref}" style="height:44px;v-text-anchor:middle;width:220px;" arcsize="50%" stroke="f" fillcolor="${BRAND.primaryColor}">
         <w:anchorlock/>
-        <center style="color:#ffffff;font-family:sans-serif;font-size:14px;font-weight:600;">${text}</center>
+        <center style="color:#ffffff;font-family:sans-serif;font-size:14px;font-weight:600;">${safeText}</center>
       </v:roundrect>
       <![endif]-->
       <!--[if !mso]><!-->
-      <a href="${href}" target="_blank" style="display:inline-block;background-color:${BRAND.primaryColor};color:#FFFFFF;font-size:14px;font-weight:600;text-decoration:none;padding:12px 32px;border-radius:9999px;line-height:1;letter-spacing:-0.01em;">${text}</a>
+      <a href="${safeHref}" target="_blank" style="display:inline-block;background-color:${BRAND.primaryColor};color:#FFFFFF;font-size:14px;font-weight:600;text-decoration:none;padding:12px 32px;border-radius:9999px;line-height:1;letter-spacing:-0.01em;">${safeText}</a>
       <!--<![endif]-->
     </td>
   </tr>
@@ -127,32 +148,35 @@ function p(text: string, extra = ""): string {
 
 /** Invitation email — sent when an admin invites a new user. */
 export function buildInviteEmail(role: string): string {
+  const safeRole = escapeHtml(role);
   const body = `
     ${p("You've been invited to join <strong>Zertainity</strong> — an intelligent career guidance platform for students.")}
-    ${p(`Your assigned role: <strong style="color:${BRAND.primaryColor};text-transform:capitalize;">${role}</strong>`)}
+    ${p(`Your assigned role: <strong style="color:${BRAND.primaryColor};text-transform:capitalize;">${safeRole}</strong>`)}
     ${p("Please check your inbox for a separate verification email to activate your account. Once verified, you'll have full access to the platform.")}
     ${buildButton("Visit Zertainity", BRAND.url)}
     ${p("If you didn't expect this invitation, you can safely ignore this email.", `font-size:13px;color:${BRAND.mutedText};`)}
   `;
-  return buildEmailShell(body, `You've been invited to join Zertainity as ${role}.`);
+  return buildEmailShell(body, `You've been invited to join Zertainity as ${safeRole}.`);
 }
 
 /** Role change notification — sent when a user's role is updated. */
 export function buildRoleChangeEmail(newRole: string, changedBy = "an administrator"): string {
+  const safeRole = escapeHtml(newRole);
+  const safeActor = escapeHtml(changedBy);
   const body = `
-    ${p(`Your role on <strong>Zertainity</strong> has been updated by ${changedBy}.`)}
+    ${p(`Your role on <strong>Zertainity</strong> has been updated by ${safeActor}.`)}
     <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:0 0 20px;">
       <tr>
         <td style="background-color:${BRAND.lightBg};border-radius:8px;border:1px solid ${BRAND.borderColor};padding:16px 20px;">
           <p style="margin:0 0 4px;font-size:11px;color:${BRAND.mutedText};text-transform:uppercase;letter-spacing:0.05em;font-weight:600;">New Role</p>
-          <p style="margin:0;font-size:18px;font-weight:600;color:#0d253d;text-transform:capitalize;">${newRole}</p>
+          <p style="margin:0;font-size:18px;font-weight:600;color:#0d253d;text-transform:capitalize;">${safeRole}</p>
         </td>
       </tr>
     </table>
     ${p("Your permissions have been adjusted accordingly. Log in to see the changes.")}
     ${buildButton("Open Zertainity", BRAND.url)}
   `;
-  return buildEmailShell(body, `Your role has been updated to ${newRole}.`);
+  return buildEmailShell(body, `Your role has been updated to ${safeRole}.`);
 }
 
 /** Account deletion notice — sent when an admin deletes a user account. */
@@ -166,16 +190,28 @@ export function buildDeletionEmail(): string {
   return buildEmailShell(body, "Your Zertainity account has been removed.");
 }
 
+/** Self-service account deletion notice — sent when a user deletes their own account. */
+export function buildSelfDeletionEmail(): string {
+  const body = `
+    ${p("We're writing to confirm that your <strong>Zertainity</strong> account has been permanently deleted at your request.")}
+    ${p("All your personal data, saved careers, shared links, and assessment records have been removed from our systems.")}
+    ${p("If you did not request this deletion, please contact our support team immediately.")}
+    ${buildButton("Contact Support", `mailto:${BRAND.supportEmail}`)}
+  `;
+  return buildEmailShell(body, "Confirmation: your Zertainity account has been deleted.");
+}
+
 /** Suspension notice — sent when a user is suspended. */
 export function buildSuspensionEmail(reason?: string): string {
+  const safeReason = reason ? escapeHtml(reason) : "";
   const body = `
     ${p("Your <strong>Zertainity</strong> account has been temporarily suspended by an administrator.")}
-    ${reason ? `
+    ${safeReason ? `
     <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:0 0 20px;">
       <tr>
         <td style="background-color:#FEF2F2;border-left:3px solid #EF4444;border-radius:8px;border:1px solid #FCA5A5;padding:14px 18px;">
           <p style="margin:0 0 4px;font-size:11px;color:#991B1B;text-transform:uppercase;letter-spacing:0.05em;font-weight:600;">Reason</p>
-          <p style="margin:0;font-size:14px;color:#7F1D1D;line-height:1.5;">${reason}</p>
+          <p style="margin:0;font-size:14px;color:#7F1D1D;line-height:1.5;">${safeReason}</p>
         </td>
       </tr>
     </table>` : ""}
@@ -211,9 +247,11 @@ export function buildWelcomeEmail(): string {
 
 /** Generic notification — for custom messages that still need the branded wrapper. */
 export function buildGenericEmail(title: string, message: string, ctaText?: string, ctaUrl?: string): string {
+  const safeTitle = escapeHtml(title);
+  const safeMessage = escapeHtml(message);
   const body = `
-    <h2 style="margin:0 0 16px;font-size:20px;font-weight:600;color:#0d253d;letter-spacing:-0.01em;">${title}</h2>
-    ${p(message)}
+    <h2 style="margin:0 0 16px;font-size:20px;font-weight:600;color:#0d253d;letter-spacing:-0.01em;">${safeTitle}</h2>
+    ${p(safeMessage)}
     ${ctaText && ctaUrl ? buildButton(ctaText, ctaUrl) : ""}
   `;
   return buildEmailShell(body);

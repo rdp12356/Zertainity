@@ -89,7 +89,7 @@ export const DESIGN_MEDIA_CAREER_DETAILS: Record<string, CareerRoleDetail> = {
       "UCEED / Private Fashion Institute Entrances"
     ],
     colleges: [
-      { name: "National Institute of Fashion Technology (NIFT New Delhi)", context: "India's #1 statutory fashion institution established under Ministry of Textiles, alma mater to top Indian couture designers." },
+      { name: "National Institute of Fashion Technology (NIFT New Delhi)", context: "Premier statutory fashion institution established under the Ministry of Textiles." },
       { name: "NIFT Mumbai / NIFT Bengaluru", context: "Leading NIFT campuses situated in India's commercial and technological fashion retail hubs." },
       { name: "National Institute of Design (NID Gandhinagar - Apparel Design)", context: "Premier statutory design institute renowned for ergonomic textile engineering and sustainable craft fashion." },
       { name: "Pearl Academy (New Delhi - School of Fashion)", context: "Top private fashion school offering global design exchanges and direct London Fashion Week showcases." }

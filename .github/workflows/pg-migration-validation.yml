@@ -1,0 +1,72 @@
+name: PostgreSQL Migration Validation
+
+on:
+  pull_request:
+    branches: ["main", "ui-revamp", "chore/deps/eslint-10-migration"]
+    paths:
+      - "supabase/migrations/**"
+      - "scripts/pg-validation/**"
+      - "scripts/validate-migrations.sql"
+      - ".github/workflows/pg-migration-validation.yml"
+  push:
+    branches: ["main", "ui-revamp", "chore/deps/eslint-10-migration"]
+    paths:
+      - "supabase/migrations/**"
+      - "scripts/pg-validation/**"
+      - "scripts/validate-migrations.sql"
+      - ".github/workflows/pg-migration-validation.yml"
+  workflow_dispatch:
+
+jobs:
+  pg-migration-validation:
+    name: Local Supabase PostgreSQL Clean-Install & Fixture Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL client (psql)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Setup Supabase CLI (pinned v2.110.0)
+        uses: supabase/setup-cli@v1
+        with:
+          version: 2.110.0
+
+      - name: Verify local-only workflow safety invariants
+        run: |
+          supabase --version
+          echo "Confirming zero remote Supabase tokens or linking used."
+          test -z "${SUPABASE_ACCESS_TOKEN:-}"
+
+      - name: Start ephemeral local Supabase PostgreSQL stack
+        run: |
+          supabase start -x studio,inbucket,imgproxy,edge-runtime,logflare,vector,supavisor
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -c "SELECT version();"
+
+      - name: Clean-install reset across all local migrations
+        run: |
+          supabase db reset --local
+
+      - name: Verify security, rate-limit, and cascade migrations
+        run: |
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f scripts/validate-migrations.sql
+
+      - name: Verify clean-install careers & user_saved_careers contracts
+        run: |
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f scripts/pg-validation/01_clean_install_verify.sql
+
+      - name: Run isolated production-shaped fixture & idempotency proof
+        run: |
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f scripts/pg-validation/02_prod_shaped_fixture.sql
+
+      - name: Run isolated legacy bookmark edge-case & RLS suite
+        run: |
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f scripts/pg-validation/03_edge_cases_and_rls.sql
+
+      - name: Stop ephemeral local Supabase stack
+        if: always()
+        run: |
+          supabase stop --no-backup || true

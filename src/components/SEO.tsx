@@ -70,6 +70,58 @@ export const SEO = ({
       : [jsonLd]
     : [];
 
+  const isHome = !canonical || canonical === "/";
+
+  const defaultWebsiteSchema = isHome
+    ? {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        name: SITE_NAME,
+        alternateName: "Zertainity Career Guidance",
+        url: SITE_URL,
+        description: DEFAULT_DESCRIPTION,
+        inLanguage: "en-IN",
+        potentialAction: {
+          "@type": "SearchAction",
+          target: {
+            "@type": "EntryPoint",
+            urlTemplate: `${SITE_URL}/careers?q={search_term_string}`,
+          },
+          "query-input": "required name=search_term_string",
+        },
+      }
+    : null;
+
+  const defaultOrgSchema = isHome
+    ? {
+        "@context": "https://schema.org",
+        "@type": "EducationalOrganization",
+        name: SITE_NAME,
+        url: SITE_URL,
+        logo: `${SITE_URL}/logo.svg`,
+        image: `${SITE_URL}/favicon.png`,
+        description: DEFAULT_DESCRIPTION,
+        founder: [
+          {
+            "@type": "Person",
+            name: "Viney Ragesh",
+            jobTitle: "Original Idea & Concept",
+            url: `${SITE_URL}/about`,
+          },
+          {
+            "@type": "Person",
+            name: "Johan Manoj",
+            jobTitle: "Development & Implementation",
+            url: `${SITE_URL}/about`,
+          },
+        ],
+        areaServed: {
+          "@type": "Country",
+          name: "India",
+        },
+      }
+    : null;
+
   return (
     <Helmet>
       {/* Primary */}
@@ -113,6 +165,20 @@ export const SEO = ({
       <meta httpEquiv="Content-Language" content="en-IN" />
       <link rel="alternate" hrefLang="en-IN" href={url} />
       <link rel="alternate" hrefLang="x-default" href={url} />
+
+      {/* WebSite Schema (Home) */}
+      {defaultWebsiteSchema && (
+        <script type="application/ld+json">
+          {JSON.stringify(defaultWebsiteSchema)}
+        </script>
+      )}
+
+      {/* EducationalOrganization Schema (Home) */}
+      {defaultOrgSchema && (
+        <script type="application/ld+json">
+          {JSON.stringify(defaultOrgSchema)}
+        </script>
+      )}
 
       {/* Breadcrumbs schema */}
       {breadcrumbJsonLd && (

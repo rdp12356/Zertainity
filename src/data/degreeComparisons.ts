@@ -257,7 +257,7 @@ export const DEGREE_COMPARISONS: DegreeComparisonGroup[] = [
       },
     ],
     verdictGuidance:
-      "If you secure top NEET ranks, MBBS remains India's premier clinical medical path. If you want manual clinical art with independent practice, BDS is great. For global international mobility within 4 years, B.Sc Nursing is unmatched.",
+      "If you qualify in top NEET tiers for clinical medicine, MBBS is India's primary physician degree. For manual clinical specialization in dentistry, consider BDS. For a 4-year healthcare track with strong domestic demand and international licensing pathways, explore B.Sc Nursing.",
   },
 
   {

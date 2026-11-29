@@ -21,8 +21,12 @@ export async function performCareerAnalysis(
       },
     });
 
-    if (!error && explanationData?.explanation) {
-      deterministicResult.ai_explanation = explanationData.explanation;
+    const narrative =
+      typeof explanationData?.narrative === "string"
+        ? explanationData.narrative.trim()
+        : "";
+    if (!error && explanationData?.success === true && narrative.length > 0) {
+      deterministicResult.ai_explanation = narrative;
     }
   } catch {
     // If AI explanation fails or is offline, the deterministic engine is 100% complete

@@ -122,7 +122,7 @@ export const FINANCE_CAREER_DETAILS: Record<string, CareerRoleDetail> = {
       "GMAT (for international and executive 1-year MBA programs at ISB Hyderabad)"
     ],
     colleges: [
-      { name: "Indian Institute of Management Ahmedabad (IIM-A)", context: "India's #1 management institution with massive recruitment from global bulge bracket investment banks (Goldman Sachs, Morgan Stanley, J.P. Morgan)." },
+      { name: "Indian Institute of Management Ahmedabad (IIM-A)", context: "Premier management institution with major campus recruitment from domestic and global investment banks." },
       { name: "Indian Institute of Management Calcutta (IIM-C - Joka)", context: "Known as the finance powerhouse of Asia with legendary quantitative finance faculty and global investment banking alumni." },
       { name: "Indian School of Business (ISB Hyderabad / Mohali)", context: "Top global business school offering intensive post-graduate finance electives and investment banking placements." },
       { name: "Shri Ram College of Commerce (SRCC Delhi - B.Com / GBO)", context: "Feeder undergraduate institution for top global investment banking front-office analyst cohorts." }
@@ -397,7 +397,7 @@ export const FINANCE_CAREER_DETAILS: Record<string, CareerRoleDetail> = {
     colleges: [
       { name: "Any Recognised University Graduation (UGC Approved)", context: "Graduation in any discipline (B.Com, B.Tech, B.Sc, B.A.) is the mandatory statutory eligibility for IBPS/SBI PO exams." },
       { name: "National Institute of Bank Management (NIBM Pune)", context: "Post-graduate banking institute offering premier fast-track career acceleration in treasury and corporate banking." },
-      { name: "Manipal Academy of Banking (Manipal School of Banking Bengaluru)", context: "Pioneered the specialized 1-year Post Graduate Diploma in Banking & Finance (PGDBF) with guaranteed PSU/private bank officer placement." },
+      { name: "Manipal Academy of Banking (Manipal School of Banking Bengaluru)", context: "Conducts sponsored 1-year Post Graduate Diploma in Banking & Finance (PGDBF) training cohorts with partnering banks." },
       { name: "Institute of Banking Personnel Selection (IBPS Mumbai)", context: "Autonomous apex testing organization conducting All-India recruitment for nationalized banks." }
     ],
     ncoCode: "2412.0300",

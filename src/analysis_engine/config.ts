@@ -1,6 +1,7 @@
 import type { AnalysisConfig, CareerProfile, CollegeProfile } from "./types";
 import { COMPREHENSIVE_CAREERS } from "@/data/careersCatalog";
 import { CAREER_DETAILS } from "@/data/careersData";
+import { normalizeCareerSlug } from "@/lib/savedCareers";
 
 export const SUBJECT_ALIASES: Record<string, string[]> = {
   // Mathematics
@@ -318,7 +319,7 @@ export function buildCareerProfiles(): CareerProfile[] {
     );
 
     return {
-      id: entry.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+      id: normalizeCareerSlug(entry.name),
       name: entry.name,
       category: entry.category,
       demand: entry.demand,

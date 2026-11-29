@@ -17,7 +17,7 @@ files.forEach((file) => {
 
 careerSlugs.sort();
 
-const dateStr = "2026-08-18";
+const dateStr = "2026-11-29";
 
 let xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
@@ -29,27 +29,6 @@ let xml = `<?xml version="1.0" encoding="UTF-8"?>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <xhtml:link rel="alternate" hreflang="en-IN" href="https://www.zertainity.in/" />
-  </url>
-  <url>
-    <loc>https://www.zertainity.in/education-level</loc>
-    <lastmod>${dateStr}</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.95</priority>
-    <xhtml:link rel="alternate" hreflang="en-IN" href="https://www.zertainity.in/education-level" />
-  </url>
-  <url>
-    <loc>https://www.zertainity.in/quiz</loc>
-    <lastmod>${dateStr}</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.95</priority>
-    <xhtml:link rel="alternate" hreflang="en-IN" href="https://www.zertainity.in/quiz" />
-  </url>
-  <url>
-    <loc>https://www.zertainity.in/results</loc>
-    <lastmod>${dateStr}</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-    <xhtml:link rel="alternate" hreflang="en-IN" href="https://www.zertainity.in/results" />
   </url>
 
   <!-- High-intent exploration pages -->

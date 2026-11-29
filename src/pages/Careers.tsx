@@ -3,30 +3,31 @@
 
 
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
-import { GraduationCap, ArrowLeft, Search, Briefcase, Lock, Bookmark, GitCompare } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { GraduationCap, ArrowLeft, Search, Briefcase, Bookmark, GitCompare } from "lucide-react";
 import { motion } from "framer-motion";
 
 import CurvedCard from "@/components/CurvedCard";
 import { useSetCurves } from "@/components/CurvesContext";
 import DecorativeCurves from "@/components/DecorativeCurves";
 import { SEO } from "@/components/SEO";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { COMPREHENSIVE_CAREERS } from "@/data/careersCatalog";
 import { hasCareerRoleDetail, getCareerSlugForListName } from "@/data/careerRoleDetails";
-import { usePermission } from "@/hooks/usePermission";
 import { useSavedCareers } from "@/hooks/useSavedCareers";
 import { cn } from "@/lib/utils";
 
 const Careers = () => {
   const navigate = useNavigate();
-  const [searchQuery, setSearchQuery] = useState("");
-  const { hasPermission, isLoading, userRole } = usePermission('edit_careers');
+  const [searchParams] = useSearchParams();
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get("q") || searchParams.get("search") || "");
+  const [selectedCategory, setSelectedCategory] = useState("All");
   const { isSaved, toggleSaveCareer } = useSavedCareers();
+
+  const categories = ["All", ...Array.from(new Set(COMPREHENSIVE_CAREERS.map(c => c.category)))];
 
   const setCurves = useSetCurves();
   useEffect(() => {
@@ -37,18 +38,15 @@ const Careers = () => {
     return () => setCurves([]);
   }, [setCurves]);
 
-  const filteredCareers = COMPREHENSIVE_CAREERS.filter(career =>
-    career.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    career.category.toLowerCase().includes(searchQuery.toLowerCase())
-  );
-
-  if (isLoading) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <p className="text-muted-foreground">Loading...</p>
-      </div>
-    );
-  }
+  const filteredCareers = COMPREHENSIVE_CAREERS.filter(career => {
+    const q = searchQuery.toLowerCase().trim();
+    const matchesSearch = !q ||
+      career.name.toLowerCase().includes(q) ||
+      career.category.toLowerCase().includes(q) ||
+      career.description.toLowerCase().includes(q);
+    const matchesCategory = selectedCategory === "All" || career.category === selectedCategory;
+    return matchesSearch && matchesCategory;
+  });
 
   return (
     <div className="min-h-screen bg-background relative">
@@ -78,12 +76,15 @@ const Careers = () => {
           mainEntity: {
             "@type": "ItemList",
             numberOfItems: COMPREHENSIVE_CAREERS.length,
-            itemListElement: COMPREHENSIVE_CAREERS.slice(0, 20).map((c, i) => ({
-              "@type": "ListItem",
-              position: i + 1,
-              name: c.name,
-              url: `https://www.zertainity.in/careers`,
-            })),
+            itemListElement: COMPREHENSIVE_CAREERS
+              .filter((c) => hasCareerRoleDetail(c.name))
+              .slice(0, 20)
+              .map((c, i) => ({
+                "@type": "ListItem",
+                position: i + 1,
+                name: c.name,
+                url: `https://www.zertainity.in/careers/${getCareerSlugForListName(c.name)}`,
+              })),
           },
         }}
       />
@@ -104,14 +105,6 @@ const Careers = () => {
       </header>
 
       <main className="container mx-auto px-4 py-12 max-w-6xl">
-        {!hasPermission && userRole && (
-          <Alert className="mb-6">
-            <Lock className="h-4 w-4" />
-            <AlertDescription>
-              You have view-only access. Contact an admin for editing permissions.
-            </AlertDescription>
-          </Alert>
-        )}
         
         <CurvedCard
           className="mb-8 rounded-3xl border border-border/60 bg-card p-6 sm:p-8 shadow-card"
@@ -143,6 +136,41 @@ const Careers = () => {
               <GitCompare className="h-4 w-4" />
               Compare Degrees Side-by-Side
             </Button>
+          </div>
+
+          {/* Interactive Category Filter Chips */}
+          <div className="flex flex-wrap gap-2 mt-5 pt-4 border-t border-border/40">
+            {categories.map((cat) => {
+              const count = cat === "All"
+                ? COMPREHENSIVE_CAREERS.length
+                : COMPREHENSIVE_CAREERS.filter((c) => c.category === cat).length;
+              const isSelected = selectedCategory === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat)}
+                  className={cn(
+                    "px-3 py-1.5 rounded-full text-xs font-medium transition-all duration-200 cursor-pointer flex items-center gap-1.5 active:scale-[0.96]",
+                    isSelected
+                      ? "bg-primary text-primary-foreground shadow-sm"
+                      : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  )}
+                >
+                  <span>{cat}</span>
+                  <span
+                    className={cn(
+                      "text-[10px] px-1.5 py-0.5 rounded-full",
+                      isSelected
+                        ? "bg-primary-foreground/20 text-primary-foreground"
+                        : "bg-background/80 text-muted-foreground"
+                    )}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </CurvedCard>
 
@@ -253,8 +281,23 @@ const Careers = () => {
         </motion.div>
 
         {filteredCareers.length === 0 && (
-          <div className="text-center py-12">
-            <p className="text-muted-foreground">No careers found matching your search.</p>
+          <div className="text-center py-16 px-4 space-y-3">
+            <Briefcase className="h-10 w-10 text-muted-foreground/40 mx-auto" />
+            <h3 className="text-lg font-medium text-foreground">No careers match your current filter</h3>
+            <p className="text-sm text-muted-foreground max-w-sm mx-auto">
+              Try searching for a different keyword or reset the category filter to view all 100+ careers.
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              className="rounded-full mt-2"
+              onClick={() => {
+                setSearchQuery("");
+                setSelectedCategory("All");
+              }}
+            >
+              Reset Filters
+            </Button>
           </div>
         )}
       </main>

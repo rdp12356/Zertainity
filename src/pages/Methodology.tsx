@@ -172,9 +172,9 @@ const Methodology = () => {
                 <ul className="list-disc pl-5 space-y-0.5">
                   <li><strong>Academic Domain Weighted Score (w_acad = 0.40):</strong> Calculated using specific career-subject weight vectors.</li>
                   <li><strong>Interest & RIASEC Alignment (w_int = 0.25):</strong> Congruence between declared interest and career domain.</li>
-                  <li><strong>Demonstrated Skills (w_skill = 0.15):</strong> Match against required core technical competencies.</li>
+                  <li><strong>Demonstrated Skills (w_skill = 0.20):</strong> Match against required core technical competencies.</li>
                   <li><strong>Aptitude Dimension (w_apt = 0.10):</strong> Numerical, logical, and verbal aptitude indicators.</li>
-                  <li><strong>Stated Preferences (w_pref = 0.10):</strong> Alignment with explicit student goal preferences.</li>
+                  <li><strong>Stated Preferences (w_pref = 0.05):</strong> Alignment with explicit student goal preferences.</li>
                 </ul>
               </div>
             </CardContent>

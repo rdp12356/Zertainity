@@ -2,20 +2,19 @@
 
 
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { GraduationCap, ArrowLeft, ArrowRight, Lock } from "lucide-react";
+import { GraduationCap, ArrowLeft, ArrowRight } from "lucide-react";
 
 import { SEO } from "@/components/SEO";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { questions } from "@/data/quizQuestions";
-import { usePermission } from "@/hooks/usePermission";
 
 const Quiz = () => {
   const navigate = useNavigate();
@@ -23,7 +22,6 @@ const Quiz = () => {
   const [answers, setAnswers] = useState<Record<number, number | string>>({});
   const [customAnswers, setCustomAnswers] = useState<Record<number, string>>({});
   const [marks, setMarks] = useState("");
-  const { hasPermission, isLoading, userRole } = usePermission('edit_quiz');
 
   const answeredCount = Object.keys(answers).length;
   const progress = questions.length > 0 ? (answeredCount / questions.length) * 100 : 0;
@@ -99,13 +97,6 @@ const Quiz = () => {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [currentQuestion, answers, isAnswered, allAnswered, marks]);
 
-  if (isLoading) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <p className="text-muted-foreground">Loading...</p>
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen bg-background">
@@ -113,6 +104,7 @@ const Quiz = () => {
         title="Free Career Aptitude Quiz"
         description="Take Zertainity's free career aptitude quiz built for Indian students. Discover your strengths, interests, and matching career options in just 10 minutes."
         canonical="/quiz"
+        noindex
         keywords="career aptitude test, free career quiz India, interest test, career assessment for students, aptitude test for class 10 12, what career suits me"
         breadcrumbs={[
           { name: "Home", path: "/" },
@@ -150,15 +142,6 @@ const Quiz = () => {
       </header>
 
       <main className="container mx-auto px-4 py-12 max-w-3xl">
-        {!hasPermission && userRole && (
-          <Alert className="mb-6">
-            <Lock className="h-4 w-4" />
-            <AlertDescription>
-              You have view-only access. Contact an admin for editing permissions.
-            </AlertDescription>
-          </Alert>
-        )}
-        
         <div className="mb-8 space-y-3">
           <div className="flex justify-between items-center text-sm font-medium">
             <span className="text-muted-foreground">

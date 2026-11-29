@@ -10,6 +10,7 @@ import DecorativeCurves from "@/components/DecorativeCurves";
 import { useSetCurves } from "@/components/CurvesContext";
 import { Button } from "@/components/ui/button";
 import { useSavedCareers } from "@/hooks/useSavedCareers";
+import { CAREER_ROLE_DETAILS } from "@/data/careerRoleDetails";
 import { Badge } from "@/components/ui/badge";
 
 interface CareerHistory {
@@ -92,7 +93,7 @@ export default function Dashboard() {
 
   return (
     <div className="min-h-screen relative overflow-hidden bg-[color:var(--z-canvas)] text-[color:var(--z-ink)] pt-24 pb-20">
-      <SEO title="Dashboard | Zertainity" description="Your Zertainity dashboard." />
+      <SEO title="Dashboard | Zertainity" description="Your Zertainity dashboard." canonical="/dashboard" noindex />
       
       <div className="max-w-[1080px] mx-auto px-6 relative z-10">
         <motion.div
@@ -198,7 +199,13 @@ export default function Dashboard() {
                           variant="ghost"
                           size="sm"
                           className="h-7 px-2.5 text-xs text-primary hover:text-primary gap-1 font-medium"
-                          onClick={() => navigate(`/careers/${saved.slug}`)}
+                          onClick={() => {
+                            if (saved.slug && CAREER_ROLE_DETAILS[saved.slug]) {
+                              navigate(`/careers/${saved.slug}`);
+                            } else {
+                              navigate("/pathways", { state: { career: saved.title } });
+                            }
+                          }}
                         >
                           Roadmap <ArrowRight className="w-3 h-3" />
                         </Button>

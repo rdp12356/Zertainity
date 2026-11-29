@@ -30,6 +30,7 @@ const EducationLevel = () => {
         title="Start Your Assessment — Zertainity"
         description="Choose your educational stage to get personalised career guidance. Supports school students, post-10th, and post-12th streams."
         canonical="/education-level"
+        noindex
       />
 
       <header className="fixed top-0 w-full z-50 bg-background/60 backdrop-blur-2xl border-b border-border/40">

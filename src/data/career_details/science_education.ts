@@ -159,7 +159,7 @@ export const SCIENCE_EDUCATION_CAREER_DETAILS: Record<string, CareerRoleDetail> 
       "Taj Management Training Programme (TMTP / IHCL Corporate Selection)"
     ],
     colleges: [
-      { name: "Institute of Hotel Management (IHM Pusa, New Delhi)", context: "India's #1 ranked National Institute of Hotel Management with the highest corporate hospitality campus placements." },
+      { name: "Institute of Hotel Management (IHM Pusa, New Delhi)", context: "Leading central National Institute of Hotel Management under NCHMCT with strong corporate hospitality recruitment." },
       { name: "Oberoi Centre of Learning and Development (OCLD New Delhi)", context: "The elite corporate training academy of The Oberoi Group, universally recognized as a world benchmark for luxury hospitality leadership." },
       { name: "Institute of Hotel Management (IHM Mumbai - Dadar)", context: "Historic pioneer of hotel management education in South Asia (est. 1954) with legendary hospitality alumni." },
       { name: "Welcomgroup Graduate School of Hotel Administration (WGSHA Manipal)", context: "Premier private hotel management college run in close partnership with ITC Hotels." }
@@ -365,7 +365,7 @@ export const SCIENCE_EDUCATION_CAREER_DETAILS: Record<string, CareerRoleDetail> 
     colleges: [
       { name: "Indian Maritime University (IMU Navi Mumbai / Chennai / Kolkata Campuses - T.S. Chanakya)", context: "The historic pioneer of Indian nautical training and premier central maritime university." },
       { name: "Marine Engineering and Research Institute (MERI Kolkata / IMU Kolkata)", context: "India's oldest and most prestigious marine engineering academy (est. 1949)." },
-      { name: "Tolani Maritime Institute (TMI Induri, Pune)", context: "Top-ranked private maritime institute with state-of-the-art ship simulator and 100% placement track record." },
+      { name: "Tolani Maritime Institute (TMI Induri, Pune)", context: "Prominent private maritime institute equipped with ship-handling simulators and sponsored cadetship pathways." },
       { name: "Anglo-Eastern Maritime Academy (AEMA Karjat)", context: "Premier captive shipping academy providing direct international sponsorship and fleet berths." }
     ],
     ncoCode: "3152.0100",

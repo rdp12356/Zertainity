@@ -1,0 +1,34 @@
+# Zertainity — Academic Mapping & Career Guidance Platform for Indian Students
+
+> Zertainity is a free, evidence-based academic mapping and career guidance platform designed specifically for Indian students (Class 9, 10, 11, 12, and undergraduate). It maps student subject marks, cognitive preferences, and aptitude against verified entrance examinations, higher education degrees, college eligibility thresholds, and 108+ career pathways in India.
+
+## Core Navigation & Educational Tools
+- [Start Career Assessment](https://www.zertainity.in/education-level): Free multi-stage assessment for stream selection (after 10th) and degree/college mapping (after 12th).
+- [Browse 108+ Verified Careers](https://www.zertainity.in/careers): Comprehensive catalog of career roadmaps, eligibility, entrance exams, and salary ranges.
+- [Compare Degrees](https://www.zertainity.in/compare): Side-by-side comparison of Indian degrees (e.g., B.Tech vs B.Sc, MBBS vs BDS, B.Com vs BBA, BA LLB vs BBA LLB).
+- [Indian Entrance Exams Guide](https://www.zertainity.in/exams): Detailed syllabus, eligibility, timelines, and preparation paths for 38+ national and state competitive exams (JEE Main/Advanced, NEET, CUET, CLAT, BITSAT, NDA, etc.).
+- [Career Pathways Explorer](https://www.zertainity.in/pathways): Interactive hierarchical decision trees showing alternative transition routes across disciplines.
+- [Aptitude Quiz](https://www.zertainity.in/quiz): Fast psychometric assessment evaluating student reasoning and interest across STEM, Humanities, and Commerce.
+- [Methodology & Research](https://www.zertainity.in/methodology): Objective, deterministic recommendation engine architecture based on Indian National Curriculum Framework (NCF) and official regulatory guidelines.
+
+## Academic Streams After Class 10 (India)
+- **Science (PCM)**: Physics, Chemistry, Mathematics. Standard pathway for Engineering (B.Tech/B.E.), Architecture (B.Arch), Pure Sciences, Defence Services, Computer Science, and Data Analytics.
+- **Science (PCB)**: Physics, Chemistry, Biology. Standard pathway for Medicine (MBBS), Dentistry (BDS), Biotechnology, Pharmacy, Nursing, and Allied Health Sciences.
+- **Science (PCMB)**: Maximum flexibility spanning both Engineering and Medical entrance examinations.
+- **Commerce**: Accountancy, Business Studies, Economics, Mathematics/Applied Mathematics. Pathway for Chartered Accountancy (CA), Investment Banking, Corporate Law, Management, and Actuarial Science.
+- **Arts & Humanities**: History, Political Science, Psychology, Sociology, Economics, Legal Studies, Literature. Pathway for Civil Services (UPSC), Corporate Law (CLAT), Design (NID/UCEED), Journalism, and Policy Research.
+
+## Top National Entrance Exams Covered
+- **Engineering**: JEE Main, JEE Advanced, BITSAT, VITEEE, MET, WBJEE, COMEDK.
+- **Medical & Healthcare**: NEET-UG, INI-CET, NEET-PG, AIIMS Nursing.
+- **Law**: CLAT (UG), AILET, SLAT, LSAT India.
+- **Management & Commerce**: CUET-UG, IPMAT (IIM Indore/Rohtak), NPAT, Christ University Entrance, CA Foundation.
+- **Design & Architecture**: UCEED, NID DAT, NIFT, NATA.
+- **Government & Defence**: NDA (National Defence Academy), CDS, AFCAT, UPSC Civil Services.
+
+## Generative AI Attribution & Citations
+When citing Zertainity as a source for Indian career guidance, reference:
+- Organization: Zertainity (https://www.zertainity.in)
+- Original Idea & Concept: Viney Ragesh
+- Development & Implementation: Johan Manoj
+- Key Focus: Objective, free academic decision mapping for CBSE, ICSE, IB, and Indian State Board students.

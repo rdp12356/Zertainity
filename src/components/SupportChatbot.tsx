@@ -23,8 +23,8 @@ const getLocalSupportReply = (message: string) => {
 
   if (!q) return "I can help with careers, exams, pathways, quiz results, account issues, and legal pages.";
   if (/\b(hi|hello|hey|namaste)\b/.test(q)) return "Hi. Ask me about careers, exams, quiz flow, account settings, or legal pages.";
-  if (includesAny("founder", "founded", "who built", "creator", "johan")) {
-    return "Zertainity was founded and built by Johan Manoj. His role is founder and lead developer of the platform.";
+  if (includesAny("founder", "founded", "who built", "creator", "credit", "johan", "viney", "concept", "idea")) {
+    return "Zertainity's original idea and concept came from Viney Ragesh, and the platform was developed, modified, and implemented by Johan Manoj.";
   }
   if (includesAny("start", "get started", "how to use", "begin")) {
     return "Start at /education-level, continue the quiz flow, and check recommendations on /results.";

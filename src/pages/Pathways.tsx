@@ -23,7 +23,6 @@ import type { CareerDetail } from "@/data/careersData";
 import { findVerifiedExamsByLabel } from "@/data/examsCatalog";
 import { getPathwaysCareerMap } from "@/data/pathwayFromCatalog";
 import { hasCareerRoleDetail, getCareerSlugForListName } from "@/data/careerRoleDetails";
-import { usePermission } from "@/hooks/usePermission";
 
 const categoryOrder = [
   "Technology", "Medical", "Engineering", "Government", "Finance", 
@@ -90,7 +89,6 @@ const Pathways = () => {
   );
   const [selectedExamLabel, setSelectedExamLabel] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const { hasPermission, isLoading } = usePermission("edit_pathways");
 
   // Auto-scroll the active career into view in the sidebar when landing from Careers page
   useEffect(() => {
@@ -134,14 +132,6 @@ const Pathways = () => {
     () => (selectedExamLabel ? findVerifiedExamsByLabel(selectedExamLabel) : []),
     [selectedExamLabel]
   );
-
-  if (isLoading) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <p className="text-muted-foreground">Loading...</p>
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen bg-background flex flex-col relative">
