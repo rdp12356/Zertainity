@@ -1,4 +1,4 @@
-﻿-- Restrict assessment result discovery to link holders and authorized owners.
+-- Restrict assessment result discovery to link holders and authorized owners.
 -- The frontend now uses public.get_shared_result_by_slug(p_slug) for public links.
 DROP POLICY IF EXISTS "Anyone can view shared results" ON public.shared_results;
 CREATE POLICY "Users can view their own shared results"

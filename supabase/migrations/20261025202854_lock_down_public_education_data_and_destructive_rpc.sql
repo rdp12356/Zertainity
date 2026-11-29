@@ -1,4 +1,4 @@
-﻿-- Release security remediation. No student rows are changed or deleted.
+-- Release security remediation. No student rows are changed or deleted.
 -- Remove a destructive SECURITY DEFINER RPC from all browser roles.
 REVOKE EXECUTE ON FUNCTION public.clear_educational_data() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.clear_educational_data() TO service_role;

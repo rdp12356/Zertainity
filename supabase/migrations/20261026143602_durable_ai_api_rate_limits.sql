@@ -1,4 +1,4 @@
-﻿-- Durable atomic quotas for paid AI operations (works across Supabase Edge isolates).
+-- Durable atomic quotas for paid AI operations (works across Supabase Edge isolates).
 -- Service-role only: callers never directly choose or reset their quotas.
 CREATE TABLE IF NOT EXISTS public.api_request_limits (
   endpoint text NOT NULL,

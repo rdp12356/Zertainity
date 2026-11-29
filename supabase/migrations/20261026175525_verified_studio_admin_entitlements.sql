@@ -1,4 +1,4 @@
-﻿-- Grant full Zertainity Studio access only to explicitly authorized, email-verified identities.
+-- Grant full Zertainity Studio access only to explicitly authorized, email-verified identities.
 -- Email names are invitations, NOT proof of identity. Never merge legacy Gmail users
 -- or permit an unconfirmed signup to become privileged.
 CREATE TABLE IF NOT EXISTS public.admin_email_entitlements (

@@ -1,4 +1,4 @@
-﻿-- Zertainity handoff remediation: privilege narrowing and atomic administrative writes.
+-- Zertainity handoff remediation: privilege narrowing and atomic administrative writes.
 -- Deploy the migration BEFORE deploying the dependent Edge Functions.
 -- No data is deleted or rewritten by this migration.
 BEGIN;

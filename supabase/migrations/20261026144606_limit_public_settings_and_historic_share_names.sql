@@ -1,4 +1,4 @@
-﻿-- Keep the already-created share token function signature, but never expose old stored student names.
+-- Keep the already-created share token function signature, but never expose old stored student names.
 CREATE OR REPLACE FUNCTION public.get_shared_result_by_slug(p_slug text)
 RETURNS TABLE (
   education_level text,

@@ -1,4 +1,4 @@
-﻿-- Restrict high-trust role and permission changes, keeping existing accounts untouched.
+-- Restrict high-trust role and permission changes, keeping existing accounts untouched.
 DROP POLICY IF EXISTS "Owners and admins can manage all roles" ON public.user_roles;
 DROP POLICY IF EXISTS "Admins can delete roles" ON public.user_roles;
 CREATE POLICY "Owners manage role assignments"

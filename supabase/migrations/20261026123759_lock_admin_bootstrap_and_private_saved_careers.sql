@@ -1,4 +1,4 @@
-﻿-- Hand-off security: fix the first-admin bootstrap and eliminate editor access to private bookmarks.
+-- Hand-off security: fix the first-admin bootstrap and eliminate editor access to private bookmarks.
 -- Existing roles and student records are not changed.
 -- The setup-admin Edge Function has its own INITIAL_ADMIN_EMAIL guard and uses service_role.
 DROP POLICY IF EXISTS "Allow first owner or admin setup" ON public.user_roles;

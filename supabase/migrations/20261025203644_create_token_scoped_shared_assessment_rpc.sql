@@ -1,4 +1,4 @@
-﻿-- Only a holder of the private share link can request the public-facing subset.
+-- Only a holder of the private share link can request the public-facing subset.
 -- SECURITY DEFINER is needed to keep the underlying table unreadable to anonymous API users.
 CREATE OR REPLACE FUNCTION public.get_shared_result_by_slug(p_slug text)
 RETURNS TABLE (
