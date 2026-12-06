@@ -19,7 +19,7 @@ export const AdUnit = ({
 }: AdUnitProps) => {
   const client = import.meta.env.VITE_ADSENSE_CLIENT_ID?.trim();
   // Never submit placeholder IDs or request ads without a configured publisher and real slot.
-  const isDisabled = !client || !/^ca-pub-\d{16}$/.test(client) || !/^\d{10}$/.test(slot) || slot === "1111111111";
+  const isDisabled = import.meta.env.VITE_ADSENSE_SERVING_ENABLED !== "true" || !client || !/^ca-pub-\d{16}$/.test(client) || !/^\d{10}$/.test(slot) || slot === "1111111111";
   const insRef = useRef<HTMLModElement>(null);
   const pushedRef = useRef(false);
 
