@@ -5,6 +5,19 @@ import viteCompression from "vite-plugin-compression";
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
+  // Vite embeds VITE_* values in public JavaScript. Reject privileged values before bundling.
+  for (const [name, value] of Object.entries(env)) {
+    if (!name.startsWith("VITE_") || !value) continue;
+    if (/(?:SECRET|PASSWORD|SERVICE_ROLE|PRIVATE_KEY|ACCESS_TOKEN|CLIENT_SECRET|API_KEY)/i.test(name) ||
+        /^(?:sb_secret_|sk-proj-|sk-or-v1-|nvapi-|gh[pousr]_|-----BEGIN .*PRIVATE KEY)/.test(value)) {
+      throw new Error("Unsafe frontend environment variable: " + name);
+    }
+    if (name === "VITE_SUPABASE_PUBLISHABLE_KEY" && !value.startsWith("sb_publishable_")) {
+      let role = "";
+      try { role = JSON.parse(Buffer.from(value.split(".")[1], "base64url").toString("utf8")).role; } catch {}
+      if (role !== "anon") throw new Error("Frontend Supabase key must be publishable or anon");
+    }
+  }
   const basePath = env.VITE_BASE_PATH || "/";
 
   return {
