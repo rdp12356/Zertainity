@@ -12,7 +12,7 @@ export default defineConfig(({ mode }) => {
     server: {
       host: true,
       port: 8080,
-      allowedHosts: true,
+      allowedHosts: (env.VITE_DEV_ALLOWED_HOSTS || '').split(',').map(host => host.trim()).filter(Boolean),
       watch: {
         ignored: ["**/*.exe", "**/cloudflared*"],
       },
@@ -34,6 +34,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     build: {
+      sourcemap: false,
       chunkSizeWarningLimit: 900,
       minify: "terser",
       terserOptions: {
