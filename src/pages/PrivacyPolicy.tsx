@@ -59,8 +59,8 @@ const SECTIONS: LegalSection[] = [
         bullets: [
             { lead: "Supabase", text: "Database + authentication, with Row Level Security policies that restrict access to private student records." },
             { lead: "Email providers", text: "Transactional email only — password resets and verification links." },
-            { lead: "Google AdSense", text: "We request optional-cookie consent before loading advertising scripts. Google may use cookies where ads are enabled; ad serving in EEA, UK and Switzerland also requires an approved consent management platform where applicable." },
-            { lead: "Analytics", text: "Google Analytics and Microsoft Clarity scripts load only after optional-cookie consent. Change your preference anytime using Cookie settings in the footer." },
+            { lead: "Google AdSense", text: "We retain a publisher verification tag and ads.txt. Ad serving is disabled by default pending approval and appropriate consent and age-related safeguards. Where enabled, Google and its partners may use cookies or similar technologies to serve ads; see https://policies.google.com/technologies/partner-sites for details." },
+            { lead: "Analytics", text: "Google Analytics and Microsoft Clarity are currently disabled. Optional advertising may load only after optional-cookie consent and applicable safeguards are in place. Change your preference anytime using Cookie settings in the footer." },
         ],
     },
     {
