@@ -136,6 +136,7 @@ export function Footer() {
                     </div>
                 </div>
 
+                <div className="mb-8"><a href="/guides/" className="text-[15px] font-medium underline underline-offset-4 text-[var(--z-surface-dark-text)]">Student decision guides — practical worksheets and examples</a></div>
                 {/* Link grid */}
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mb-12">
                     {linkGroups.map((group) => (

@@ -5,3 +5,5 @@
 # Reassess these exceptions if the credential role or project authorization changes.
 4e3e06a811ccde0451c912d46513ad9507359739:.env:generic-api-key:2
 65ae372dc36361e98a6a0e03dfb0cd796971966d:.env:jwt:2
+# Verified browser consent-storage label, not a credential; exact historical finding only.
+3f18affbbeb2ad00c670316d93c07c45d8a8109c:src/contexts/ConsentContext.tsx:generic-api-key:11

@@ -126,15 +126,17 @@ const AdSenseLoader = () => {
       cleanupAdSense();
       return;
     }
+    // This student-facing site uses ownership verification only until publisher approval,
+    // certified consent and age-appropriate ad delivery have been configured.
+    if (import.meta.env.VITE_ADSENSE_SERVING_ENABLED !== "true") return;
     const client = import.meta.env.VITE_ADSENSE_CLIENT_ID?.trim();
-    if (!client || !/^ca-pub-\d{10,20}$/i.test(client)) return;
+    if (!client || !/^ca-pub-\d{16}$/.test(client)) return;
 
     const pathname = location.pathname;
     const isAllowed = 
       pathname === "/" ||
-      pathname === "/about" ||
       pathname === "/careers" ||
-      pathname.startsWith("/careers/");
+      /^\/careers\/[a-z0-9-]+$/.test(pathname);
 
     // Ads must never start on login, account, assessment or admin pages.
     // Cancel any deferred script insertion if the visitor navigates away.
@@ -329,6 +331,8 @@ const AppShell = () => {
             <Route path="/auth" element={<Auth />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/privacy" element={<Navigate to="/privacy-policy" replace />} />
+            <Route path="/terms" element={<Navigate to="/terms-of-service" replace />} />
             <Route path="/privacy-policy" element={<PrivacyPolicy />} />
             <Route path="/terms-of-service" element={<TermsOfService />} />
             <Route path="/disclaimer" element={<Disclaimer />} />

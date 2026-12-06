@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
-// Keep the key and event in sync with the bootstrap in index.html.
+// Keep the key and event in sync with the optional advertising loader.
 const CONSENT_KEY = "zertainity_optional_cookies";
 const CHANGED_EVENT = "zertainity:tracking-consent";
 const OPEN_EVENT = "zertainity:open-cookie-settings";
@@ -54,7 +54,7 @@ export function CookieConsent() {
       <h2 className="text-lg font-semibold text-foreground">Your privacy matters</h2>
       <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
         Essential authentication and security features work without optional cookies.
-        You can choose whether we load Google Analytics, Microsoft Clarity and optional advertising scripts.
+        Optional analytics are currently disabled. Your preference controls optional advertising where it is permitted and enabled.
         You can change this choice anytime in the footer.
       </p>
       <Link to="/privacy-policy" className="mt-2 inline-block text-sm underline text-primary">

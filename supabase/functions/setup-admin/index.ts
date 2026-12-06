@@ -8,10 +8,12 @@ Deno.serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
+  if (req.method !== 'POST') return new Response(JSON.stringify({error:'Method not allowed'}), {status:405,headers:{...corsHeaders,'Content-Type':'application/json'}});
+  if (Deno.env.get('ENABLE_ADMIN_BOOTSTRAP') !== 'true') return new Response(JSON.stringify({error:'Admin bootstrap disabled'}), {status:403,headers:{...corsHeaders,'Content-Type':'application/json'}});
   try {
     // Get the authorization header
     const authHeader = req.headers.get('Authorization');
-    if (!authHeader) {
+    if (!authHeader?.startsWith('Bearer ')) {
       return new Response(
         JSON.stringify({ error: 'Authorization required' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
@@ -49,7 +51,7 @@ Deno.serve(async (req) => {
       );
     }
 
-    if (!requestorEmail || requestorEmail !== initialAdminEmail) {
+    if (!user.email_confirmed_at || !requestorEmail || requestorEmail !== initialAdminEmail) {
       return new Response(
         JSON.stringify({ error: 'This account is not permitted to perform first admin setup' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 403 }
@@ -62,7 +64,7 @@ Deno.serve(async (req) => {
     const { data: existingAdmins, error: checkError } = await supabaseAdmin
       .from('user_roles')
       .select('id')
-      .eq('role', 'admin')
+      .in('role', ['admin', 'owner'])
       .limit(1)
 
     if (checkError) {

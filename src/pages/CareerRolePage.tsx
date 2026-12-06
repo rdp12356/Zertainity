@@ -190,10 +190,10 @@ const CareerRolePage = () => {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg text-slate-950 dark:text-slate-50">
               <BookOpen className="h-5 w-5 text-primary" />
-              Subjects & Foundations (Classes 11–12)
+              School Foundations & Further Study
             </CardTitle>
             <CardDescription className="text-slate-600 dark:text-slate-300">
-              Recommended school foundations across CBSE, ISC, and State Boards in India.
+              These are relevant foundations and later specialist topics, not a list of compulsory school subjects. Confirm school-level subject eligibility with the institution or examining body.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -210,10 +210,10 @@ const CareerRolePage = () => {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg text-slate-950 dark:text-slate-50">
               <ClipboardList className="h-5 w-5 text-primary" />
-              Verified Key Entrance Examinations & Gateways
+              Entrance Examinations & Professional Gateways
             </CardTitle>
             <CardDescription className="text-slate-600 dark:text-slate-300">
-              Authoritative entrance channels — verify latest application windows with official testing agencies.
+              Possible routes at different education stages; not every exam or certification is mandatory. Verify eligibility, syllabus and application dates with the official provider.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -230,10 +230,10 @@ const CareerRolePage = () => {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg text-slate-950 dark:text-slate-50">
               <School className="h-5 w-5 text-primary" />
-              Premier Institutions & Training Hubs
+              Institutions & Training Options
             </CardTitle>
             <CardDescription className="text-slate-600 dark:text-slate-300">
-              Exemplary public and private institutions in India known for this discipline.
+              Examples to investigate, not endorsements or guarantees of admission. Check the current programme, entry requirements and fees on each institution’s official website.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">

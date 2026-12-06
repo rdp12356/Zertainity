@@ -43,4 +43,14 @@ for (const route of restrictedRoutes) {
 }
 assert(vercel.headers?.some((rule) => rule.source === "/r/(.*)" && rule.headers?.some((header) => header.key.toLowerCase() === "x-robots-tag" && /noindex/.test(header.value))), "Missing Vercel share route noindex");
 
+const guideRoutes = locs.filter(url => new URL(url).pathname.startsWith("/guides/"));
+assert(guideRoutes.length >= 6, "Student guide library and five original guides must be discoverable");
+for (const url of guideRoutes) {
+  const route = new URL(url).pathname;
+  const html = fs.readFileSync("public" + route + "index.html", "utf8");
+  assert(html.includes('<h1>') && html.includes('<main>'), "Missing readable guide content: " + route);
+  assert(html.includes('rel="canonical" href="' + url + '"'), "Guide canonical mismatch: " + route);
+  assert(html.includes('name="google-adsense-account"'), "Guide publisher verification missing: " + route);
+  assert(!/<script\b/i.test(html), "Guides must remain readable without third-party scripts");
+}
 console.log("SEO checks passed:", locs.length, "unique sitemap URLs and route-level rules");

@@ -1,14 +1,15 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3'
 import { corsHeadersFor } from '../_shared/cors.ts';
+import { newImpersonationToken, hashImpersonationToken } from '../_shared/impersonation-token.ts';
 
 
 Deno.serve(async (req) => {
-  const corsHeaders = corsHeadersFor(req.headers.get("origin"));
+  const corsHeaders = { ...corsHeadersFor(req.headers.get("origin")), "Cache-Control": "no-store" };
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
 
   try {
     const authHeader = req.headers.get('Authorization');
-    if (!authHeader) return new Response(JSON.stringify({ error: 'Authorization required' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 });
+    if (!authHeader?.startsWith('Bearer ')) return new Response(JSON.stringify({ error: 'Authorization required' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 });
 
     const supabaseAdmin = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
@@ -33,12 +34,13 @@ Deno.serve(async (req) => {
     if (rolesError) return new Response(JSON.stringify({ error: 'Failed to verify roles' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 });
     if (!roles || roles.length === 0) return new Response(JSON.stringify({ error: 'Not authorized' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 403 });
 
-    const tokenValue = crypto.randomUUID();
+    const tokenValue = newImpersonationToken();
+    const tokenHash = await hashImpersonationToken(tokenValue);
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString(); // 15 minutes
 
     const { error: insertErr } = await supabaseAdmin
       .from('impersonations')
-      .insert({ token: tokenValue, admin_id: user.id, target_user_id: targetUserId, expires_at: expiresAt });
+      .insert({ token: tokenHash, admin_id: user.id, target_user_id: targetUserId, expires_at: expiresAt });
 
     if (insertErr) {
       console.error('Insert impersonation error:', insertErr);

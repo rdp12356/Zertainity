@@ -66,3 +66,10 @@ assert(admin.includes('required[activeTab]') && !admin.includes("rt-colleges"), 
 assert(studioEntitlements.includes("email_confirmed_at IS NOT NULL") && studioEntitlements.includes("REVOKE ALL ON public.admin_email_entitlements"), "Never grant roles before verifying email or expose entitlement roster");
 assert(!portal.includes("isOwnerEmail(") && !admin.includes("isOwnerEmail("), "Admin roles must come only from verified database records");
 console.log("PASS: security, privacy, authentication, monitoring and cache invariants");
+
+const issueImpersonation = read("supabase/functions/create-impersonation/index.ts");
+const consumeImpersonation = read("supabase/functions/consume-impersonation/index.ts");
+const tokenHelper = read("supabase/functions/_shared/impersonation-token.ts");
+assert(tokenHelper.includes("crypto.getRandomValues(new Uint8Array(32))") && tokenHelper.includes('crypto.subtle.digest("SHA-256"'), "Use cryptographically random tokens and SHA-256 digests");
+assert(issueImpersonation.includes("token: tokenHash, admin_id:") && !issueImpersonation.includes("token: tokenValue, admin_id:"), "Store only impersonation token digests");
+assert(consumeImpersonation.includes(".eq('token', tokenHash)") && !consumeImpersonation.includes(".eq('token', token)"), "Verify tokens against stored digests");
