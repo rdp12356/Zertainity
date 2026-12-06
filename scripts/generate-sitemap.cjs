@@ -69,6 +69,12 @@ uniqueCareerSlugs.forEach((slug) => {
   </url>\n`;
 });
 
+const guideDir = path.join(__dirname, "..", "public", "guides");
+const guidePaths = ["/guides/", ...fs.readdirSync(guideDir, { withFileTypes: true }).filter(d => d.isDirectory() && fs.existsSync(path.join(guideDir,d.name,"index.html"))).map(d => `/guides/${d.name}/`).sort()];
+for (const route of guidePaths) {
+  xml += `  <url><loc>https://www.zertainity.in${route}</loc></url>\n`;
+}
+
 xml += `
   <!-- Trust & Platform Pages -->
   <url>
