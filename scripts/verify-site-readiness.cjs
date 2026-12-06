@@ -62,4 +62,7 @@ assert(consent.includes('Reject optional cookies') && consent.includes('Accept o
 assert(footer.includes('zertainity:open-cookie-settings'), "Allow changes to cookie preferences");
 assert(privacy.includes('only after optional-cookie consent'), "Disclosures must reflect tracker behavior");
 
+assert(app.includes('VITE_ADSENSE_SERVING_ENABLED !== "true"') && adUnit.includes('VITE_ADSENSE_SERVING_ENABLED !== "true"'), "Ad serving must stay off until approval, certified consent and age safeguards are configured");
+assert(app.includes('path="/privacy" element={<Navigate to="/privacy-policy" replace />}') && app.includes('path="/terms" element={<Navigate to="/terms-of-service" replace />}'), "Common legal URL aliases must resolve");
+assert(privacy.includes("Ad serving is disabled by default") && privacy.includes("policies.google.com/technologies/partner-sites"), "Disclose publisher verification and advertising controls accurately");
 console.log("PASS: auth callbacks, Studio RBAC, branding and AdSense readiness invariants");
