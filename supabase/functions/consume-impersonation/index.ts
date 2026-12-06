@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3'
 import { corsHeadersFor } from '../_shared/cors.ts';
+import { hashImpersonationToken } from '../_shared/impersonation-token.ts';
 
 
 // ─── Rate Limiting ───────────────────────────────────────────────────────────
@@ -24,7 +25,7 @@ function isRateLimited(key: string): boolean {
 }
 
 Deno.serve(async (req) => {
-  const corsHeaders = corsHeadersFor(req.headers.get("origin"));
+  const corsHeaders = { ...corsHeadersFor(req.headers.get("origin")), "Cache-Control": "no-store" };
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
 
   const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
@@ -35,7 +36,7 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json();
     const { token } = body;
-    if (!token || typeof token !== 'string' || token.length > 64) {
+    if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) {
       return new Response(JSON.stringify({ error: 'token required' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 });
     }
 
@@ -65,10 +66,11 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: 'Admin access required' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 403 });
     }
 
+    const tokenHash = await hashImpersonationToken(token);
     // Check authorization before the token is consumed, otherwise a failed caller
     // could invalidate a legitimate admin's one-time token.
     const { data: candidate } = await supabaseAdmin.from('impersonations')
-      .select('admin_id').eq('token', token).eq('used', false)
+      .select('admin_id').eq('token', tokenHash).eq('used', false)
       .gt('expires_at', new Date().toISOString()).maybeSingle();
     if (!candidate || candidate.admin_id !== user.id) {
       return new Response(JSON.stringify({ error: 'Token invalid or not authorized' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 403 });
@@ -80,7 +82,7 @@ Deno.serve(async (req) => {
     const { data: consumed, error: updErr } = await supabaseAdmin
       .from('impersonations')
       .update({ used: true })
-      .eq('token', token)
+      .eq('token', tokenHash)
       .eq('used', false)
       .eq('admin_id', user.id)
       .gt('expires_at', new Date().toISOString())
