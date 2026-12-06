@@ -13,11 +13,6 @@ const DEFAULT_ORIGINS = [
   "https://zertainity.in",
   "https://www.zertainity.in",
   "https://admin.zertainity.in",
-  // Local development
-  "http://localhost:8080",
-  "http://127.0.0.1:8080",
-  "http://localhost:5173",
-  "http://127.0.0.1:5173",
 ];
 
 function allowedOrigins(): string[] {
@@ -34,7 +29,7 @@ function allowedOrigins(): string[] {
 export function corsHeadersFor(origin: string | null): Record<string, string> {
   const headers: Record<string, string> = {
     "Access-Control-Allow-Headers":
-      "authorization, x-client-info, apikey, content-type, x-pdf-secret",
+      "authorization, x-client-info, apikey, content-type",
     "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
