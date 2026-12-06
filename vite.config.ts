@@ -14,7 +14,7 @@ export default defineConfig(({ mode }) => {
     }
     if (name === "VITE_SUPABASE_PUBLISHABLE_KEY" && !value.startsWith("sb_publishable_")) {
       let role = "";
-      try { role = JSON.parse(Buffer.from(value.split(".")[1], "base64url").toString("utf8")).role; } catch {}
+      try { role = JSON.parse(Buffer.from(value.split(".")[1], "base64url").toString("utf8")).role; } catch { /* Invalid JWT is rejected below. */ }
       if (role !== "anon") throw new Error("Frontend Supabase key must be publishable or anon");
     }
   }
