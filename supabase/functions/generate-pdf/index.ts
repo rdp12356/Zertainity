@@ -79,7 +79,7 @@ serve(async (req) => {
     // Dynamic resolution of PDF rendering endpoints
     const primaryUrl = Deno.env.get("PRIMARY_PDF_SERVICE_URL") || "";
     const fallbackUrl = Deno.env.get("FALLBACK_PDF_SERVICE_URL") || "";
-    if (![primaryUrl, fallbackUrl].every(url => { try { const parsed = new URL(url); return parsed.protocol === "https:" && !parsed.username && !parsed.password; } catch { return false; } })) return reply("Renderer unavailable", 503);
+    if (![primaryUrl, fallbackUrl].some(Boolean) || ![primaryUrl, fallbackUrl].filter(Boolean).every(url => { try { const parsed = new URL(url); return parsed.protocol === "https:" && !parsed.username && !parsed.password; } catch { return false; } })) return reply("Renderer unavailable", 503);
 
     // Sanitize the download filename: strip path separators and control
     // characters so it can never smuggle headers or paths into responses.
@@ -176,7 +176,9 @@ serve(async (req) => {
       throw new Error("No response received from any PDF service");
     }
 
+    if (!response.headers.get("content-type")?.toLowerCase().startsWith("application/pdf")) return reply("Invalid renderer response", 502);
     const pdfBuffer = await response.arrayBuffer();
+    if (new TextDecoder().decode(pdfBuffer.slice(0, 5)) !== "%PDF-") return reply("Invalid renderer response", 502);
     if (pdfBuffer.byteLength > 9_000_000) {
       return new Response(JSON.stringify({error:"PDF response too large"}), {status:502,headers:{...corsHeaders,"Content-Type":"application/json"}});
     }
