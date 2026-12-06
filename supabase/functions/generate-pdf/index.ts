@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
 import { corsHeadersFor } from '../_shared/cors.ts';
 
 
@@ -24,7 +25,18 @@ serve(async (req) => {
 
   // The PDF_SERVICE_SECRET is server-to-server only, never sent by browsers.
   // JWT verification is enabled for this function in supabase/config.toml.
-  const pdfSecret = Deno.env.get("PDF_SERVICE_SECRET") ?? "";
+  const reply = (error: string, status: number) => new Response(JSON.stringify({error}), {status, headers:{...corsHeaders,"Content-Type":"application/json","Cache-Control":"no-store"}});
+  const authorization = req.headers.get("Authorization");
+  if (!authorization?.startsWith("Bearer ")) return reply("Authentication required", 401);
+  const db = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "");
+  const { data: { user }, error: authError } = await db.auth.getUser(authorization.slice(7));
+  if (authError || !user) return reply("Invalid session", 401);
+  const {data: permitted, error: quotaError} = await db.rpc("consume_ai_quota", {p_key:user.id,p_endpoint:"generate-pdf",p_limit:12,p_window_seconds:3600});
+  if (quotaError) return reply("Renderer unavailable", 503);
+  if (!permitted) return reply("Usage limit reached", 429);
+  if (Number(req.headers.get("content-length") || "0") > 400000) return reply("PDF request too large", 413);
+  const pdfSecret = (Deno.env.get("PDF_SERVICE_SECRET") ?? "").trim();
+  if (pdfSecret.length < 32) return reply("Renderer unavailable", 503);
   const upstreamHeaders: Record<string, string> = { "Content-Type": "application/json" };
   if (pdfSecret) upstreamHeaders["x-pdf-secret"] = pdfSecret;
 
@@ -65,8 +77,9 @@ serve(async (req) => {
     }
 
     // Dynamic resolution of PDF rendering endpoints
-    const primaryUrl = Deno.env.get("PRIMARY_PDF_SERVICE_URL") || "http://localhost:8001/generate-pdf";
-    const fallbackUrl = Deno.env.get("FALLBACK_PDF_SERVICE_URL") || "http://localhost:8000/generate-pdf";
+    const primaryUrl = Deno.env.get("PRIMARY_PDF_SERVICE_URL") || "";
+    const fallbackUrl = Deno.env.get("FALLBACK_PDF_SERVICE_URL") || "";
+    if (![primaryUrl, fallbackUrl].every(url => { try { const parsed = new URL(url); return parsed.protocol === "https:" && !parsed.username && !parsed.password; } catch { return false; } })) return reply("Renderer unavailable", 503);
 
     // Sanitize the download filename: strip path separators and control
     // characters so it can never smuggle headers or paths into responses.
@@ -101,6 +114,7 @@ serve(async (req) => {
         headers: upstreamHeaders,
         body: JSON.stringify(payload),
         signal: controller.signal,
+          redirect: "error",
       });
 
       clearTimeout(timeoutId);
@@ -130,6 +144,7 @@ serve(async (req) => {
           headers: upstreamHeaders,
           body: JSON.stringify(payload),
           signal: controller.signal,
+          redirect: "error",
         });
 
         clearTimeout(timeoutId);
@@ -172,6 +187,8 @@ serve(async (req) => {
       headers: {
         ...corsHeaders,
         "Content-Type": "application/pdf",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "Content-Disposition": `attachment; filename="${payload.filename}"`,
       },
     });
