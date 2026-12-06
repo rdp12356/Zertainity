@@ -14,16 +14,27 @@ const rawKey = String(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? '').trim(
 function isValidSupabaseUrl(url: string): boolean {
   try {
     const u = new URL(url);
-    return u.protocol === 'https:' && u.hostname.length > 3;
+    return u.protocol === 'https:' && u.hostname.endsWith('.supabase.co') && !u.username && !u.password;
   } catch {
     return false;
   }
 }
 
+// Legacy JWTs must be explicitly anonymous; never accept a service-role JWT.
+function isPublicKey(key: string): boolean {
+  if (key.startsWith('sb_publishable_')) return true;
+  try {
+    const payload = key.split('.')[1];
+    if (!payload || key.split('.').length !== 3) return false;
+    const normalized = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const claims = JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')));
+    return claims.role === 'anon';
+  } catch { return false; }
+}
 const configOk =
   isValidSupabaseUrl(rawUrl) &&
   rawKey.length >= 20 &&
-  (rawKey.startsWith('eyJ') || rawKey.startsWith('sb_publishable_'));
+  isPublicKey(rawKey);
 
 if (!configOk && import.meta.env.DEV) {
   console.warn(
