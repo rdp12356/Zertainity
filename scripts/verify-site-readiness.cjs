@@ -54,8 +54,8 @@ assert(recovery.includes('finally {') && recovery.includes('setLoading(false)'),
 assert(app.includes('window.cancelIdleCallback(idleId)') && app.includes('window.clearTimeout(timeoutId)'), "Delayed ad scripts must be cancelled on route changes");
 assert(app.includes('window.location.hostname !== "admin.zertainity.in"'), "No ads in Studio");
 assert(adUnit.includes('if (isDisabled) return null;') && !adUnit.includes('ca-pub-0000000000000000'), "Do not send placeholder ad IDs");
-assert(html.includes('localStorage.getItem("zertainity_optional_cookies") !== "accepted"'), "Analytics must not load without consent");
-assert(html.includes('window.addEventListener("zertainity:tracking-consent", loadAnalytics)'), "Consent should activate optional analytics");
+assert(!html.includes('gtagScript.src') && !html.includes('www.clarity.ms/tag/'), 'Third-party analytics must remain disabled until isolated from student/admin routes');
+assert(!/<script\s*>/i.test(html), 'Executable inline scripts must not be shipped');
 assert(app.includes('trackingAllowed') && app.includes('if (!trackingAllowed)'), "AdSense must require consent");
 assert(app.includes('<CookieConsent />'), "Public site needs privacy controls");
 assert(consent.includes('Reject optional cookies') && consent.includes('Accept optional cookies'), "Both cookie choices must be present");
