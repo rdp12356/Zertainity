@@ -1,6 +1,6 @@
 # Zertainity PDF Service
 
-Python backend service for PDF generation using WeasyPrint 62.3.
+Python backend service for PDF generation using WeasyPrint (see `requirements.txt` for supported versions).
 
 ## Setup
 

@@ -97,7 +97,8 @@
     "dev": "vite",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "jest --runInBand --no-cache --passWithNoTests"
+    "test": "jest --runInBand --no-cache",
+    "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json"
   },
   "type": "module",
   "version": "1.0.0"

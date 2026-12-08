@@ -26,7 +26,7 @@ jobs:
       - name: Tests
         run: npm test -- --ci
       - name: TypeScript typecheck
-        run: npx tsc --noEmit
+        run: npm run typecheck
       - name: Security handoff regression checks
         run: node scripts/verify-security-handoff.cjs
       - name: Verify audited handoff remediations

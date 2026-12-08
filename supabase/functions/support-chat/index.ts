@@ -12,6 +12,15 @@ import { corsHeadersFor } from '../_shared/cors.ts';
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 10;
 const requestBuckets = new Map<string, { count: number; resetAt: number }>();
+let nextBucketSweepAt = 0;
+
+function pruneExpiredBuckets(now: number) {
+  if (now < nextBucketSweepAt) return;
+  nextBucketSweepAt = now + RATE_LIMIT_WINDOW_MS;
+  for (const [key, bucket] of requestBuckets) {
+    if (bucket.resetAt <= now) requestBuckets.delete(key);
+  }
+}
 
 
 // ─── System Prompt ─────────────────────────────────────────────────────────
@@ -157,15 +166,12 @@ async function callLLMWithFallback(
         },
         body: JSON.stringify(body),
         signal: controller.signal,
-      });
-
-      clearTimeout(timeout);
+      }).finally(() => clearTimeout(timeout));
 
       if (!resp.ok) {
-        const errorText = await resp.text().catch(() => "unknown");
-        console.error(
-          `[support-chat] ${provider.name} returned ${resp.status}: ${errorText.slice(0, 200)}`
-        );
+        // Provider error bodies can contain request data; log status only.
+        await resp.text().catch(() => undefined);
+        console.error(`[support-chat] ${provider.name} returned ${resp.status}`);
         continue; // Try next provider
       }
 
@@ -262,6 +268,7 @@ Deno.serve(async (req: Request) => {
     // Rate limiting
     const clientKey = getClientKey(req);
     const now = Date.now();
+    pruneExpiredBuckets(now);
     const bucket = requestBuckets.get(clientKey);
 
     if (!bucket || bucket.resetAt <= now) {

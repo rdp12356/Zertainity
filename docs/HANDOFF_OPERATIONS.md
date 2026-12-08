@@ -23,7 +23,7 @@ Updated: 2026-10-26. This file describes implementation as verified in code, not
 ## Local setup
 1. Install the Node version in `.nvmrc`, then `npm ci`.
 2. Copy `.env.example` to `.env`. Set only publishable `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in browser variables.
-3. Run `npm run dev` (Vite port 8080), `npm run lint`, `npx tsc --noEmit`, `npm test`, `npm run build`.
+3. Run `npm run dev` (Vite port 8080), `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
 4. Edge secrets such as `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, and `OPENROUTER_KEY_1` live ONLY in Supabase Secrets. Never put them in `VITE_` or Git.
 5. The `test-email-sender` function requires a valid admin JWT and `ENABLE_TEST_EMAIL_SENDER=true` in Supabase Secrets; keep this feature disabled otherwise.
 6. `explain-analysis` is for signed-in users with rate and payload limits. Provider-wide spending quotas are still required for robust abuse prevention.
