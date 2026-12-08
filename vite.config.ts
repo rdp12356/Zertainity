@@ -55,9 +55,6 @@ export default defineConfig(({ mode }) => {
               if (id.includes("@supabase/supabase-js")) {
                 return "supabase-vendor";
               }
-              if (id.includes("recharts")) {
-                return "charts-vendor";
-              }
               if (id.includes("framer-motion")) {
                 return "motion-vendor";
               }
