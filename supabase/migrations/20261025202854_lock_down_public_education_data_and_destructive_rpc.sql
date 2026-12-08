@@ -13,6 +13,33 @@ DROP POLICY IF EXISTS "Enable all for authenticated users" ON public.schools;
 DROP POLICY IF EXISTS "Enable all for authenticated users" ON public.exams;
 DROP POLICY IF EXISTS "Enable all for authenticated users" ON public.careers;
 
+-- Replay repair (2026-12-09): production already had these two views, but the
+-- preceding tracked migrations did not create them. Reconstruct the observed
+-- live definitions only when absent. No previously applied migration is rerun.
+DO $replay$
+BEGIN
+  IF to_regclass('public.grouped_colleges') IS NULL THEN
+    CREATE VIEW public.grouped_colleges WITH (security_invoker = true) AS
+      SELECT name, min(id::text)::uuid AS id,
+        string_agg(DISTINCT location, ', '::text) AS locations,
+        max(rating) AS rating, max(website) AS website, min(rank) AS rank,
+        max(last_verified_at) AS last_verified_at, count(*) AS branch_count
+      FROM public.colleges GROUP BY name;
+    GRANT SELECT ON public.grouped_colleges TO anon, authenticated;
+  END IF;
+  IF to_regclass('public.grouped_schools') IS NULL THEN
+    CREATE VIEW public.grouped_schools WITH (security_invoker = true) AS
+      SELECT name, min(id::text)::uuid AS id,
+        string_agg(DISTINCT location, ', '::text) AS locations,
+        string_agg(DISTINCT board, ', '::text) AS boards,
+        max(rating) AS rating, min(fee_range) AS fee_range, min(website) AS website,
+        max(last_verified_at) AS last_verified_at, count(*) AS branch_count
+      FROM public.schools GROUP BY name;
+    GRANT SELECT ON public.grouped_schools TO anon, authenticated;
+  END IF;
+END
+$replay$;
+
 -- Grouped public views must honor table RLS rather than view-owner privileges.
 ALTER VIEW public.grouped_colleges SET (security_invoker = true);
 ALTER VIEW public.grouped_schools SET (security_invoker = true);
