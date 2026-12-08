@@ -1,4 +1,4 @@
-import { useLocation, useNavigate, Navigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSetCurves } from "@/components/CurvesContext";
 import { Button } from "@/components/ui/button";

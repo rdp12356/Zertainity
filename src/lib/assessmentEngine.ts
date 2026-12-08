@@ -3,7 +3,6 @@ import {
   type AnalysisInput,
   type AnalysisResult as UnifiedAnalysisResult,
   type CareerMatch,
-  type RiasecProfile,
 } from "@/analysis_engine";
 import { SUBJECT_ALIASES, DOMAIN_KEYWORDS } from "@/analysis_engine/config";
 

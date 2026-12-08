@@ -19,7 +19,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import type { CareerDetail } from "@/data/careersData";
 import { findVerifiedExamsByLabel } from "@/data/examsCatalog";
 import { getPathwaysCareerMap } from "@/data/pathwayFromCatalog";
 import { hasCareerRoleDetail, getCareerSlugForListName } from "@/data/careerRoleDetails";

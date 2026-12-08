@@ -4,46 +4,12 @@ import { AssessmentStepper } from "@/components/AssessmentStepper";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
 
-import {
-  ArrowLeft,
-  ArrowRight,
-  Info,
-  CheckSquare,
-  Square,
-  Atom,
-  BarChart,
-  BookOpen,
-  Calculator,
-  Globe,
-  Palette,
-  Dumbbell,
-  Monitor,
-  Music,
-  Briefcase,
-  TrendingUp,
-  Scale,
-  FlaskConical,
-  Leaf,
-  Users,
-  Zap,
-  Languages,
-  Plus,
-  GraduationCap,
-  Sparkles,
-  Search,
-  Check,
-  ChevronsUpDown,
-  Filter,
-  X,
-  Star,
-  Layers,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, Info, Atom, BarChart, BookOpen, Calculator, Globe, Palette, Dumbbell, Monitor, Music, Briefcase, TrendingUp, Scale, FlaskConical, Leaf, Users, Zap, Languages, Plus, Sparkles, Search, Check, X } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { SEO } from "@/components/SEO";
 
 // ─────────────────────────────────────────────────────────────

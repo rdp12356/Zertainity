@@ -1,16 +1,14 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { User } from "@supabase/supabase-js";
-import { Bookmark, Clock, ArrowRight, Play, ExternalLink, X, Trash2 } from "lucide-react";
+import { Bookmark, Clock, ArrowRight, Play, Trash2 } from "lucide-react";
 import { motion } from "framer-motion";
 
 import { supabase } from "@/integrations/supabase/client";
 import { SEO } from "@/components/SEO";
-import DecorativeCurves from "@/components/DecorativeCurves";
 import { useSetCurves } from "@/components/CurvesContext";
 import { Button } from "@/components/ui/button";
 import { useSavedCareers } from "@/hooks/useSavedCareers";
-import { Badge } from "@/components/ui/badge";
 
 interface CareerHistory {
   id: string;
@@ -27,7 +25,7 @@ export default function Dashboard() {
   const setCurves = useSetCurves();
   const { savedCareers, removeSavedCareer } = useSavedCareers();
   
-  const [user, setUser] = useState<User | null>(null);
+  const [, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [recentAssessments, setRecentAssessments] = useState<CareerHistory[]>([]);
   const [displayName, setDisplayName] = useState("");

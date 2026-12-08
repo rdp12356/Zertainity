@@ -1,14 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { User } from "@supabase/supabase-js";
-import {
-  Building2, School, Users, Shield, ShieldCheck, Activity,
-  FileText, LayoutDashboard, Briefcase, ClipboardList,
-  Database, BarChart3, LogOut, CheckCircle2, RefreshCw,
-  Sparkles, ArrowLeft, Plus, Trash2, Edit3, UserPlus,
-  Ban, Check, X, Search, ShieldAlert, Download, Share2,
-  Lock, Eye, History, AlertTriangle, TrendingUp, Award, Crown
-} from "lucide-react";
+import { Building2, School, Users, Shield, ShieldCheck, Activity, FileText, LayoutDashboard, Briefcase, ClipboardList, BarChart3, LogOut, RefreshCw, ArrowLeft, Trash2, Edit3, UserPlus, Ban, Check, Search, ShieldAlert, Download, Share2, Lock, TrendingUp, Award, Crown } from "lucide-react";
 
 import { SEO } from "@/components/SEO";
 import { Card } from "@/components/ui/card";

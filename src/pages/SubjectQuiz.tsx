@@ -7,12 +7,9 @@ import { useState, useMemo, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
 
-import { ArrowLeft, ArrowRight, Check, GraduationCap, Sparkles, Star, Layers, Calculator, Zap, FlaskConical, Dna, Landmark, Globe, Scale, LineChart, BookOpen, Languages, Activity, Microscope, Users, Palette, Frown, Meh, Smile, ThumbsUp, Flame, Download, Brain, Compass, HelpCircle, Target, Trophy, FileText } from "lucide-react";
+import { ArrowLeft, ArrowRight, GraduationCap, Sparkles, Star, Layers, Calculator, Zap, FlaskConical, Dna, Landmark, Globe, Scale, LineChart, BookOpen, Languages, Activity, Microscope, Users, Palette, Frown, Meh, Smile, ThumbsUp, Flame, Download } from "lucide-react";
 import { SEO } from "@/components/SEO";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
 import { useSetCurves } from "@/components/CurvesContext";
 import { usePdfDownload } from "@/hooks/usePdfDownload";
 import { generatePdfViaSupabase } from "@/utils/pdfGenerator";

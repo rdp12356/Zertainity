@@ -1,6 +1,6 @@
 
 
-import { Code2, HeartPulse, Layers, Landmark, IndianRupee, Scale, Palette, FlaskConical, Briefcase, GraduationCap, Building2, Clock, Trophy, ChevronRight, Star, BookOpen } from "lucide-react";
+import { Code2, HeartPulse, Landmark, IndianRupee } from "lucide-react";
 
 export interface CareerDetail {
   title: string;
