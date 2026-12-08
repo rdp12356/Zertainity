@@ -16,6 +16,10 @@ DROP POLICY IF EXISTS "Enable all for authenticated users" ON public.careers;
 -- Replay repair (2026-12-09): production already had these two views, but the
 -- preceding tracked migrations did not create them. Reconstruct the observed
 -- live definitions only when absent. No previously applied migration is rerun.
+-- Restore the columns observed in the hosted schema before building the views.
+ALTER TABLE public.colleges ADD COLUMN IF NOT EXISTS last_verified_at timestamptz DEFAULT now();
+ALTER TABLE public.schools ADD COLUMN IF NOT EXISTS last_verified_at timestamptz DEFAULT now();
+
 DO $replay$
 BEGIN
   IF to_regclass('public.grouped_colleges') IS NULL THEN
