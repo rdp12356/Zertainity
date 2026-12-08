@@ -11,7 +11,7 @@ Deno.serve(async (req) => {
   try {
     // Get the authorization header
     const authHeader = req.headers.get('Authorization');
-    if (!authHeader) {
+    if (!authHeader?.startsWith('Bearer ')) {
       return new Response(
         JSON.stringify({ error: 'Authorization required' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
@@ -49,7 +49,7 @@ Deno.serve(async (req) => {
       );
     }
 
-    if (!requestorEmail || requestorEmail !== initialAdminEmail) {
+    if (!user.email_confirmed_at || !requestorEmail || requestorEmail !== initialAdminEmail) {
       return new Response(
         JSON.stringify({ error: 'This account is not permitted to perform first admin setup' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 403 }

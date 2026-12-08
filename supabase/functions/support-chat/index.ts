@@ -7,6 +7,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
 
 
 import { corsHeadersFor } from '../_shared/cors.ts';
+import { readBoundedJson, validateChatMessages, RequestValidationError } from '../_shared/request-validation.ts';
 
 // ─── Rate Limiting ─────────────────────────────────────────────────────────
 const RATE_LIMIT_WINDOW_MS = 60_000;
@@ -263,6 +264,7 @@ Deno.serve(async (req: Request) => {
   const corsHeaders = corsHeadersFor(req.headers.get("origin"));
   if (req.method === "OPTIONS")
     return new Response(null, { headers: corsHeaders });
+  if (req.method !== "POST") return new Response(JSON.stringify({error:"Method not allowed"}), {status:405,headers:{...corsHeaders,"Content-Type":"application/json"}});
 
   try {
     // Rate limiting
@@ -302,44 +304,8 @@ Deno.serve(async (req: Request) => {
       : { data: { user: null } };
     const paidUser = identity?.user?.id ?? null;
 
-    // Parse & validate. Bound request bodies even when Content-Length is absent.
-    const claimedBytes = Number(req.headers.get("content-length") || "0");
-    if (claimedBytes > 24000) return new Response(JSON.stringify({error:"Conversation too long"}), {
-      status: 413, headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
-    const raw = await req.text();
-    if (raw.length > 24000) return new Response(JSON.stringify({error:"Conversation too long"}), {
-      status: 413, headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
-    const { messages } = JSON.parse(raw);
-    if (
-      !Array.isArray(messages) ||
-      messages.length === 0 ||
-      messages.length > 20
-    ) {
-      return new Response(
-        JSON.stringify({ error: "Invalid chat payload" }),
-        {
-          status: 400,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        }
-      );
-    }
-
-    const totalLength = messages.reduce(
-      (sum: number, message: ChatMessage) =>
-        sum + String(message?.content ?? "").length,
-      0
-    );
-    if (totalLength > 8000) {
-      return new Response(
-        JSON.stringify({ error: "Conversation too long" }),
-        {
-          status: 400,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        }
-      );
-    }
+    const { messages: rawMessages } = await readBoundedJson(req, 24000);
+    const messages = validateChatMessages(rawMessages);
 
     // Anonymous or invalid sessions cannot trigger provider charges.
     if (!paidUser) return buildSseResponse(getStaticFallback(messages), corsHeaders);
@@ -357,7 +323,8 @@ Deno.serve(async (req: Request) => {
     const reply = await callLLMWithFallback(messages);
     return buildSseResponse(reply, corsHeaders);
   } catch (e) {
-    console.error("support-chat error:", e);
+    if (e instanceof RequestValidationError) return new Response(JSON.stringify({error:e.message}), {status:e.status,headers:{...corsHeaders,"Content-Type":"application/json"}});
+    console.error("support-chat request failed");
     return new Response(
       JSON.stringify({
         error: "An error occurred while processing your message. Please try again later.",
