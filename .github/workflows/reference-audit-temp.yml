@@ -1,0 +1,23 @@
+name: Audit legacy component references (temporary)
+on:
+  pull_request:
+    branches: [ui-revamp]
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.head_ref == 'refactor/production-cleanup-20261209'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Review tracked references to legacy wrappers and test PDF
+        run: |
+          for term in 'components/ui/chart' 'ChartTooltipContent' 'ChartContainer' 'ChartLegendContent' 'components/ui/resizable' 'ResizablePanelGroup' 'ResizableHandle' 'ResizablePanel' 'react-resizable-panels' 'recharts' 'test.pdf'; do
+            printf '\nREFERENCE %s\n' "$term"
+            git grep -l -I -F -e "$term" -- . ':!package-lock.json' ':!.github/workflows/reference-audit-temp.yml' || true
+          done
+          printf '\nTRACKED SOURCE FILES\n'
+          git ls-files src supabase/functions backend scripts | wc -l

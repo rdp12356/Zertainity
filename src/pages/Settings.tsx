@@ -574,7 +574,7 @@ const Settings = () => {
                   <p style="margin: 6px 0;">${stream.suitabilityAnalysis}</p>
                   <div style="margin-top: 6px; font-size: 12.5px;"><strong>Why this fits:</strong></div>
                   <ul style="margin: 4px 0; padding-left: 18px;">
-                    ${stream.reasons.map(r => `<li>${r}</li>`).join('')}
+                    ${stream.reasons.map((r: string) => `<li>${r}</li>`).join('')}
                   </ul>
                   <div style="margin-top: 6px; font-size: 12.5px;"><strong>Potential Careers:</strong> ${stream.careers.join(', ')}</div>
                 </div>

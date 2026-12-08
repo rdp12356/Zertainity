@@ -34,7 +34,7 @@ export function deriveCourseRecommendations(
 
 export function matchVerifiedColleges(
   courses: CourseRecommendation[],
-  topCareers: CareerMatch[],
+  _topCareers: CareerMatch[],
   colleges: CollegeProfile[] = VERIFIED_COLLEGES
 ): CollegeRecommendation[] {
   const matched: CollegeRecommendation[] = [];

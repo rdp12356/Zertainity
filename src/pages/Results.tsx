@@ -202,7 +202,7 @@ const Results = () => {
         education_level: effectiveEducationLevel,
         top_recommendation: top?.career ?? null,
         top_match_percent: top?.compatibility_score ?? null,
-        all_recommendations: {
+        all_recommendations: JSON.parse(JSON.stringify({
           algorithm_version: analysis.algorithm_version,
           _strengths: analysis.academic_analysis?.strengths.join(", ") || "Solid academic foundation",
           _streams: analysis.recommended_streams,
@@ -212,7 +212,7 @@ const Results = () => {
             description: r.description, reasons: r.positive_factors,
             careers: [r.career, ...r.suggested_subjects], eligibility: r.eligibility,
           })),
-        },
+        })),
       });
       if (historyError) captureAppError(historyError, "results.history");
     });
@@ -580,7 +580,7 @@ const Results = () => {
                     <div className="rounded-xl border border-border/60 bg-muted/20 p-3 space-y-1">
                       <span className="font-bold text-primary block">1. INPUTS</span>
                       <p className="text-muted-foreground">
-                        {analysis.academic_analysis?.subject_count ?? 0} Subjects ({analysis.academic_analysis?.overall_percentage ?? 0}%) + RIASEC {analysis.riasec_profile?.code || "Profile"}
+                        {analysis.data_completeness.subject_count} Subjects ({analysis.academic_analysis?.overall_percentage ?? 0}%) + RIASEC {analysis.riasec_profile?.code || "Profile"}
                       </p>
                     </div>
                     <div className="rounded-xl border border-border/60 bg-muted/20 p-3 space-y-1">

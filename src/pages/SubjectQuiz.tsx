@@ -26,7 +26,7 @@ function shuffle<T>(arr: T[]): T[] {
 // -------------------------------------------------------------
 // QUESTION BANK  (grade-stratified, multiple Qs per subject)
 // -------------------------------------------------------------
-type Question = { subject: string; question: string; grades: number[] };
+type Question = { id?: string; subject: string; question: string; grades: number[] };
 
 const questionBank: Question[] = [
   // -- MATHEMATICS ------------------------------------------
@@ -106,20 +106,6 @@ const questionBank: Question[] = [
 
 const TOTAL_QUESTIONS = 15;
 
-function pickQuestions(gradeNum: number): Question[] {
-  const pool = questionBank.filter((q) => q.grades.includes(gradeNum));
-  // Group by subject, pick 1 random per subject, then shuffle
-  const bySubject: Record<string, Question[]> = {};
-  pool.forEach((q) => {
-    if (!bySubject[q.subject]) bySubject[q.subject] = [];
-    bySubject[q.subject].push(q);
-  });
-  // Pick one random question per subject
-  const onePerSubject = Object.values(bySubject).map((qs) => qs[Math.floor(Math.random() * qs.length)]);
-  const shuffled = shuffle(onePerSubject);
-  return shuffled.slice(0, TOTAL_QUESTIONS);
-}
-
 // Picks questions, giving priority to subjects that match the student's selected subjects.
 // Preferred subjects fill first, padded with other subjects up to TOTAL_QUESTIONS.
 function pickQuestionsWithPreference(gradeNum: number, preferredSubjectNames: string[]): Question[] {
@@ -145,16 +131,6 @@ function pickQuestionsWithPreference(gradeNum: number, preferredSubjectNames: st
   return padded.slice(0, TOTAL_QUESTIONS);
 }
 
-// -------------------------------------------------------------
-// Rating scale
-// -------------------------------------------------------------
-const ratings = [
-  { label: "Not at all", value: 1 },
-  { label: "A little", value: 2 },
-  { label: "Somewhat", value: 3 },
-  { label: "Very much", value: 4 },
-  { label: "Absolutely!", value: 5 },
-];
   
 const streams = {
   science_pcm: {
@@ -322,7 +298,6 @@ const SubjectQuiz = () => {
   const [current, setCurrent] = useState(0);
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [showResults, setShowResults] = useState(false);
-  const [showExitDialog, setShowExitDialog] = useState(false);
   const pdfDownload = usePdfDownload();
 
   // Keyboard navigation & shortcuts (1-5 to select, Enter/Right to next, Left to prev)
@@ -559,8 +534,6 @@ const SubjectQuiz = () => {
     .map(([name, score]) => ({ name, pct: Math.round(score * 20) }));
 
   const q = selectedQuestions[current];
-  const answeredCount = Object.keys(answers).length;
-  const progress = selectedQuestions.length > 0 ? (answeredCount / selectedQuestions.length) * 100 : 0;
 
   // -- Results view -------------------------------------------
   if (showResults) {

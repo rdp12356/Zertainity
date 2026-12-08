@@ -50,9 +50,9 @@ export type AssessmentResult = {
   academicAverage: number;
   topInterestDomains: string[];
   riasecProfile?: {
-    primary: string;
-    secondary: string;
-    code: string;
+    primary: string | null;
+    secondary: string | null;
+    code: string | null;
     scores: Record<string, number>;
   };
   recommendedStreams?: RecommendedStream[];
