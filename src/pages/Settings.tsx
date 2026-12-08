@@ -3,17 +3,11 @@
 
 
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { User } from "@supabase/supabase-js";
-import {
-  ArrowLeft, LogOut, User as UserIcon,
-  Shield, History, TrendingUp, Sparkles, Mail, Clock, KeyRound,
-  AlertTriangle, CheckCircle2, Palette, ChevronRight, Bell, Download,
-  Trash2, Info, ExternalLink, BellRing, FileText,
-  ArrowRight, Minus, Plus, Gamepad2, Loader2,
-} from "lucide-react";
+import { ArrowLeft, LogOut, User as UserIcon, Shield, History, TrendingUp, Sparkles, Mail, Clock, KeyRound, AlertTriangle, CheckCircle2, Palette, ChevronRight, Bell, Download, Trash2, Info, ExternalLink, BellRing, FileText, ArrowRight, Minus, Plus, Loader2 } from "lucide-react";
 
 import { useSetCurves } from "@/components/CurvesContext";
 import DecorativeCurves from "@/components/DecorativeCurves";

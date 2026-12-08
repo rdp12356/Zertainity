@@ -1,8 +1,3 @@
-
-
-
-import React from "react";
-
 import { Curve, useCurves } from "./CurvesContext";
 
 export default function DecorativeCurves({ curves, className }: { curves?: Curve[]; className?: string }) {

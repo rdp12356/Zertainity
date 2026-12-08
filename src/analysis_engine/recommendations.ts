@@ -37,9 +37,6 @@ export function matchVerifiedColleges(
   topCareers: CareerMatch[],
   colleges: CollegeProfile[] = VERIFIED_COLLEGES
 ): CollegeRecommendation[] {
-  const recommendedCourseNames = new Set(courses.map((c) => c.course.toLowerCase()));
-  const topCategories = new Set(topCareers.map((c) => c.category.toLowerCase()));
-
   const matched: CollegeRecommendation[] = [];
 
   colleges.forEach((college) => {

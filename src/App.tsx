@@ -147,7 +147,7 @@ const AdSenseLoader = () => {
           loadAdSense(client);
         }
       };
-      if ("requestIdleCallback" in window) {
+      if (typeof window.requestIdleCallback === "function") {
         idleId = window.requestIdleCallback(insertIfStillAllowed, { timeout: 3000 });
       } else {
         timeoutId = window.setTimeout(insertIfStillAllowed, 1000);
@@ -157,7 +157,7 @@ const AdSenseLoader = () => {
     }
 
     return () => {
-      if (idleId !== undefined && "cancelIdleCallback" in window) window.cancelIdleCallback(idleId);
+      if (idleId !== undefined && typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(idleId);
       if (timeoutId !== undefined) window.clearTimeout(timeoutId);
     };
   }, [location.pathname, trackingAllowed]);
@@ -169,7 +169,7 @@ const AdSenseLoader = () => {
 const DeferredSupportChatbot = () => {
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    if ("requestIdleCallback" in window) {
+    if (typeof window.requestIdleCallback === "function") {
       const id = window.requestIdleCallback(() => setReady(true), { timeout: 3000 });
       return () => window.cancelIdleCallback(id);
     }
