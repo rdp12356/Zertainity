@@ -1,0 +1,43 @@
+name: Prepare verified unused dependency removal (temporary)
+on:
+  pull_request:
+    branches: [ui-revamp]
+permissions:
+  contents: read
+jobs:
+  prepare:
+    if: github.head_ref == 'refactor/production-cleanup-20261209'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Resolve unused dependency removal
+        run: |
+          npm uninstall --package-lock-only --ignore-scripts recharts react-resizable-panels
+          git diff --check
+          git diff -- package.json package-lock.json > /tmp/dependency-removal.patch
+      - name: Export reviewed manifest and lockfile patch
+        run: |
+          echo 'DEPENDENCY_PATCH_START'
+          base64 -w 120 /tmp/dependency-removal.patch
+          echo 'DEPENDENCY_PATCH_END'
+      - name: Inventory direct dependency references (paths only)
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import { execFileSync } from 'node:child_process';
+          const p = JSON.parse(fs.readFileSync('package.json','utf8'));
+          for (const name of Object.keys(p.dependencies)) {
+            let matches = '';
+            try { matches = execFileSync('git',['grep','-l','-I','-F','-e',name,'--','src','supabase/functions','scripts','*.config.*','index.html','public','.github/workflows'],{encoding:'utf8'}).trim(); } catch (e) { if (e.status !== 1) throw e; }
+            if (!matches) console.log('NO_TRACKED_REFERENCE '+name);
+          }
+          NODE
+      - name: Verify dependency security after resolution
+        run: node scripts/check-dependency-audit.cjs
