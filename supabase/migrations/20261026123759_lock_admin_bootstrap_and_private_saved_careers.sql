@@ -15,4 +15,11 @@ GRANT EXECUTE ON FUNCTION public.get_users_with_roles() TO service_role;
 
 -- Trigger functions must not be directly invokable through PostgREST.
 REVOKE EXECUTE ON FUNCTION public.handle_new_user_profile() FROM PUBLIC, anon, authenticated;
-REVOKE EXECUTE ON FUNCTION public.rls_auto_enable() FROM PUBLIC, anon, authenticated;
+-- This provider-managed event-trigger function may not exist in disposable local databases.
+DO $replay$
+BEGIN
+  IF to_regprocedure('public.rls_auto_enable()') IS NOT NULL THEN
+    REVOKE EXECUTE ON FUNCTION public.rls_auto_enable() FROM PUBLIC, anon, authenticated;
+  END IF;
+END
+$replay$;
