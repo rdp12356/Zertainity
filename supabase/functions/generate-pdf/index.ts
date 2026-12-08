@@ -166,7 +166,7 @@ serve(async (req) => {
     }
     console.log(`[${reqId}] Returning generated PDF of size ${pdfBuffer.byteLength} bytes.`);
 
-    return new Response(pdfBuffer, {
+    return new Response(new Uint8Array(pdfBuffer).buffer, {
       status: 200,
       headers: {
         ...corsHeaders,
