@@ -20,10 +20,20 @@ function isValidSupabaseUrl(url: string): boolean {
   }
 }
 
+function isPublicKey(key: string): boolean {
+  if (key.startsWith('sb_publishable_')) return true;
+  try {
+    const parts = key.split('.');
+    if (parts.length !== 3) return false;
+    const normalized = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const claims = JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')));
+    return claims.role === 'anon';
+  } catch { return false; }
+}
 const configOk =
   isValidSupabaseUrl(rawUrl) &&
   rawKey.length >= 20 &&
-  (rawKey.startsWith('eyJ') || rawKey.startsWith('sb_publishable_'));
+  isPublicKey(rawKey);
 
 if (!configOk && import.meta.env.DEV) {
   console.warn(

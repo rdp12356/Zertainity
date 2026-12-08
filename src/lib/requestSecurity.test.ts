@@ -1,7 +1,18 @@
 /** @jest-environment node */
 import { readBoundedJson, readBoundedBytes, validateChatMessages, minimizeAnalysis } from "../../supabase/functions/_shared/request-validation";
 
+import { newImpersonationToken, hashImpersonationToken } from "../../supabase/functions/_shared/impersonation-token";
+
 describe("request security boundaries", () => {
+  test("impersonation credentials use 256-bit random tokens and SHA-256 digests", async () => {
+    const token = newImpersonationToken();
+    expect(token).toMatch(/^[a-f0-9]{64}$/);
+    expect(newImpersonationToken()).not.toBe(token);
+    const digest = await hashImpersonationToken(token);
+    expect(digest).toMatch(/^[a-f0-9]{64}$/);
+    expect(digest).not.toBe(token);
+    expect(await hashImpersonationToken(token)).toBe(digest);
+  });
   test("accepts JSON objects and rejects invalid JSON or non-object bodies", async () => {
     await expect(readBoundedJson(new Request("https://example.test", { method: "POST", body: '{"ok":true}' }), 32)).resolves.toEqual({ ok: true });
     for (const body of ["null", "[]", "{", "42"]) await expect(readBoundedJson(new Request("https://example.test", { method: "POST", body }), 32)).rejects.toMatchObject({ status: 400 });

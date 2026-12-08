@@ -5,6 +5,19 @@ import viteCompression from "vite-plugin-compression";
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
+  // A VITE_ variable is intentionally public. Fail the build rather than embed a secret.
+  for (const [name, value] of Object.entries(env)) {
+    if (!name.startsWith("VITE_") || !value) continue;
+    if (/(?:SECRET|PASSWORD|PRIVATE_KEY|SERVICE_ROLE|ACCESS_TOKEN|API_TOKEN)/i.test(name) || value.startsWith("sb_secret_")) {
+      throw new Error("Unsafe public environment variable: " + name);
+    }
+    if (value.startsWith("eyJ")) {
+      let role: unknown;
+      try { role = JSON.parse(Buffer.from(value.split(".")[1], "base64url").toString("utf8")).role; }
+      catch { throw new Error("Invalid public JWT environment variable: " + name); }
+      if (role !== "anon") throw new Error("Non-anonymous JWT in public environment variable: " + name);
+    }
+  }
   const basePath = env.VITE_BASE_PATH || "/";
 
   return {

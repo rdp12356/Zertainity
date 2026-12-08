@@ -1,0 +1,42 @@
+name: All-branch read-only security inventory
+on:
+  pull_request:
+    branches: [ui-revamp, main]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * 1'
+permissions:
+  contents: read
+jobs:
+  branch-dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Audit unique lockfiles across remote branches without executing branch code
+        run: node scripts/audit-branch-inventory.cjs
+  branch-history:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install Gitleaks
+        env:
+          GITLEAKS_VERSION: '8.24.3'
+        run: |
+          curl --fail --location --silent --show-error "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+      - name: Scan all fetched branch history without exposing matches
+        run: |
+          /tmp/gitleaks git --log-opts="--all" --redact=100 --report-format=json --report-path=/tmp/leaks.json . >/tmp/gitleaks-output.log 2>&1 || status=$?
+          python -c 'import json,pathlib; p=pathlib.Path("/tmp/leaks.json"); print("Historical findings:", len(json.loads(p.read_text())) if p.exists() else "report unavailable")'
+          rm -f /tmp/leaks.json /tmp/gitleaks-output.log
+          exit "${status:-0}"
