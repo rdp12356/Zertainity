@@ -3,17 +3,11 @@
 
 
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { User } from "@supabase/supabase-js";
-import {
-  ArrowLeft, LogOut, User as UserIcon,
-  Shield, History, TrendingUp, Sparkles, Mail, Clock, KeyRound,
-  AlertTriangle, CheckCircle2, Palette, ChevronRight, Bell, Download,
-  Trash2, Info, ExternalLink, BellRing, FileText,
-  ArrowRight, Minus, Plus, Gamepad2, Loader2,
-} from "lucide-react";
+import { ArrowLeft, LogOut, User as UserIcon, Shield, History, TrendingUp, Sparkles, Mail, Clock, KeyRound, AlertTriangle, CheckCircle2, Palette, ChevronRight, Bell, Download, Trash2, Info, ExternalLink, BellRing, FileText, ArrowRight, Minus, Plus, Loader2 } from "lucide-react";
 
 import { useSetCurves } from "@/components/CurvesContext";
 import DecorativeCurves from "@/components/DecorativeCurves";
@@ -580,7 +574,7 @@ const Settings = () => {
                   <p style="margin: 6px 0;">${stream.suitabilityAnalysis}</p>
                   <div style="margin-top: 6px; font-size: 12.5px;"><strong>Why this fits:</strong></div>
                   <ul style="margin: 4px 0; padding-left: 18px;">
-                    ${stream.reasons.map(r => `<li>${r}</li>`).join('')}
+                    ${stream.reasons.map((r: string) => `<li>${r}</li>`).join('')}
                   </ul>
                   <div style="margin-top: 6px; font-size: 12.5px;"><strong>Potential Careers:</strong> ${stream.careers.join(', ')}</div>
                 </div>

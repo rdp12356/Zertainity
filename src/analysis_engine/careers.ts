@@ -1,7 +1,6 @@
 import type {
   AnalysisConfig,
   CareerMatch,
-  CareerProfile,
   RecommendedStream,
   RiasecProfile,
   ScoreMap,
@@ -481,7 +480,7 @@ export function evaluateCareerCompatibility(
 
 export function calculateRecommendedStreamsForGrade10(
   subjects: NormalizedSubject[],
-  interests: ScoreMap = {},
+  _interests: ScoreMap = {},
   careerMatches: CareerMatch[] = []
 ): RecommendedStream[] {
   const subjectMap: Record<string, number> = {};

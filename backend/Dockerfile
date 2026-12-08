@@ -15,5 +15,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
+RUN groupadd --system app && useradd --system --gid app --home-dir /app app
+USER app
 
 CMD ["python", "main.py"]

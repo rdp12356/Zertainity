@@ -117,7 +117,7 @@ export const computeStreamsFromCareers = (recs: any[]) => {
 
   return DEFAULT_STREAMS.map(def => {
     const matchScore = streamMatches[def.name].maxScore;
-    const matchLevel = matchScore >= 75
+    const matchLevel: "High Match" | "Moderate Match" | "Low Match" = matchScore >= 75
       ? "High Match"
       : matchScore >= 55
         ? "Moderate Match"

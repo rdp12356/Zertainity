@@ -30,14 +30,6 @@ const SUBJECT_OPTIONS_12TH = [
   "Music", "Dance", "Theatre Studies"
 ];
 
-const LANGUAGE_OPTIONS = [
-  "English", "Hindi", "Sanskrit", "Urdu", "Punjabi", "Bengali", "Tamil",
-  "Telugu", "Kannada", "Malayalam", "Marathi", "Gujarati", "Odia",
-  "Assamese", "Manipuri", "Nepali", "Sindhi", "Kashmiri", "Bodo",
-  "Dogri", "Maithili", "Santali", "French", "German", "Spanish",
-  "Russian", "Japanese", "Chinese", "Arabic", "Persian"
-];
-
 interface SubjectMarks {
   subject: string;
   marks: string;

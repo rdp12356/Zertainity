@@ -32,9 +32,10 @@ Always use the following commands to install dependencies, run the dev server, a
 
 ```bash
 npm install          # Install required dependencies
-npm run dev          # Run Vite development server (default http://localhost:5173)
+npm run dev          # Run Vite development server (default http://localhost:8080)
 npm run build        # Build production artifact
 npm run lint         # Run ESLint validation checks (must pass with 0 errors)
+npm run typecheck    # Check application and Vite configuration TypeScript
 npm test             # Run Jest unit and integration tests
 ```
 

@@ -6,7 +6,7 @@ import { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import ReactMarkdown from "react-markdown";
 
-import { MessageCircle, X, Send, Bot, ExternalLink, Target, Briefcase, GraduationCap } from "lucide-react";
+import { MessageCircle, X, Send, Bot, Target, Briefcase, GraduationCap } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { useSupportChat } from "@/contexts/SupportChatContext";

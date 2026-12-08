@@ -1,0 +1,37 @@
+name: Isolated security integration
+on:
+  pull_request:
+    branches: [ui-revamp, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  local-database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1
+        with:
+          version: 3.5.0
+      - name: Start isolated Supabase database (no hosted project link or secrets)
+        run: supabase db start
+      - name: Verify local RLS and authorization
+        run: supabase test db
+      - name: Stop disposable database
+        if: always()
+        run: supabase stop --no-backup
+  edge-typecheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2
+        with:
+          deno-version: v2.x
+      - name: Typecheck hardened Edge Functions
+        run: deno check --no-config supabase/functions/support-chat/index.ts supabase/functions/explain-analysis/index.ts supabase/functions/generate-pdf/index.ts supabase/functions/create-impersonation/index.ts supabase/functions/consume-impersonation/index.ts supabase/functions/setup-admin/index.ts

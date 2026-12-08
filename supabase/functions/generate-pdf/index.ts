@@ -1,5 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { corsHeadersFor } from '../_shared/cors.ts';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
+import { readBoundedJson, readBoundedBytes, RequestValidationError } from '../_shared/request-validation.ts';
 
 
 serve(async (req) => {
@@ -22,35 +24,25 @@ serve(async (req) => {
     );
   }
 
-  // The PDF_SERVICE_SECRET is server-to-server only, never sent by browsers.
-  // JWT verification is enabled for this function in supabase/config.toml.
-  const pdfSecret = Deno.env.get("PDF_SERVICE_SECRET") ?? "";
-  const upstreamHeaders: Record<string, string> = { "Content-Type": "application/json" };
-  if (pdfSecret) upstreamHeaders["x-pdf-secret"] = pdfSecret;
+  const reply = (error: string, status: number) => new Response(JSON.stringify({error}), {status, headers:{...corsHeaders,"Content-Type":"application/json"}});
+  const authorization = req.headers.get("Authorization");
+  if (!authorization?.startsWith("Bearer ")) return reply("Authentication required", 401);
+  const db = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "");
+  const { data: { user }, error: authError } = await db.auth.getUser(authorization.slice(7));
+  if (authError || !user) return reply("Invalid session", 401);
+  const pdfSecret = (Deno.env.get("PDF_SERVICE_SECRET") ?? "").trim();
+  if (!pdfSecret) return reply("Renderer unavailable", 503);
+  const upstreamHeaders = { "Content-Type": "application/json", "x-pdf-secret": pdfSecret };
 
   try {
-    let body;
-    try {
-      body = await req.json();
-    } catch (e) {
-      console.error(`[${reqId}] Failed to parse JSON body:`, e);
-      return new Response(
-        JSON.stringify({ error: "Invalid JSON request body" }),
-        {
-          status: 400,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        }
-      );
-    }
-
-    if (!body || typeof body !== "object" || Array.isArray(body)) {
-      return new Response(JSON.stringify({error:"Expected a PDF request object"}), {status:400,headers:{...corsHeaders,"Content-Type":"application/json"}});
-    }
+    const body = await readBoundedJson(req, 400000);
     const { html, css, author, subject, keywords, filename } = body;
-    const claimedLength = Number(req.headers.get("content-length") || "0");
-    if (claimedLength > 400000 || typeof html !== "string" || html.length > 300000 ||
+    if (typeof html !== "string" || html.length > 300000 ||
         (css != null && (typeof css !== "string" || css.length > 60000))) {
-      return new Response(JSON.stringify({error:"PDF request too large"}), {status:413,headers:{...corsHeaders,"Content-Type":"application/json"}});
+      return reply("Invalid or oversized PDF content", 413);
+    }
+    for (const field of [author, subject, keywords]) {
+      if (field != null && (typeof field !== "string" || field.length > 2000)) return reply("Invalid PDF metadata", 400);
     }
 
     if (!html) {
@@ -67,6 +59,15 @@ serve(async (req) => {
     // Dynamic resolution of PDF rendering endpoints
     const primaryUrl = Deno.env.get("PRIMARY_PDF_SERVICE_URL") || "http://localhost:8001/generate-pdf";
     const fallbackUrl = Deno.env.get("FALLBACK_PDF_SERVICE_URL") || "http://localhost:8000/generate-pdf";
+    // Only configured HTTPS destinations (or loopback development renderers) may receive the shared secret.
+    const safeRendererUrl = (value: string) => {
+      try {
+        const url = new URL(value);
+        return !url.username && !url.password && (url.protocol === "https:" ||
+          (url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)));
+      } catch { return false; }
+    };
+    if (!safeRendererUrl(primaryUrl) || !safeRendererUrl(fallbackUrl)) return reply("Renderer unavailable", 503);
 
     // Sanitize the download filename: strip path separators and control
     // characters so it can never smuggle headers or paths into responses.
@@ -83,7 +84,7 @@ serve(async (req) => {
       filename: safeName,
     };
 
-    console.log(`[${reqId}] Attempting PDF generation via primary service: ${primaryUrl}`);
+    console.log(`[${reqId}] Attempting primary PDF renderer`);
 
     // Try Primary PDF Service
     let response;
@@ -101,9 +102,8 @@ serve(async (req) => {
         headers: upstreamHeaders,
         body: JSON.stringify(payload),
         signal: controller.signal,
-      });
-
-      clearTimeout(timeoutId);
+        redirect: "error",
+      }).finally(() => clearTimeout(timeoutId));
 
       if (response.ok) {
         primarySuccess = true;
@@ -119,7 +119,7 @@ serve(async (req) => {
 
     // Fallback PDF Service if primary failed
     if (!primarySuccess) {
-      console.log(`[${reqId}] Falling back to secondary PDF service: ${fallbackUrl}`);
+      console.log(`[${reqId}] Attempting fallback PDF renderer`);
       try {
         const controller = new AbortController();
         const timeoutDuration = parseInt(Deno.env.get("RENDER_TIMEOUT") || "12000", 10);
@@ -130,9 +130,8 @@ serve(async (req) => {
           headers: upstreamHeaders,
           body: JSON.stringify(payload),
           signal: controller.signal,
-        });
-
-        clearTimeout(timeoutId);
+        redirect: "error",
+        }).finally(() => clearTimeout(timeoutId));
 
         if (response.ok) {
           console.log(`[${reqId}] PDF successfully generated by fallback service.`);
@@ -161,13 +160,13 @@ serve(async (req) => {
       throw new Error("No response received from any PDF service");
     }
 
-    const pdfBuffer = await response.arrayBuffer();
+    const pdfBuffer = await readBoundedBytes(response, 9_000_000);
     if (pdfBuffer.byteLength > 9_000_000) {
       return new Response(JSON.stringify({error:"PDF response too large"}), {status:502,headers:{...corsHeaders,"Content-Type":"application/json"}});
     }
     console.log(`[${reqId}] Returning generated PDF of size ${pdfBuffer.byteLength} bytes.`);
 
-    return new Response(pdfBuffer, {
+    return new Response(new Uint8Array(pdfBuffer).buffer, {
       status: 200,
       headers: {
         ...corsHeaders,
@@ -177,8 +176,8 @@ serve(async (req) => {
     });
 
   } catch (err) {
-    const errorMsg = err instanceof Error ? err.message : String(err);
-    console.error(`[${reqId}] Unexpected error in PDF Edge Function:`, errorMsg);
+    if (err instanceof RequestValidationError) return reply(err.message, err.status);
+    console.error(`[${reqId}] PDF request failed`);
     return new Response(
       JSON.stringify({ error: "Internal server error during PDF generation", requestId: reqId }),
       {

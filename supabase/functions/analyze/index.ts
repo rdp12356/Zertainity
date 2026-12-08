@@ -6,10 +6,9 @@ serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers });
   if (request.method !== "POST") return new Response(JSON.stringify({ success: false, error: "Method not allowed. Use POST." }), { status: 405, headers });
   
-  let body: { student_data?: unknown };
-  try { 
-    body = await request.json(); 
-  } catch { 
+  try {
+    await request.json();
+  } catch {
     return new Response(JSON.stringify({ success: false, error: "Invalid JSON body" }), { status: 400, headers }); 
   }
   

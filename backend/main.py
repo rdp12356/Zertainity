@@ -141,11 +141,16 @@ async def generate_pdf(request: Request):
 
     logger.info("Starting PDF generation request.")
     try:
-        if int(request.headers.get("content-length") or 0) > MAX_REQUEST_BYTES:
+        declared = request.headers.get("content-length")
+        if declared is not None and not declared.isdecimal():
+            raise HTTPException(status_code=400, detail="Invalid content length")
+        if declared is not None and int(declared) > MAX_REQUEST_BYTES:
             raise HTTPException(status_code=413, detail="PDF request too large")
-        raw_body = await request.body()
-        if len(raw_body) > MAX_REQUEST_BYTES:
-            raise HTTPException(status_code=413, detail="PDF request too large")
+        raw_body = bytearray()
+        async for chunk in request.stream():
+            if len(raw_body) + len(chunk) > MAX_REQUEST_BYTES:
+                raise HTTPException(status_code=413, detail="PDF request too large")
+            raw_body.extend(chunk)
         try:
             body = json.loads(raw_body)
         except (ValueError, UnicodeDecodeError):
@@ -208,7 +213,7 @@ async def generate_pdf(request: Request):
         return Response(
             content=final_pdf_bytes,
             media_type="application/pdf",
-            headers={"Content-Disposition": f"attachment; filename={meta_filename}"}
+            headers={"Content-Disposition": f"attachment; filename={meta_filename}", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
         )
     except HTTPException as http_exc:
         raise http_exc

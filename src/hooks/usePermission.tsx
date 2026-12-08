@@ -5,7 +5,7 @@ import { useState, useEffect } from "react";
 
 import { supabase } from "@/integrations/supabase/client";
 
-export const usePermission = (requiredPermission?: AppPermission | string) => {
+export const usePermission = (requiredPermission?: string) => {
   const [hasPermission, setHasPermission] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [userRole, setUserRole] = useState<string | null>(null);

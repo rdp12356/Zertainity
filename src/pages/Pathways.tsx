@@ -19,7 +19,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import type { CareerDetail } from "@/data/careersData";
 import { findVerifiedExamsByLabel } from "@/data/examsCatalog";
 import { getPathwaysCareerMap } from "@/data/pathwayFromCatalog";
 import { hasCareerRoleDetail, getCareerSlugForListName } from "@/data/careerRoleDetails";
@@ -90,7 +89,7 @@ const Pathways = () => {
   );
   const [selectedExamLabel, setSelectedExamLabel] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const { hasPermission, isLoading } = usePermission("edit_pathways");
+  const { isLoading } = usePermission("edit_pathways");
 
   // Auto-scroll the active career into view in the sidebar when landing from Careers page
   useEffect(() => {
@@ -130,6 +129,7 @@ const Pathways = () => {
   }, {} as Record<string, string[]>);
 
   const selected = selectedCareer ? fullCareersMap[selectedCareer] : null;
+  const selectedAnchor = selectedCareer ? `nav-${selectedCareer.replace(/\W+/g, "-").toLowerCase()}` : "";
   const selectedExamMatches = useMemo(
     () => (selectedExamLabel ? findVerifiedExamsByLabel(selectedExamLabel) : []),
     [selectedExamLabel]
@@ -149,12 +149,12 @@ const Pathways = () => {
       <SEO 
         title={selected ? `${selected.title} Career Path` : "Career Pathways for Indian Students"}
         description={selected ? `Step-by-step career path for ${selected.title} in India — required subjects, entrance exams, top colleges, and expected salary range.` : "Step-by-step career pathways for Indian students — required subjects, key entrance exams, top colleges, and salary outlook for 100+ careers."}
-        canonical={selected ? `/pathways#${selected.id}` : "/pathways"}
+        canonical={selected ? `/pathways#${selectedAnchor}` : "/pathways"}
         keywords="career pathways India, career roadmap, how to become engineer, how to become doctor, career path after 12th, exam to become CA, IAS roadmap, career planning India"
         breadcrumbs={[
           { name: "Home", path: "/" },
           { name: "Pathways", path: "/pathways" },
-          ...(selected ? [{ name: selected.title, path: `/pathways#${selected.id}` }] : []),
+          ...(selected ? [{ name: selected.title, path: `/pathways#${selectedAnchor}` }] : []),
         ]}
         ogType={selected ? "article" : "website"}
         jsonLd={
