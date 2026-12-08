@@ -67,5 +67,5 @@ export function minimizeAnalysis(value: unknown): Record<string, unknown> {
     "skill_analysis", "interest_analysis", "aptitude_analysis", "riasec_profile", "recommended_streams",
     "career_matches", "course_recommendations", "college_recommendations", "insights",
     "data_completeness", "methodology", "confidence", "warnings"];
-  return Object.fromEntries(allowed.filter(key => Object.hasOwn(source, key)).map(key => [key, source[key]]));
+  return Object.fromEntries(allowed.filter(key => Object.prototype.hasOwnProperty.call(source, key)).map(key => [key, source[key]]));
 }
