@@ -19,7 +19,7 @@ jobs:
           cache: npm
       - name: Resolve unused dependency removal
         run: |
-          npm uninstall --package-lock-only --ignore-scripts recharts react-resizable-panels
+          npm uninstall --package-lock-only --ignore-scripts recharts react-resizable-panels @supabase/ssr @vercel/speed-insights lottie-react
           git diff --check
           git diff -- package.json package-lock.json > /tmp/dependency-removal.patch
       - name: Export reviewed manifest and lockfile patch
