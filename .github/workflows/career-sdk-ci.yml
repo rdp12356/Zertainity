@@ -27,3 +27,24 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm pack --dry-run
+      - name: Build and smoke-test installable tarball
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          archive="$RUNNER_TEMP/zertainity-career-sdk-0.1.0.tgz"
+          test -f "$archive"
+          scratch="$(mktemp -d)"
+          cd "$scratch"
+          npm init -y >/dev/null
+          npm install --ignore-scripts --offline --no-audit --no-fund "$archive"
+          node --input-type=module -e 'import { DIMENSIONS, scoreInterests } from "@zertainity/career-sdk"; const scores = scoreInterests(DIMENSIONS.map(d => ({id:d,dimension:d,rating:5}))); if (DIMENSIONS.some(d => scores[d] !== 1)) process.exit(1)'
+          cd "$RUNNER_TEMP"
+          sha256sum zertainity-career-sdk-0.1.0.tgz > zertainity-career-sdk-0.1.0.tgz.sha256
+      - name: Upload tested SDK release candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: career-sdk-0.1.0-candidate
+          path: |
+            ${{ runner.temp }}/zertainity-career-sdk-0.1.0.tgz
+            ${{ runner.temp }}/zertainity-career-sdk-0.1.0.tgz.sha256
+          if-no-files-found: error
+          retention-days: 14
