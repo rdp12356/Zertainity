@@ -112,5 +112,5 @@ The frontend is hosted on Cloudflare Pages from `ui-revamp`; authentication, Pos
 ---
 
 <div align="center">
-  <i>Proprietary — All Rights Reserved © 2026 Zertainity. See <a href="./LICENSE">LICENSE</a>.</i>
+  <i>Proprietary application — All Rights Reserved © 2026 Zertainity. The separately licensed <a href="./packages/career-sdk/README.md">Career SDK</a> uses Apache 2.0. See <a href="./LICENSE">LICENSE</a>.</i>
 </div>

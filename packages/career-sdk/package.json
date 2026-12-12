@@ -1,0 +1,42 @@
+{
+  "name": "@zertainity/career-sdk",
+  "version": "0.1.0",
+  "description": "Dependency-free career-interest scoring and transparent pathway matching",
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.mjs"
+    }
+  },
+  "types": "./index.d.ts",
+  "files": [
+    "index.mjs",
+    "index.d.ts",
+    "README.md",
+    "LICENSE",
+    "NOTICE",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "test": "node --test test.mjs",
+    "build": "node --check index.mjs",
+    "lint": "node --check index.mjs && node --check test.mjs",
+    "prepack": "npm run build && npm test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rdp12356/Zertainity.git",
+    "directory": "packages/career-sdk"
+  },
+  "bugs": {
+    "url": "https://github.com/rdp12356/Zertainity/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

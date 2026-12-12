@@ -1,6 +1,6 @@
 # Open-source component roadmap (proposal)
 
-Zertainity is currently source-available under a proprietary license. This document is a proposal, not a license grant or a commitment to relicense the application.
+Zertainity is currently source-available under a proprietary license. The draft implementation is in `packages/career-sdk/`; only that directory is proposed for Apache-2.0 distribution. The application remains proprietary. Review the PR and confirm rights before merging or publishing.
 
 ## Proposed scope
 
@@ -28,4 +28,4 @@ Record released versions, actual downstream users, registry download counts if p
 
 ## Ownership and privacy
 
-The existing application license remains unchanged until an explicitly approved license transition. Any proposed open-source module must be independently reusable without exposing student data or production configuration. The public repository is not a place to share private support requests, personal data, or security reports.
+The existing application remains proprietary; the proposed license exception is limited to `packages/career-sdk/`. Any proposed open-source module must be independently reusable without exposing student data or production configuration. The public repository is not a place to share private support requests, personal data, or security reports.
