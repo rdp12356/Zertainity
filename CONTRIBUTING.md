@@ -26,7 +26,7 @@ This project is governed by our [Code of Conduct](./CODE_OF_CONDUCT.md). By cont
 ## 🚀 Getting Started
 
 ### Prerequisites
-*   **Node.js** ≥ 18
+*   **Node.js** 22 LTS
 *   **npm** ≥ 9
 *   **Git** installed on your workstation
 *   A free **Supabase** account for authentication and database testing
@@ -37,11 +37,12 @@ This project is governed by our [Code of Conduct](./CODE_OF_CONDUCT.md). By cont
     ```bash
     git clone https://github.com/<your-username>/zertainity.git
     cd zertainity
+    git remote add upstream https://github.com/rdp12356/Zertainity.git
     ```
 
 2.  **Install Node Modules**:
     ```bash
-    npm install
+    npm ci
     ```
 
 3.  **Environment Setup**: Copy the development template and configure your Supabase parameters:
@@ -49,18 +50,22 @@ This project is governed by our [Code of Conduct](./CODE_OF_CONDUCT.md). By cont
     cp .env.example .env
     ```
 
+    Use a dedicated development Supabase project with synthetic fixtures, never production student data or credentials.
+
 4.  **Launch Web Server**:
     ```bash
     npm run dev
     ```
-    Open [http://localhost:5173](http://localhost:5173) in your browser.
+    Open [http://localhost:8080](http://localhost:5173) in your browser.
 
 ---
 
 ## 🛣️ Development Workflow
 
-1.  **Checkout Feature Branch**: Make a branch off `main` before starting your changes:
+1.  **Checkout Feature Branch**: Make a branch off `ui-revamp` (the default branch) before starting your changes:
     ```bash
+    git checkout ui-revamp
+    git pull --ff-only upstream ui-revamp
     git checkout -b feat/your-feature-name
     # Or for bug fixes
     git checkout -b fix/issue-description
@@ -74,7 +79,7 @@ This project is governed by our [Code of Conduct](./CODE_OF_CONDUCT.md). By cont
     ```
     Ensure this outputs **0 errors** before staging files.
 
-4.  **Submit Branch**: Push your branch to GitHub and create a Pull Request targeting `main`.
+4.  **Submit Branch**: Push your branch to GitHub and create a Pull Request targeting `ui-revamp`.
 
 ---
 
@@ -140,6 +145,10 @@ We enforce [Conventional Commits](https://www.conventionalcommits.org/) standard
 4.  Request reviews from `@rdp12356`.
 
 ---
+
+## Contribution scope
+
+This repository currently has a proprietary license. Public visibility is not an open-source license. Read [LICENSE](./LICENSE) before contributing; if the intended use or contribution rights are unclear, obtain written maintainer permission first. For a proposed independently licensed component, see [Open-source component roadmap](./docs/OPEN_SOURCE_ROADMAP.md). For vulnerability reports, follow [SECURITY.md](./SECURITY.md) rather than filing a public issue.
 
 ## 📖 Documentation Files
 
