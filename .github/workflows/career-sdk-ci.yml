@@ -1,0 +1,29 @@
+name: Career SDK CI
+on:
+  pull_request:
+    paths:
+      - 'packages/career-sdk/**'
+      - '.github/workflows/career-sdk-ci.yml'
+  push:
+    paths:
+      - 'packages/career-sdk/**'
+      - '.github/workflows/career-sdk-ci.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/career-sdk
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: npm pack --dry-run

@@ -10,3 +10,5 @@ No part of this software, platform, or website may be reproduced, distributed, o
 form or by any means, including photocopying, recording, or other electronic or mechanical methods, 
 without the prior written permission of the publisher, except in the case of brief quotations 
 embodied in critical reviews and certain other noncommercial uses permitted by copyright law.
+
+Exception: Files within packages/career-sdk/ are separately licensed under Apache License 2.0, as specified in that directory's LICENSE. The restrictions in this document do not apply to those files. This exception does not grant rights to Zertainity's trademarks, proprietary datasets or any other application files.

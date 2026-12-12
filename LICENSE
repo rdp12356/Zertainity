@@ -23,3 +23,5 @@ platform.
 
 For licensing inquiries or written permission, contact:
 johan.manoj@zertainity.in
+
+Exception: Files within packages/career-sdk/ are separately licensed under Apache License 2.0, as specified in that directory's LICENSE. The restrictions in this document do not apply to those files. This exception does not grant rights to Zertainity's trademarks, proprietary datasets or any other application files.
