@@ -77,8 +77,14 @@ interface ChatMessage {
 
 const WORKER_URL = "https://zertainity-ai.johanmanoj2009.workers.dev/chat";
 
+function redact(text: string): string {
+  return text.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[email removed]")
+    .replace(/\b(?:sk-[A-Za-z0-9_-]{16,}|sb_secret_[A-Za-z0-9_-]{12,}|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)\b/g, "[credential removed]")
+    .replace(/\b(?:\+91[ -]?)?[6-9]\d{9}\b/g, "[phone removed]");
+}
+
 async function callLLMWithFallback(messages: ChatMessage[], token: string): Promise<string> {
-  const history = messages.slice(-10);
+  const history = messages.slice(-10).map(({ role, content }) => ({ role, content: redact(content) }));
   async function complete(url: string, credential: string, body: Record<string, unknown>) {
     const resp = await fetch(url, {
       method: "POST",
@@ -89,15 +95,16 @@ async function callLLMWithFallback(messages: ChatMessage[], token: string): Prom
     });
     if (!resp.ok) {
       console.warn("[support-chat] Provider returned", resp.status);
-      if (url === WORKER_URL && resp.status === 429) {
+      if (url === WORKER_URL && resp.status >= 400 && resp.status < 500) {
         const error = await resp.json().catch(() => null);
-        if (error?.reason === "user") return { stop: true, content: "" };
+        // Do not bypass authorization, abuse controls or invalid input via fallback.
+        if (resp.status !== 429 || error?.reason !== "daily" || error?.fallback !== true) return { stop: true, content: "" };
       }
       return { stop: false, content: "" };
     }
     const data = await resp.json();
     const content = data?.choices?.[0]?.message?.content;
-    return { stop: false, content: typeof content === "string" ? content.trim() : "" };
+    return { stop: false, content: typeof content === "string" ? redact(content.trim()).slice(0, 4000) : "" };
   }
 
   // Native Workers AI binding, authenticated by the existing Supabase user JWT.
@@ -172,7 +179,7 @@ function buildSseResponse(reply: string, corsHeaders: Record<string, string>, st
 
   return new Response(payload, {
     status,
-    headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
+    headers: { ...corsHeaders, "Content-Type": "text/event-stream", "Cache-Control": "no-store, private", "X-Content-Type-Options": "nosniff" },
   });
 }
 
@@ -227,7 +234,9 @@ Deno.serve(async (req: Request) => {
     const { data: identity } = db && token
       ? await db.auth.getUser(token)
       : { data: { user: null } };
-    const paidUser = identity?.user?.is_anonymous ? null : identity?.user?.id ?? null;
+    const user = identity?.user;
+    const paidUser = user && !user.is_anonymous && user.role === "authenticated" &&
+      (user.email_confirmed_at || user.phone_confirmed_at) ? user.id : null;
 
     // Parse & validate. Bound request bodies even when Content-Length is absent.
     const claimedBytes = Number(req.headers.get("content-length") || "0");
@@ -285,8 +294,8 @@ Deno.serve(async (req: Request) => {
     });
     const reply = await callLLMWithFallback(messages, token);
     return buildSseResponse(reply, corsHeaders);
-  } catch (e) {
-    console.error("support-chat error:", e);
+  } catch {
+    console.error("support-chat internal error");
     return new Response(
       JSON.stringify({
         error: "An error occurred while processing your message. Please try again later.",
