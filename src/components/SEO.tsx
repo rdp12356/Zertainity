@@ -24,7 +24,7 @@ interface SEOProps {
 
 const SITE_URL = "https://www.zertainity.in";
 const SITE_NAME = "Zertainity";
-const DEFAULT_OG_IMAGE = `${SITE_URL}/favicon.png`;
+const DEFAULT_OG_IMAGE = `${SITE_URL}/zertainity-brand-share.png`;
 const DEFAULT_DESCRIPTION =
   "Zertainity helps Indian students explore career paths, understand subject and entrance exam options, and discover education pathways through free guidance tools.";
 const DEFAULT_KEYWORDS =

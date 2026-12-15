@@ -1,3 +1,4 @@
+import { Logo } from "@/components/Logo";
 
 
 
@@ -221,6 +222,7 @@ const Auth = () => {
             transition={{ duration: 0.6, ease: "easeOut" }}
           >
             <Link to="/" className="inline-flex items-center gap-2">
+              <Logo className="h-10 w-10" decorative />
               <span className="text-sm font-semibold tracking-[0.15em] uppercase" style={{ color: 'var(--z-ink)' }}>
                 Zertainity
               </span>
@@ -277,6 +279,11 @@ const Auth = () => {
       {/* -- Right Form Panel -- */}
       <div className="w-full lg:w-1/2 flex items-center justify-center p-6 sm:p-10">
         <div className="w-full max-w-md space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700 ease-out">
+
+          <Link to="/" className="lg:hidden inline-flex items-center gap-2 text-sm font-semibold tracking-[0.15em] uppercase">
+            <Logo className="h-10 w-10" decorative />
+            <span>Zertainity</span>
+          </Link>
 
           {/* Back to home */}
           <Link
