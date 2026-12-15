@@ -6,7 +6,7 @@ import { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import ReactMarkdown from "react-markdown";
 
-import { MessageCircle, X, Send, Bot, ExternalLink, Target, Briefcase, GraduationCap } from "lucide-react";
+import { MessageCircle, X, Send, Bot, Target, Briefcase, GraduationCap } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { useSupportChat } from "@/contexts/SupportChatContext";
@@ -15,6 +15,59 @@ import { supabase } from "@/integrations/supabase/client";
 type Msg = { role: "user" | "assistant"; content: string };
 
 const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/support-chat`;
+
+const TURNSTILE_SITEKEY = "0x4AAAAAAGwhA_9z6HrOoiks";
+type TurnstileApi = {
+  render: (container: HTMLElement, options: Record<string, unknown>) => string;
+  remove: (id: string) => void;
+};
+const turnstileApi = () => (window as Window & { turnstile?: TurnstileApi }).turnstile;
+let scriptReady: Promise<TurnstileApi> | undefined;
+function loadTurnstile(): Promise<TurnstileApi> {
+  const existing = turnstileApi();
+  if (existing) return Promise.resolve(existing);
+  if (!scriptReady) {
+    scriptReady = new Promise<TurnstileApi>((resolve, reject) => {
+      const script = document.createElement("script");
+      const timer = window.setTimeout(() => { script.remove(); reject(new Error("Challenge timeout")); }, 12000);
+      script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      script.async = true;
+      script.onload = () => {
+        window.clearTimeout(timer);
+        const api = turnstileApi();
+        if (api) resolve(api); else { script.remove(); reject(new Error("Challenge unavailable")); }
+      };
+      script.onerror = () => { window.clearTimeout(timer); script.remove(); reject(new Error("Challenge unavailable")); };
+      document.head.appendChild(script);
+    }).catch((error) => { scriptReady = undefined; throw error; });
+  }
+  return scriptReady;
+}
+async function getChallenge(container: HTMLElement): Promise<string> {
+  const api = await loadTurnstile();
+  if (!container.isConnected) throw new Error("Chat closed");
+  let id: string | undefined;
+  let timer: number | undefined;
+  try {
+    return await new Promise<string>((resolve, reject) => {
+      const fail = () => reject(new Error("Challenge not completed"));
+      timer = window.setTimeout(fail, 90000);
+      id = api.render(container, {
+        sitekey: TURNSTILE_SITEKEY,
+        action: "support_chat",
+        theme: "auto",
+        size: "flexible",
+        callback: (token: string) => resolve(token),
+        "error-callback": fail,
+        "expired-callback": fail,
+        "timeout-callback": fail,
+      });
+    });
+  } finally {
+    if (timer !== undefined) window.clearTimeout(timer);
+    if (id !== undefined) api.remove(id);
+  }
+}
 
 const normalizeInput = (input: string) => input.toLowerCase().replace(/\s+/g, " ").trim();
 
@@ -53,30 +106,15 @@ const getLocalSupportReply = (message: string) => {
 };
 
 const normalizeRoute = (rawHref: string): { isInternal: boolean; targetRoute: string } => {
-  let clean = (rawHref || "").trim();
-  clean = clean.replace(/[.,)]+$/, "");
-
-  if (!clean) return { isInternal: false, targetRoute: "" };
-
-  if (clean.startsWith("/")) {
-    return { isInternal: true, targetRoute: clean };
-  }
-
+  const clean = (rawHref || "").trim();
+  if (!clean || clean.startsWith("//") || /[\\\u0000-\u001f\u007f]/.test(clean)) return { isInternal: false, targetRoute: "" };
   try {
-    const url = new URL(clean);
-    const host = url.hostname.toLowerCase();
-    if (host === "localhost" || host === "127.0.0.1" || host.includes("zertainity") || host.endsWith(".local")) {
-      const path = (url.pathname + url.search + url.hash) || "/";
-      return { isInternal: true, targetRoute: path };
-    }
-  } catch {
-    if (clean.startsWith("/") || clean.includes("localhost") || clean.includes("zertainity")) {
-      const path = clean.replace(/^(https?:\/\/)?(localhost(:\d+)?|zertainity\.in)/, "");
-      return { isInternal: true, targetRoute: path.startsWith("/") ? path : "/" + path };
-    }
-  }
-
-  return { isInternal: false, targetRoute: clean };
+    const url = new URL(clean, "https://zertainity.in");
+    if ((clean.startsWith("/") || /^https:\/\//i.test(clean)) &&
+      ["https://zertainity.in", "https://www.zertainity.in"].includes(url.origin) &&
+      !url.username && !url.password) return { isInternal: true, targetRoute: url.pathname + url.search + url.hash };
+  } catch { /* Render unsafe or malformed links as text. */ }
+  return { isInternal: false, targetRoute: "" };
 };
 
 function preprocessMessageContent(content: string): string {
@@ -127,6 +165,8 @@ export const SupportChatbot = () => {
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const challengeRef = useRef<HTMLDivElement>(null);
+  const inFlight = useRef(false);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -139,7 +179,8 @@ export const SupportChatbot = () => {
 
   const send = async (customPrompt?: string) => {
     const text = (customPrompt || input).trim();
-    if (!text || isLoading) return;
+    if (!text || text.length > 2000 || inFlight.current) return;
+    inFlight.current = true;
 
     const supabaseKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim();
 
@@ -160,6 +201,18 @@ export const SupportChatbot = () => {
       // A publishable Supabase key is NOT a user's access token. Without
       // a signed-in user the Edge Function returns free static help only.
       const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token || session.user.is_anonymous || !challengeRef.current) {
+        setMessages((prev) => [...prev, { role: "assistant", content: getLocalSupportReply(text) }]);
+        return;
+      }
+      const turnstileToken = await getChallenge(challengeRef.current);
+      const history: Msg[] = [];
+      let chars = 0;
+      for (const message of allMessages.slice(-10).reverse()) {
+        if (chars + message.content.length > 6000) break;
+        chars += message.content.length;
+        history.unshift(message);
+      }
       const resp = await fetch(CHAT_URL, {
         method: "POST",
         headers: {
@@ -167,7 +220,8 @@ export const SupportChatbot = () => {
           ...(supabaseKey ? { apikey: supabaseKey } : {}),
           ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
         },
-        body: JSON.stringify({ messages: allMessages }),
+        body: JSON.stringify({ messages: history, turnstileToken }),
+        signal: AbortSignal.timeout(35000),
       });
 
       if (!resp.ok) {
@@ -213,8 +267,8 @@ export const SupportChatbot = () => {
                 return [...prev, { role: "assistant", content }];
               });
             }
-          } catch (e) {
-            console.warn("Failed to parse SSE JSON chunk:", jsonStr, e);
+          } catch {
+            console.warn("Invalid support stream chunk");
           }
         }
       }
@@ -222,8 +276,8 @@ export const SupportChatbot = () => {
       if (!receivedAnyChunk) {
         setMessages((prev) => [...prev, { role: "assistant", content: getLocalSupportReply(text) }]);
       }
-    } catch (e) {
-      console.error("Chat error:", e);
+    } catch {
+      console.warn("Support chat unavailable");
       setMessages((prev) => {
         const last = prev[prev.length - 1];
         if (last?.role === "assistant" && receivedAnyChunk) {
@@ -232,6 +286,7 @@ export const SupportChatbot = () => {
         return [...prev, { role: "assistant", content: getLocalSupportReply(text) }];
       });
     } finally {
+      inFlight.current = false;
       setIsLoading(false);
     }
   };
@@ -338,6 +393,8 @@ export const SupportChatbot = () => {
                 >
                   {msg.role === "assistant" ? (
                     <ReactMarkdown
+                      skipHtml
+                      disallowedElements={["img"]}
                       components={{
                         p: ({ children }) => <p className="mb-1.5 last:mb-0 leading-relaxed">{children}</p>,
                         strong: ({ children }) => <strong className="font-semibold text-foreground">{children}</strong>,
@@ -346,6 +403,7 @@ export const SupportChatbot = () => {
                         a: ({ href, children }) => {
                           const hrefStr = href || "";
                           const { isInternal, targetRoute } = normalizeRoute(hrefStr);
+                          if (!isInternal || !targetRoute) return <span>{children}</span>;
 
                           const handleRedirect = (e: React.MouseEvent) => {
                             e.preventDefault();
@@ -354,14 +412,12 @@ export const SupportChatbot = () => {
                             if (isInternal && targetRoute) {
                               navigate(targetRoute);
                               window.scrollTo({ top: 0, behavior: "smooth" });
-                            } else if (hrefStr) {
-                              window.open(hrefStr, "_blank", "noopener,noreferrer");
                             }
                           };
 
                           return (
                             <a
-                              href={hrefStr}
+                              href={targetRoute}
                               onClick={handleRedirect}
                               className="text-primary font-semibold underline hover:opacity-80 cursor-pointer inline text-left"
                             >
@@ -413,6 +469,7 @@ export const SupportChatbot = () => {
 
           {/* Input */}
           <div className="border-t border-border p-3 shrink-0">
+            <div ref={challengeRef} aria-live="polite" />
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -424,6 +481,7 @@ export const SupportChatbot = () => {
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 placeholder="Ask a question..."
+                maxLength={2000}
                 className="flex-1 rounded-full bg-muted/20 border border-border px-4 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                 disabled={isLoading}
               />
