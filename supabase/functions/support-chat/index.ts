@@ -90,7 +90,7 @@ async function callLLMWithFallback(messages: ChatMessage[], token: string, turns
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${credential}` },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(12_000),
+      signal: AbortSignal.timeout(url === WORKER_URL ? 25_000 : 10_000),
       redirect: "error",
     });
     if (!resp.ok) {
