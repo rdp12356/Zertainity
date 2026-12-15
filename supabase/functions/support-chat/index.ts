@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
 // ─── Support Chat Edge Function ────────────────────────────────────────────
 // AI-powered support chatbot with multi-provider LLM fallback chain.
-// Provider order: OpenRouter (6 keys) → NVIDIA → Gemini
+// Provider order: OpenRouter (6 keys) → NVIDIA → Cloudflare Workers AI (when enabled)
 // All secrets are stored in Supabase Secrets.
 // ────────────────────────────────────────────────────────────────────────────
 
@@ -105,13 +105,23 @@ function buildProviders(): Provider[] {
     model: "meta/llama-3.1-8b-instruct",
   });
 
-  // Google Gemini (OpenAI-compatible endpoint)
-  providers.push({
-    name: "Gemini",
-    url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-    keyEnv: "GEMINI_API_KEY",
-    model: "gemini-2.0-flash",
-  });
+  // Cloudflare Workers AI (OpenAI-compatible endpoint). Opt in after staging review.
+  const cloudflareAccountId = Deno.env.get("CLOUDFLARE_ACCOUNT_ID")?.trim();
+  const cloudflareToken = Deno.env.get("CLOUDFLARE_AI_API_TOKEN");
+  if (
+    Deno.env.get("CLOUDFLARE_AI_ENABLED") === "true" &&
+    cloudflareAccountId &&
+    /^[a-f0-9]{32}$/i.test(cloudflareAccountId) &&
+    cloudflareToken &&
+    !/\s/.test(cloudflareToken)
+  ) {
+    providers.push({
+      name: "Cloudflare Workers AI",
+      url: `https://api.cloudflare.com/client/v4/accounts/${cloudflareAccountId}/ai/v1/chat/completions`,
+      keyEnv: "CLOUDFLARE_AI_API_TOKEN",
+      model: "@cf/meta/llama-3.1-8b-instruct-fast",
+    });
+  }
 
   return providers;
 }
