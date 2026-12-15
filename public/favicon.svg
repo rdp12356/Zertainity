@@ -1,19 +1,31 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1254" height="1254" viewBox="0 0 256 256" version="1.2" baseProfile="tiny-ps">
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="8 8 240 240" role="img">
   <title>Zertainity ribbon Z logo</title>
-  <desc>Indigo and lavender ribbon Z, graduation cap, orbit and cream star, adapted for small sizes from the approved brand artwork.</desc>
-  <rect width="256" height="256" fill="#080728"/>
-  <path d="M60 55 L128 19 L200 55 L173 69 Q128 43 86 69 Z" fill="#faf9fb"/>
-  <path d="M94 68 Q128 48 164 68 L164 89 H94 Z" fill="#e9e4f9"/>
-  <path d="M198 56 L198 79" stroke="#faf9fb" stroke-width="3" fill="none"/>
-  <path d="M198 76 Q190 89 194 93 Q198 97 203 93 Q206 89 198 76 Z" fill="#faf9fb"/>
-  <path d="M34 122 Q47 93 63 92 L171 92 L146 125 H50 Q40 125 34 128 Z" fill="#b3a6ed"/>
-  <path d="M122 92 H173 L147 125 H94 Z" fill="#6550d6"/>
-  <path d="M170 91 Q196 100 178 125 L99 220 Q87 235 69 224 Q52 214 68 195 Z" fill="#faf9fb"/>
-  <path d="M73 191 L120 141 L149 152 L91 228 H70 Q55 224 61 207 Z" fill="#b3a6ed"/>
-  <path d="M93 207 H207 Q194 234 175 234 H77 Z" fill="#e9e4f9"/>
-  <path d="M94 207 H145 L120 234 H77 Z" fill="#6550d6"/>
-  <path d="M90 151 Q-1 197 23 211 Q46 229 150 184 Q238 144 213 138" stroke="#8272e6" stroke-width="5" stroke-linecap="round" fill="none"/>
-  <path d="M23 211 Q46 229 150 184 Q238 144 213 138" stroke="#f5e9d4" stroke-width="3" stroke-linecap="round" fill="none"/>
-  <path d="M220 104 Q224 118 235 121 Q224 124 220 138 Q216 124 205 121 Q216 118 220 104 Z" fill="#faf9fb"/>
+  <desc>Transparent ribbon-Z emblem with graduation cap, orbit and star in the website's signature indigo, lavender and cream.</desc>
+  <defs>
+    <linearGradient id="ribbon" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#a5a1f7"/>
+      <stop offset=".43" stop-color="#3d2fd4"/>
+      <stop offset="1" stop-color="#6861e8"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="0" y1="0" x2=".9" y2="1">
+      <stop offset="0" stop-color="#f6f5ff"/>
+      <stop offset=".45" stop-color="#b3a6ed"/>
+      <stop offset="1" stop-color="#5145d8"/>
+    </linearGradient>
+    <linearGradient id="orbit" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#5145d8"/>
+      <stop offset=".58" stop-color="#a5a1f7"/>
+      <stop offset="1" stop-color="#d4a94e"/>
+    </linearGradient>
+  </defs>
+  <path d="M60 55 L128 19 L200 55 L173 69 Q128 43 86 69 Z" fill="#7770e8" stroke="#b6b0fb" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M94 68 Q128 48 164 68 L164 89 H94 Z" fill="#3d2fd4" stroke="#9990ef" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M198 56 L198 79" stroke="#7770e8" stroke-width="4" stroke-linecap="round" fill="none"/>
+  <path d="M198 76 Q190 89 194 93 Q198 97 203 93 Q206 89 198 76 Z" fill="#7770e8"/>
+  <path d="M34 122 Q47 93 63 92 L171 92 L146 125 H50 Q40 125 34 128 Z" fill="url(#ribbon)" stroke="#a5a1f7" stroke-width="1.6"/>
+  <path d="M170 91 Q196 100 178 125 L99 220 Q87 235 69 224 Q52 214 68 195 Z" fill="url(#fold)" stroke="#7770e8" stroke-width="1.8"/>
+  <path d="M93 207 H207 Q194 234 175 234 H77 Z" fill="url(#ribbon)" stroke="#a5a1f7" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M90 151 Q-1 197 23 211 Q46 229 150 184 Q238 144 213 138" stroke="url(#orbit)" stroke-width="6.5" stroke-linecap="round" fill="none"/>
+  <path d="M220 104 Q224 118 235 121 Q224 124 220 138 Q216 124 205 121 Q216 118 220 104 Z" fill="#f5e9d4" stroke="#b58a43" stroke-width="1.8" stroke-linejoin="round"/>
 </svg>

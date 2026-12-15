@@ -5,7 +5,7 @@ Historical sender checks: 27 October 2026. Brand assets refreshed 16 December 20
 ## What changed in the repository
 
 - `public/zertainity-email-logo.png`: 256×256 losslessly encoded PNG with a reduced colour palette, cropped and optimized from the approved ribbon-Z artwork. The companion website `favicon.png` uses identical bytes.
-- `public/zertainity-email-logo.svg`: simplified static vector adaptation of the ribbon-Z artwork (not yet BIMI-validated). Website `favicon.svg` and `logo.svg` use the same vector.
+- `public/zertainity-email-logo.svg`: simplified static vector adaptation of the ribbon-Z artwork (not yet BIMI-validated). Website `favicon.svg` and `logo.svg` use a transparent, gradient-filled web adaptation for light and dark surfaces; the static BIMI and email candidate remains separate.
 - `supabase/functions/_shared/email-templates.ts`: the generated HTML for welcome, role change, suspension, deletion and generic Resend notices renders the emblem at 80×80 beside a readable ZERTAINITY wordmark.
 - All 13 `supabase/templates/auth/*.html` templates include the same first-party logo image at 80×80 and wordmark. Token URLs and OTP placeholders are unchanged.
 - `scripts/verify-email-templates.cjs`: permits exactly the vetted first-party image and rejects additional images/tracking pixels.
