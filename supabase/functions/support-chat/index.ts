@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
 // ─── Support Chat Edge Function ────────────────────────────────────────────
 // AI-powered support chatbot with multi-provider LLM fallback chain.
-// Provider order: OpenRouter (6 keys) → NVIDIA → Cloudflare Workers AI (when enabled)
+// Provider order: native Cloudflare Worker → OpenRouter free → static fallback
 // All secrets are stored in Supabase Secrets.
 // ────────────────────────────────────────────────────────────────────────────
 
@@ -70,141 +70,65 @@ React 19 + TypeScript + Vite, Tailwind CSS, shadcn/ui, TanStack React Query, Sup
 6. For bug reports or issues you can't resolve, always direct users to support@zertainity.in.`;
 
 // ─── Provider Configuration ────────────────────────────────────────────────
-interface Provider {
-  name: string;
-  url: string;
-  keyEnv: string;
-  model: string;
-  transformBody?: (messages: ChatMessage[]) => Record<string, unknown>;
-  transformResponse?: (data: unknown) => string;
-}
-
 interface ChatMessage {
   role: string;
   content: string;
 }
 
-function buildProviders(): Provider[] {
-  const providers: Provider[] = [];
+const WORKER_URL = "https://zertainity-ai.johanmanoj2009.workers.dev/chat";
 
-  // OpenRouter keys (1-6)
-  for (let i = 1; i <= 6; i++) {
-    providers.push({
-      name: `OpenRouter-${i}`,
-      url: "https://openrouter.ai/api/v1/chat/completions",
-      keyEnv: `OPENROUTER_KEY_${i}`,
-      model: "openai/gpt-4o-mini",
+async function callLLMWithFallback(messages: ChatMessage[], token: string): Promise<string> {
+  const history = messages.slice(-10);
+  async function complete(url: string, credential: string, body: Record<string, unknown>) {
+    const resp = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${credential}` },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(12_000),
+      redirect: "error",
     });
-  }
-
-  // NVIDIA NIM
-  providers.push({
-    name: "NVIDIA",
-    url: "https://integrate.api.nvidia.com/v1/chat/completions",
-    keyEnv: "NVIDIA_API_KEY",
-    model: "meta/llama-3.1-8b-instruct",
-  });
-
-  // Cloudflare Workers AI (OpenAI-compatible endpoint). Opt in after staging review.
-  const cloudflareAccountId = Deno.env.get("CLOUDFLARE_ACCOUNT_ID")?.trim();
-  const cloudflareToken = Deno.env.get("CLOUDFLARE_AI_API_TOKEN");
-  if (
-    Deno.env.get("CLOUDFLARE_AI_ENABLED") === "true" &&
-    cloudflareAccountId &&
-    /^[a-f0-9]{32}$/i.test(cloudflareAccountId) &&
-    cloudflareToken &&
-    !/\s/.test(cloudflareToken)
-  ) {
-    providers.push({
-      name: "Cloudflare Workers AI",
-      url: `https://api.cloudflare.com/client/v4/accounts/${cloudflareAccountId}/ai/v1/chat/completions`,
-      keyEnv: "CLOUDFLARE_AI_API_TOKEN",
-      model: "@cf/meta/llama-3.1-8b-instruct-fast",
-    });
-  }
-
-  return providers;
-}
-
-// ─── LLM Call with Fallback ────────────────────────────────────────────────
-async function callLLMWithFallback(
-  messages: ChatMessage[]
-): Promise<string> {
-  const providers = buildProviders();
-
-  const systemMessages: ChatMessage[] = [
-    { role: "system", content: SYSTEM_PROMPT },
-    ...messages.slice(-10), // Keep last 10 messages for context window
-  ];
-
-  for (const provider of providers) {
-    const apiKey = Deno.env.get(provider.keyEnv);
-    if (!apiKey) {
-      console.log(`[support-chat] Skipping ${provider.name}: no key found for ${provider.keyEnv}`);
-      continue;
+    if (!resp.ok) {
+      console.warn("[support-chat] Provider returned", resp.status);
+      if (url === WORKER_URL && resp.status === 429) {
+        const error = await resp.json().catch(() => null);
+        if (error?.reason === "user") return { stop: true, content: "" };
+      }
+      return { stop: false, content: "" };
     }
+    const data = await resp.json();
+    const content = data?.choices?.[0]?.message?.content;
+    return { stop: false, content: typeof content === "string" ? content.trim() : "" };
+  }
 
+  // Native Workers AI binding, authenticated by the existing Supabase user JWT.
+  // The Worker independently verifies the JWT and atomically reserves quota.
+  try {
+    const result = await complete(WORKER_URL, token, { messages: history });
+    if (result.content) return result.content;
+    if (result.stop) return getStaticFallback(messages);
+  } catch {
+    console.warn("[support-chat] Cloudflare unavailable");
+  }
+
+  // Explicitly free OpenRouter router. Use one configured key; never rotate keys
+  // to evade a provider's rate limits. Do not use paid models or BYOK routing.
+  const key = Array.from({ length: 6 }, (_, i) => Deno.env.get(`OPENROUTER_KEY_${i + 1}`))
+    .find((value) => value && !/\s/.test(value));
+  if (key) {
     try {
-      console.log(`[support-chat] Trying ${provider.name}...`);
-
-      const body = provider.transformBody
-        ? provider.transformBody(systemMessages)
-        : {
-            model: provider.model,
-            messages: systemMessages,
-            max_tokens: 512,
-            temperature: 0.7,
-          };
-
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 15_000);
-
-      const resp = await fetch(provider.url, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify(body),
-        signal: controller.signal,
+      const result = await complete("https://openrouter.ai/api/v1/chat/completions", key, {
+        model: "openrouter/free",
+        messages: [{ role: "system", content: SYSTEM_PROMPT }, ...history],
+        max_tokens: 256,
+        temperature: 0.3,
+        provider: { max_price: { prompt: 0, completion: 0 } },
       });
-
-      clearTimeout(timeout);
-
-      if (!resp.ok) {
-        const errorText = await resp.text().catch(() => "unknown");
-        console.error(
-          `[support-chat] ${provider.name} returned ${resp.status}: ${errorText.slice(0, 200)}`
-        );
-        continue; // Try next provider
-      }
-
-      const data = await resp.json();
-
-      // Extract content — handle both OpenAI-style and custom transforms
-      let content: string | undefined;
-      if (provider.transformResponse) {
-        content = provider.transformResponse(data);
-      } else {
-        content = data?.choices?.[0]?.message?.content;
-      }
-
-      if (content && content.trim()) {
-        console.log(`[support-chat] ✓ ${provider.name} succeeded`);
-        return content.trim();
-      }
-
-      console.warn(`[support-chat] ${provider.name} returned empty content`);
-      continue;
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.error(`[support-chat] ${provider.name} failed: ${msg}`);
-      continue; // Try next provider
+      if (result.content) return result.content;
+    } catch {
+      console.warn("[support-chat] Free OpenRouter unavailable");
     }
   }
-
-  // All providers exhausted — return static fallback
-  console.warn("[support-chat] All providers failed, using static fallback");
+  // NVIDIA and paid models intentionally disabled until free-only billing is verified.
   return getStaticFallback(messages);
 }
 
@@ -303,7 +227,7 @@ Deno.serve(async (req: Request) => {
     const { data: identity } = db && token
       ? await db.auth.getUser(token)
       : { data: { user: null } };
-    const paidUser = identity?.user?.id ?? null;
+    const paidUser = identity?.user?.is_anonymous ? null : identity?.user?.id ?? null;
 
     // Parse & validate. Bound request bodies even when Content-Length is absent.
     const claimedBytes = Number(req.headers.get("content-length") || "0");
@@ -318,7 +242,9 @@ Deno.serve(async (req: Request) => {
     if (
       !Array.isArray(messages) ||
       messages.length === 0 ||
-      messages.length > 20
+      messages.length > 20 ||
+      messages.some((m: ChatMessage) => !m || !["user", "assistant"].includes(m.role) || typeof m.content !== "string" || !m.content.trim() || m.content.length > 2000) ||
+      messages.at(-1)?.role !== "user"
     ) {
       return new Response(
         JSON.stringify({ error: "Invalid chat payload" }),
@@ -357,7 +283,7 @@ Deno.serve(async (req: Request) => {
     if (!allowed) return new Response(JSON.stringify({ error: "Support usage limit reached" }), {
       status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
-    const reply = await callLLMWithFallback(messages);
+    const reply = await callLLMWithFallback(messages, token);
     return buildSseResponse(reply, corsHeaders);
   } catch (e) {
     console.error("support-chat error:", e);
