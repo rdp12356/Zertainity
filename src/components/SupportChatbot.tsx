@@ -221,7 +221,7 @@ export const SupportChatbot = () => {
           ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
         },
         body: JSON.stringify({ messages: history, turnstileToken }),
-        signal: AbortSignal.timeout(35000),
+        signal: AbortSignal.timeout(45000),
       });
 
       if (!resp.ok) {
