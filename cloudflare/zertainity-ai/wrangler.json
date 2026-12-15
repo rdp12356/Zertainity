@@ -31,5 +31,28 @@
         "Quota"
       ]
     }
-  ]
+  ],
+  "ratelimits": [
+    {
+      "name": "IP_LIMIT",
+      "namespace_id": "73261984",
+      "simple": {
+        "limit": 120,
+        "period": 60
+      }
+    }
+  ],
+  "preview_urls": false,
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.1,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": false,
+      "head_sampling_rate": 0.1
+    },
+    "traces": {
+      "enabled": false
+    }
+  }
 }
