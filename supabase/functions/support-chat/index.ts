@@ -83,7 +83,7 @@ function redact(text: string): string {
     .replace(/\b(?:\+91[ -]?)?[6-9]\d{9}\b/g, "[phone removed]");
 }
 
-async function callLLMWithFallback(messages: ChatMessage[], token: string): Promise<string> {
+async function callLLMWithFallback(messages: ChatMessage[], token: string, turnstileToken: string): Promise<string> {
   const history = messages.slice(-10).map(({ role, content }) => ({ role, content: redact(content) }));
   async function complete(url: string, credential: string, body: Record<string, unknown>) {
     const resp = await fetch(url, {
@@ -95,10 +95,12 @@ async function callLLMWithFallback(messages: ChatMessage[], token: string): Prom
     });
     if (!resp.ok) {
       console.warn("[support-chat] Provider returned", resp.status);
-      if (url === WORKER_URL && resp.status >= 400 && resp.status < 500) {
+      if (url === WORKER_URL) {
         const error = await resp.json().catch(() => null);
-        // Do not bypass authorization, abuse controls or invalid input via fallback.
-        if (resp.status !== 429 || error?.reason !== "daily" || error?.fallback !== true) return { stop: true, content: "" };
+        // Only the Worker can confirm that identity and Turnstile were verified.
+        const mayFallback = error?.fallback === true &&
+          (resp.status === 503 || (resp.status === 429 && error?.reason === "daily"));
+        if (!mayFallback) return { stop: true, content: "" };
       }
       return { stop: false, content: "" };
     }
@@ -110,11 +112,12 @@ async function callLLMWithFallback(messages: ChatMessage[], token: string): Prom
   // Native Workers AI binding, authenticated by the existing Supabase user JWT.
   // The Worker independently verifies the JWT and atomically reserves quota.
   try {
-    const result = await complete(WORKER_URL, token, { messages: history });
+    const result = await complete(WORKER_URL, token, { messages: history, turnstileToken });
     if (result.content) return result.content;
     if (result.stop) return getStaticFallback(messages);
   } catch {
-    console.warn("[support-chat] Cloudflare unavailable");
+    console.warn("[support-chat] Cloudflare unavailable before verified fallback");
+    return getStaticFallback(messages);
   }
 
   // Explicitly free OpenRouter router. Use one configured key; never rotate keys
@@ -247,7 +250,7 @@ Deno.serve(async (req: Request) => {
     if (raw.length > 24000) return new Response(JSON.stringify({error:"Conversation too long"}), {
       status: 413, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
-    const { messages } = JSON.parse(raw);
+    const { messages, turnstileToken } = JSON.parse(raw);
     if (
       !Array.isArray(messages) ||
       messages.length === 0 ||
@@ -280,7 +283,7 @@ Deno.serve(async (req: Request) => {
     }
 
     // Anonymous or invalid sessions cannot trigger provider charges.
-    if (!paidUser) return buildSseResponse(getStaticFallback(messages), corsHeaders);
+    if (!paidUser || typeof turnstileToken !== "string" || !turnstileToken || turnstileToken.length > 2048) return buildSseResponse(getStaticFallback(messages), corsHeaders);
     if (!db || !serviceKey) return buildSseResponse(getStaticFallback(messages), corsHeaders);
     const material = new TextEncoder().encode(serviceKey + ":" + paidUser);
     const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", material));
@@ -292,7 +295,7 @@ Deno.serve(async (req: Request) => {
     if (!allowed) return new Response(JSON.stringify({ error: "Support usage limit reached" }), {
       status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
-    const reply = await callLLMWithFallback(messages, token);
+    const reply = await callLLMWithFallback(messages, token, turnstileToken);
     return buildSseResponse(reply, corsHeaders);
   } catch {
     console.error("support-chat internal error");
