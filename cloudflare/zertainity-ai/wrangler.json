@@ -1,0 +1,35 @@
+{
+  "name": "zertainity-ai",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-15",
+  "workers_dev": true,
+  "vars": {
+    "AI_ENABLED": "true",
+    "SUPABASE_URL": "https://lsnhzyknfuufscnpixve.supabase.co"
+  },
+  "ai": {
+    "binding": "AI"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "STATE",
+      "id": "39bba148024e42fb84b77b57ae386278"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "QUOTA",
+        "class_name": "Quota"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "Quota"
+      ]
+    }
+  ]
+}
