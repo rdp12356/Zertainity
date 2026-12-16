@@ -33,6 +33,7 @@ import { useToast } from "@/hooks/use-toast";
 import { usePdfDownload, type PdfStage } from "@/hooks/usePdfDownload";
 import { usePdfBatch } from "@/hooks/usePdfBatch";
 import { supabase } from "@/integrations/supabase/client";
+import { EncryptedExportCard } from "@/components/EncryptedExportCard";
 
 import { computeStreamsFromCareers } from "./SharedResult";
 
@@ -211,15 +212,21 @@ const Settings = () => {
     toast({ title: "Preference saved" });
   };
 
+  const loadExportData = async () => {
+    if (!user) throw new Error("Sign in required");
+    const [prof, hist] = await Promise.all([
+      supabase.from("user_profiles").select("*").eq("id", user.id).single(),
+      supabase.from("career_history").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
+    ]);
+    if (prof.error || hist.error) throw new Error("Export query failed");
+    return {profile:prof.data,career_history:hist.data,email:user.email,exported_at:new Date().toISOString()};
+  };
+
   const handleExportData = async () => {
     if (!user) return;
     setExporting(true);
     try {
-      const [{ data: prof }, { data: hist }] = await Promise.all([
-        supabase.from("user_profiles").select("*").eq("id", user.id).single(),
-        supabase.from("career_history").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
-      ]);
-      const blob = new Blob([JSON.stringify({ profile: prof, career_history: hist, email: user.email, exported_at: new Date().toISOString() }, null, 2)], { type: "application/json" });
+      const blob = new Blob([JSON.stringify(await loadExportData(), null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a"); a.href = url; a.download = `zertainity-data-${Date.now()}.json`; a.click();
       URL.revokeObjectURL(url);
@@ -1015,6 +1022,7 @@ const Settings = () => {
             {/* -- DATA & PRIVACY -- */}
             {activeSection === "data" && (
               <>
+                <EncryptedExportCard key={user?.id} loadData={loadExportData} />
                 <Card className="border-border/40">
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2 text-lg"><Download className="h-5 w-5" />Export Your Data</CardTitle>
