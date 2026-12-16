@@ -23,6 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
+import { MfaCard } from "@/components/MfaCard";
 import { captureAppError } from "@/lib/errorTelemetry";
 import { STUDIO_SECTIONS, isStudioSection, studioPath } from "@/lib/studioRoutes";
 import { useSetCurves } from "@/components/CurvesContext";
@@ -175,6 +176,8 @@ const Admin = () => {
     return () => setCurves([]);
   }, [setCurves]);
 
+  const [mfaVerified, setMfaVerified] = useState(false);
+
   // ─── AUTH CHECK ────────────────────────────────────────────────────────────
   useEffect(() => {
     let cancelled = false;
@@ -191,8 +194,11 @@ const Admin = () => {
         const { data: roles, error: roleError } = await supabase.from("user_roles")
           .select("role").eq("user_id", session.user.id);
         if (roleError) throw roleError;
+        const assurance = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+        if (assurance.error) throw assurance.error;
         if (cancelled || currentRequest !== requestId) return;
         const names = (roles ?? []).map(row => row.role);
+        setMfaVerified(assurance.data.currentLevel === "aal2");
         setUser(session.user);
         setActiveOwnerEmail(session.user.email ?? "");
         setIsOwner(names.includes("owner"));
@@ -207,7 +213,7 @@ const Admin = () => {
     void checkAuth();
     const { data: { subscription } } = supabase.auth.onAuthStateChange(() => {
       // Never make Supabase API calls inside the auth state callback.
-      setIsAdmin(false); setIsOwner(false); setLoading(true);
+      setIsAdmin(false); setIsOwner(false); setMfaVerified(false); setLoading(true);
       window.setTimeout(() => { if (!cancelled) void checkAuth(); }, 0);
     });
     return () => { cancelled = true; subscription.unsubscribe(); };
@@ -312,7 +318,7 @@ const Admin = () => {
   // Load only the active workspace section. Keeping eight Realtime streams
   // alive across every page caused unnecessary queries and mobile lag.
   useEffect(() => {
-    if (!isAdmin || !user?.id) return;
+    if (!isAdmin || !mfaVerified || !user?.id) return;
     const fetchByTable: Array<[string, () => Promise<void>]> = [
       ["user_profiles", fetchUsers],
       ["colleges", fetchColleges],
@@ -346,7 +352,7 @@ const Admin = () => {
         .on("postgres_changes", { event: "*", schema: "public", table }, () => { void load(); })
         .subscribe());
     return () => { channels.forEach(channel => { void supabase.removeChannel(channel); }); };
-  }, [activeTab, isAdmin, user?.id, fetchUsers, fetchColleges, fetchSchools, fetchCareers,
+  }, [activeTab, isAdmin, mfaVerified, user?.id, fetchUsers, fetchColleges, fetchSchools, fetchCareers,
     fetchActivityLogs, fetchAuditLogs, fetchCareerHistory, fetchSharedResults, fetchRolePermissions]);
 
   // ─── USER CRUD ─────────────────────────────────────────────────────────────
@@ -599,6 +605,15 @@ const Admin = () => {
         <a className="text-sm text-primary underline-offset-4 hover:underline" href="https://www.zertainity.in/">Back to Zertainity</a>
       </div>
     );
+  }
+
+  if (!mfaVerified) {
+    return <div className="mx-auto max-w-xl space-y-4 p-6">
+      <SEO title="Verify administrator session" canonical="/admin" noindex />
+      <MfaCard key={user.id} />
+      <Button variant="outline" onClick={async()=>{await supabase.auth.signOut();navigate("/auth");}}>Sign out</Button>
+      <p className="text-sm text-muted-foreground">After verifying your authenticator, reload this page if the console does not open automatically.</p>
+    </div>;
   }
 
   return (
