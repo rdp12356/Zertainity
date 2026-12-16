@@ -1,0 +1,52 @@
+name: Security dependency remediation candidate
+on:
+  pull_request:
+    branches: [ui-revamp]
+    paths: [".github/workflows/security-lockfile-candidate.yml"]
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve compatible security updates only
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const p=JSON.parse(fs.readFileSync('package.json','utf8'));
+          p.devDependencies.terser='^5.51.3';
+          p.overrides={...p.overrides,'semver@6':'6.3.2','semver@7':'7.8.6','postcss-selector-parser@6':'6.1.5'};
+          fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');
+          NODE
+          npm install --package-lock-only --ignore-scripts --no-fund --no-audit
+      - name: Install and validate candidate
+        run: |
+          npm ci --no-fund
+          npm test -- --ci
+          npm run lint
+      - name: Output candidate manifest and lockfile delta for maintainer review
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import {execFileSync} from 'node:child_process';
+          for(const path of ['package.json','package-lock.json']){
+            const old=JSON.parse(execFileSync('git',['show','HEAD:'+path],{maxBuffer:8*1024*1024,encoding:'utf8'}));
+            const next=JSON.parse(fs.readFileSync(path,'utf8'));
+            const delta=path==='package.json'?{full:next}:{meta:Object.fromEntries(Object.entries(next).filter(([k])=>k!=='packages')),remove:Object.keys(old.packages).filter(k=>!(k in next.packages)),upsert:Object.fromEntries(Object.entries(next.packages).filter(([k,v])=>JSON.stringify(old.packages[k])!==JSON.stringify(v)))};
+            const raw=JSON.stringify({path,delta});
+            for(let i=0;i<raw.length;i+=3000)console.log('CANDIDATE_PART '+JSON.stringify(raw.slice(i,i+3000)));
+            console.log('CANDIDATE_END');
+          }
+          NODE
+      - name: Build candidate
+        env:
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test_placeholder_not_for_network_use
+        run: npm run build
