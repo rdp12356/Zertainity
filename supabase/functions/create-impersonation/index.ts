@@ -1,3 +1,4 @@
+import { readBoundedJsonObject, requestBodyFailure } from '../_shared/bounded-json.ts';
 import { verifiedTokenHasAal2, mfaRequiredResponse } from '../_shared/verified-mfa.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3'
 import { corsHeadersFor } from '../_shared/cors.ts';
@@ -23,9 +24,9 @@ Deno.serve(async (req) => {
     if (userError || !user) return new Response(JSON.stringify({ error: 'Invalid auth token' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 });
     if (!verifiedTokenHasAal2(token, user.id)) return mfaRequiredResponse(corsHeaders);
 
-    const body = await req.json();
+    const body = await readBoundedJsonObject(req, 4096);
     const { targetUserId } = body;
-    if (!targetUserId) return new Response(JSON.stringify({ error: 'targetUserId required' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 });
+    if (typeof targetUserId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetUserId) || targetUserId === user.id) return new Response(JSON.stringify({ error: 'targetUserId required' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 });
 
     // Verify caller is admin
     const { data: roles, error: rolesError } = await supabaseAdmin
@@ -37,6 +38,8 @@ Deno.serve(async (req) => {
     if (rolesError) return new Response(JSON.stringify({ error: 'Failed to verify roles' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 });
     if (!roles || roles.length === 0) return new Response(JSON.stringify({ error: 'Not authorized' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 403 });
 
+    const { data: targetRoles, error: targetRoleError } = await supabaseAdmin.from('user_roles').select('role').eq('user_id',targetUserId);
+    if (targetRoleError || targetRoles?.some(r=>r.role==='owner'||r.role==='admin')) return new Response(JSON.stringify({error:'Target not permitted'}),{status:403,headers:{...corsHeaders,'Content-Type':'application/json'}});
     const tokenValue = newImpersonationToken();
     const tokenHash = await hashImpersonationToken(tokenValue);
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString(); // 15 minutes
@@ -52,6 +55,8 @@ Deno.serve(async (req) => {
 
     return new Response(JSON.stringify({ token: tokenValue, expires_at: expiresAt }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 });
   } catch (error) {
+    const bodyFailure = requestBodyFailure(error, corsHeaders);
+    if (bodyFailure) return bodyFailure;
     console.error('Unexpected error in create-impersonation:', error);
     return new Response(JSON.stringify({ error: 'Internal server error' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 });
   }
