@@ -6,23 +6,22 @@
 
 
 
-import React, { useMemo, useState, useEffect } from "react";
-import { Link, useNavigate, useLocation } from "react-router-dom";
+import React,{ useMemo,useState,useEffect } from "react";
+import { Link,useNavigate,useLocation } from "react-router-dom";
 
-import { motion, AnimatePresence } from "framer-motion";
-import { GraduationCap, ArrowLeft, Search, BookOpen, Building2, Clock, IndianRupee, Trophy, ChevronRight, Layers, Star, Briefcase, FlaskConical, Scale, Palette, Landmark, HeartPulse, Code2, Sparkles } from "lucide-react";
+import { motion,AnimatePresence } from "framer-motion";
+import { GraduationCap,ArrowLeft,Search,BookOpen,Building2,Clock,IndianRupee,Trophy,ChevronRight,Layers,Star,Briefcase,FlaskConical,Scale,Palette,Landmark,HeartPulse,Code2,Sparkles } from "lucide-react";
 
 import { useSetCurves } from "@/components/CurvesContext";
 import DecorativeCurves from "@/components/DecorativeCurves";
 import { SEO } from "@/components/SEO";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card,CardContent,CardDescription,CardHeader,CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import type { CareerDetail } from "@/data/careersData";
 import { findVerifiedExamsByLabel } from "@/data/examsCatalog";
 import { getPathwaysCareerMap } from "@/data/pathwayFromCatalog";
-import { hasCareerRoleDetail, getCareerSlugForListName } from "@/data/careerRoleDetails";
+import { hasCareerRoleDetail,getCareerSlugForListName } from "@/data/careerRoleDetails";
 import { usePermission } from "@/hooks/usePermission";
 
 const categoryOrder = [
@@ -90,7 +89,7 @@ const Pathways = () => {
   );
   const [selectedExamLabel, setSelectedExamLabel] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const { hasPermission, isLoading } = usePermission("edit_pathways");
+  const { isLoading } = usePermission("edit_pathways");
 
   // Auto-scroll the active career into view in the sidebar when landing from Careers page
   useEffect(() => {
