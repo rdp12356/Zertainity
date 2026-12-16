@@ -1,3 +1,4 @@
+/// <reference types="jest" />
 export const supabase = {
   auth: {
     getUser: jest.fn().mockResolvedValue({ data: { user: null }, error: null }),
