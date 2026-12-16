@@ -64,7 +64,7 @@ const questionBank: Question[] = [
   { subject: "Accounts", grades: [11, 12], question: "Rate your comfort with double-entry bookkeeping, balance sheet reconciliation, and corporate taxation rules." },
   { subject: "Business Studies", grades: [11, 12], question: "Rate your ability to analyze organizational behavior, market dynamics, and strategic management principles." },
   { subject: "Commerce", grades: [9, 10, 11, 12], question: "How well do you understand commercial trade structures, global supply chains, and business law?" },
-  { id: "busman-q", subject: "Business Management", grades: [11, 12], question: "Rate your ability to evaluate leadership models, corporate operations, and international market expansion strategies." },
+  { subject: "Business Management", grades: [11, 12], question: "Rate your ability to evaluate leadership models, corporate operations, and international market expansion strategies." },
   { subject: "Economics", grades: [9, 10, 11, 12], question: "How effectively can you evaluate macroeconomic policies, inflation trends, and supply-demand elasticities?" },
   { subject: "Entrepreneurship", grades: [11, 12], question: "Rate your capacity to formulate comprehensive business plans, assess venture risks, and project financial growth." },
   { subject: "Financial Markets Management", grades: [9, 10, 11, 12], question: "How well do you understand capital market instruments, equity valuation, and algorithmic trading dynamics?" },
