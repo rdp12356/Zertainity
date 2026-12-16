@@ -71,3 +71,23 @@ test("verified-token MFA claims fail closed for wrong user, AAL1, expired and ma
   assert.equal(verifiedTokenHasAal2(token({...claims,exp:1}),claims.sub),false);
   assert.equal(verifiedTokenHasAal2("malformed",claims.sub),false);
 });
+
+import { createFieldKeyring } from "../supabase/functions/_shared/field-keyring.ts";
+test("field encryption authenticates the record and rotates old key versions",async()=>{
+ const a=Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex");
+ const b=Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex");
+ const context={table:"synthetic",recordId:"record-1",field:"private-data",ownerId:"student-1"};
+ const old=await createFieldKeyring("v1",{v1:a});
+ const value={marks:[75,90],text:"synthetic"};
+ const encrypted=await old.encrypt(value,context);
+ const keyring=await createFieldKeyring("v2",{v1:a,v2:b});
+ assert.deepEqual(await keyring.decrypt(encrypted,context),value);
+ await assert.rejects(keyring.decrypt(encrypted,{...context,ownerId:"student-2"}));
+ await assert.rejects(keyring.decrypt(encrypted,{...context,recordId:"record-2"}));
+ const rotated=await keyring.rotate(encrypted,context);
+ assert.equal(rotated.kid,"v2");assert.notEqual(rotated.iv,encrypted.iv);
+ const current=await createFieldKeyring("v2",{v2:b});
+ assert.deepEqual(await current.decrypt(rotated,context),value);
+ await assert.rejects(current.decrypt(encrypted,context));
+ await assert.rejects(createFieldKeyring("v1",{v1:"0000"}));
+});
