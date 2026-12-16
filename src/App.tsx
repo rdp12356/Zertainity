@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-route
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { HelmetProvider } from "react-helmet-async";
 import { supabase } from "@/integrations/supabase/client";
+import { MfaCard } from "@/components/MfaCard";
 import { STUDIO_SECTION_IDS } from "@/lib/studioRoutes";
 
 // ─── UI primitives ────────────────────────────────────────────────────────────
@@ -268,6 +269,7 @@ const AppShell = () => {
             <Routes>
               {/* Separate subdomain sessions: auth must happen on admin.zertainity.in. */}
               <Route path="/auth" element={<Auth />} />
+              <Route path="/admin-security" element={<div className="mx-auto max-w-xl space-y-4 p-6"><MfaCard /><a href="/" className="text-sm underline">Return to home</a></div>} />
               <Route path="/reset-password" element={<ResetPassword />} />
               <Route path="/dashboard" element={<Navigate to="/" replace />} />
               <Route path="/" element={<Admin />} />
@@ -327,6 +329,7 @@ const AppShell = () => {
             <Route path="/compare" element={<CompareDegrees />} />
             <Route path="/methodology" element={<Methodology />} />
             <Route path="/auth" element={<Auth />} />
+              <Route path="/admin-security" element={<div className="mx-auto max-w-xl space-y-4 p-6"><MfaCard /><a href="/" className="text-sm underline">Return to home</a></div>} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/privacy-policy" element={<PrivacyPolicy />} />
