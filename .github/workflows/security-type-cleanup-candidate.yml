@@ -28,18 +28,25 @@ jobs:
           const versions=new Map();
           const host={getScriptFileNames:()=>parsed.fileNames,getScriptVersion:f=>String(versions.get(f)||0),getScriptSnapshot:f=>{const text=ts.sys.readFile(f);return text===undefined?undefined:ts.ScriptSnapshot.fromString(text)},getCurrentDirectory:()=>process.cwd(),getCompilationSettings:()=>parsed.options,getDefaultLibFileName:o=>ts.getDefaultLibFilePath(o),fileExists:ts.sys.fileExists,readFile:ts.sys.readFile,readDirectory:ts.sys.readDirectory,directoryExists:ts.sys.directoryExists,getDirectories:ts.sys.getDirectories};
           const ls=ts.createLanguageService(host);
-          for(const file of parsed.fileNames){
-            if(!file.includes('/src/')||file.endsWith('.d.ts'))continue;
-            const diags=ls.getSemanticDiagnostics(file).filter(d=>[6133,6192,6196].includes(d.code));
-            if(!diags.length)continue;
-            const fix=ls.getCombinedCodeFix({type:'file',fileName:file},'unusedIdentifier_delete',{},{});
-            for(const change of fix.changes){
+          function apply(file,changes){
+            for(const change of changes){
               const target=change.fileName;
               if(target!==file)throw Error('Unexpected cross-file cleanup');
               let source=fs.readFileSync(target,'utf8');
               for(const edit of [...change.textChanges].sort((a,b)=>b.span.start-a.span.start))source=source.slice(0,edit.span.start)+edit.newText+source.slice(edit.span.start+edit.span.length);
               fs.writeFileSync(target,source);
               versions.set(target,(versions.get(target)||0)+1);
+            }
+          }
+          for(const file of parsed.fileNames){
+            if(!file.includes('/src/')||file.endsWith('.d.ts'))continue;
+            apply(file,ls.organizeImports({type:'file',fileName:file,mode:ts.OrganizeImportsMode.RemoveUnused},{},{}));
+            for(let pass=0;pass<3;pass++){
+              const diags=ls.getSemanticDiagnostics(file).filter(d=>[6133,6192,6196].includes(d.code));
+              if(!diags.length)break;
+              const fix=ls.getCombinedCodeFix({type:'file',fileName:file},'unusedIdentifier_delete',{},{});
+              if(!fix.changes.length)break;
+              apply(file,fix.changes);
             }
           }
           NODE
