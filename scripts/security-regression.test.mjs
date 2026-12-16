@@ -60,3 +60,14 @@ test("AES-256-GCM Web Crypto known answer vector, empty plaintext",async()=>{
   const tag=await crypto.subtle.encrypt({name:"AES-GCM",iv:new Uint8Array(12),tagLength:128},key,new Uint8Array());
   assert.equal(Buffer.from(tag).toString("hex"),"530f8afbc74536b9a963b4f1c4cb738b");
 });
+
+import { verifiedTokenHasAal2 } from "../supabase/functions/_shared/verified-mfa.ts";
+test("verified-token MFA claims fail closed for wrong user, AAL1, expired and malformed tokens",()=>{
+  const claims={sub:"synthetic-user",aal:"aal2",exp:Math.floor(Date.now()/1000)+60};
+  const token=(c)=>"header."+Buffer.from(JSON.stringify(c)).toString("base64url")+".signature";
+  assert.equal(verifiedTokenHasAal2(token(claims),claims.sub),true);
+  assert.equal(verifiedTokenHasAal2(token({...claims,aal:"aal1"}),claims.sub),false);
+  assert.equal(verifiedTokenHasAal2(token(claims),"different-user"),false);
+  assert.equal(verifiedTokenHasAal2(token({...claims,exp:1}),claims.sub),false);
+  assert.equal(verifiedTokenHasAal2("malformed",claims.sub),false);
+});
