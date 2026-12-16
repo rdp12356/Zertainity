@@ -1,3 +1,4 @@
+import { readBoundedJsonObject, requestBodyFailure } from '../_shared/bounded-json.ts';
 import { verifiedTokenHasAal2, mfaRequiredResponse } from '../_shared/verified-mfa.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3'
 import { corsHeadersFor } from '../_shared/cors.ts';
@@ -36,7 +37,7 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const body = await req.json();
+    const body = await readBoundedJsonObject(req, 4096);
     const { token } = body;
     if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) {
       return new Response(JSON.stringify({ error: 'token required' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 });
@@ -99,6 +100,9 @@ Deno.serve(async (req) => {
     const row = consumed?.[0];
     if (!row) return new Response(JSON.stringify({ error: 'Token invalid, already used, or expired' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 });
 
+    const { data: targetRoles, error: targetRoleError } = await supabaseAdmin.from('user_roles').select('role').eq('user_id',row.target_user_id);
+    if (targetRoleError || targetRoles?.some(r=>r.role==='owner'||r.role==='admin') || row.target_user_id===user.id) return new Response(JSON.stringify({error:'Target not permitted'}),{status:403,headers:{...corsHeaders,'Content-Type':'application/json'}});
+
     // fetch user profile to return
     const { data: userProfile, error: profErr } = await supabaseAdmin
       .from('user_profiles')
@@ -118,13 +122,16 @@ Deno.serve(async (req) => {
         after_snapshot: null,
         ip_address: req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || null
       });
-      if (auditError) console.error('Failed to write impersonation audit log:', auditError);
+      if (auditError) throw new Error('Audit write failed');
     } catch (e) {
-      console.error('Failed to write audit log:', e);
+      console.error('Failed to write audit log');
+      return new Response(JSON.stringify({error:'Unable to complete audited request'}),{status:503,headers:{...corsHeaders,'Content-Type':'application/json'}});
     }
 
     return new Response(JSON.stringify({ target_user_id: row.target_user_id, profile: userProfile || null }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 });
   } catch (error) {
+    const bodyFailure = requestBodyFailure(error, corsHeaders);
+    if (bodyFailure) return bodyFailure;
     console.error('Unexpected error in consume-impersonation:', error);
     return new Response(JSON.stringify({ error: 'Internal server error' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 });
   }
