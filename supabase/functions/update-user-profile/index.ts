@@ -1,3 +1,4 @@
+import { verifiedTokenHasAal2, mfaRequiredResponse } from '../_shared/verified-mfa.ts';
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 import { corsHeadersFor } from "../_shared/cors.ts";
 
@@ -11,6 +12,7 @@ Deno.serve(async (req) => {
     const admin = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "");
     const { data: { user }, error: authError } = await admin.auth.getUser(authorization.slice(7));
     if (authError || !user || !user.email_confirmed_at) return new Response(JSON.stringify({ error: "Verified admin session required" }), { status: 401, headers });
+    if (!verifiedTokenHasAal2(authorization.slice(7), user.id)) return mfaRequiredResponse(headers);
     const { data: roles, error: roleError } = await admin.from("user_roles").select("role")
       .eq("user_id", user.id).in("role", ["admin", "owner"]).limit(1);
     if (roleError || !roles?.length) return new Response(JSON.stringify({ error: "Administrator access required" }), { status: 403, headers });
