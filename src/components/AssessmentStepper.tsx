@@ -1,9 +1,5 @@
 import { motion } from "framer-motion";
 
-interface Step {
-  id: string;
-  label: string;
-}
 
 interface AssessmentStepperProps {
   currentStep: number;
