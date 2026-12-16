@@ -1,3 +1,4 @@
+import { verifiedTokenHasAal2, mfaRequiredResponse } from '../_shared/verified-mfa.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3'
 import { corsHeadersFor } from '../_shared/cors.ts';
 import { newImpersonationToken, hashImpersonationToken } from '../_shared/impersonation-token.ts';
@@ -20,6 +21,7 @@ Deno.serve(async (req) => {
     const token = authHeader.replace('Bearer ', '');
     const { data: { user }, error: userError } = await supabaseAdmin.auth.getUser(token);
     if (userError || !user) return new Response(JSON.stringify({ error: 'Invalid auth token' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 });
+    if (!verifiedTokenHasAal2(token, user.id)) return mfaRequiredResponse(corsHeaders);
 
     const body = await req.json();
     const { targetUserId } = body;
