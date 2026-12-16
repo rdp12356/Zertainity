@@ -1,20 +1,20 @@
 import { useState } from "react";
-import { useLocation, useNavigate, Navigate } from "react-router-dom";
+import { useLocation,useNavigate,Navigate } from "react-router-dom";
 import { AssessmentStepper } from "@/components/AssessmentStepper";
 import { SEO } from "@/components/SEO";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion,AnimatePresence } from "framer-motion";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card,CardContent,CardHeader,CardTitle,CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { ArrowLeft, ArrowRight, Info, CheckCircle2, Circle, Check, ChevronsUpDown } from "lucide-react";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Tabs,TabsContent,TabsList,TabsTrigger } from "@/components/ui/tabs";
+import { ToggleGroup,ToggleGroupItem } from "@/components/ui/toggle-group";
+import { ArrowLeft,ArrowRight,Info,CheckCircle2,Circle,Check,ChevronsUpDown } from "lucide-react";
+import { Popover,PopoverContent,PopoverTrigger } from "@/components/ui/popover";
+import { Command,CommandEmpty,CommandGroup,CommandInput,CommandItem,CommandList } from "@/components/ui/command";
 import { cn } from "@/lib/utils";
 const SUBJECT_OPTIONS_12TH = [
   "English", "Hindi", "Sanskrit", "Mathematics", "Applied Mathematics",
@@ -30,13 +30,6 @@ const SUBJECT_OPTIONS_12TH = [
   "Music", "Dance", "Theatre Studies"
 ];
 
-const LANGUAGE_OPTIONS = [
-  "English", "Hindi", "Sanskrit", "Urdu", "Punjabi", "Bengali", "Tamil",
-  "Telugu", "Kannada", "Malayalam", "Marathi", "Gujarati", "Odia",
-  "Assamese", "Manipuri", "Nepali", "Sindhi", "Kashmiri", "Bodo",
-  "Dogri", "Maithili", "Santali", "French", "German", "Spanish",
-  "Russian", "Japanese", "Chinese", "Arabic", "Persian"
-];
 
 interface SubjectMarks {
   subject: string;
