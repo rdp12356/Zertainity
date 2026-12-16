@@ -3,16 +3,16 @@
 
 
 
-import { useState, useEffect, useCallback } from "react";
+import { useState,useEffect,useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { User } from "@supabase/supabase-js";
 import {
-  ArrowLeft, LogOut, User as UserIcon,
-  Shield, History, TrendingUp, Sparkles, Mail, Clock, KeyRound,
-  AlertTriangle, CheckCircle2, Palette, ChevronRight, Bell, Download,
-  Trash2, Info, ExternalLink, BellRing, FileText,
-  ArrowRight, Minus, Plus, Gamepad2, Loader2,
+ArrowLeft,LogOut,User as UserIcon,
+Shield,History,TrendingUp,Sparkles,Mail,Clock,KeyRound,
+AlertTriangle,CheckCircle2,Palette,ChevronRight,Bell,Download,
+Trash2,Info,ExternalLink,BellRing,FileText,
+ArrowRight,Minus,Plus,Loader2
 } from "lucide-react";
 
 import { useSetCurves } from "@/components/CurvesContext";
@@ -21,16 +21,16 @@ import { SEO } from "@/components/SEO";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card,CardContent,CardDescription,CardHeader,CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { usePdfDownload, type PdfStage } from "@/hooks/usePdfDownload";
+import { usePdfDownload,type PdfStage } from "@/hooks/usePdfDownload";
 import { usePdfBatch } from "@/hooks/usePdfBatch";
 import { supabase } from "@/integrations/supabase/client";
 import { EncryptedExportCard } from "@/components/EncryptedExportCard";
