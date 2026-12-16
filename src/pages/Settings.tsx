@@ -34,6 +34,7 @@ import { usePdfDownload, type PdfStage } from "@/hooks/usePdfDownload";
 import { usePdfBatch } from "@/hooks/usePdfBatch";
 import { supabase } from "@/integrations/supabase/client";
 import { EncryptedExportCard } from "@/components/EncryptedExportCard";
+import { MfaCard } from "@/components/MfaCard";
 
 import { computeStreamsFromCareers } from "./SharedResult";
 
@@ -919,6 +920,7 @@ const Settings = () => {
             {/* -- SECURITY -- */}
             {activeSection === "security" && (
               <>
+                <MfaCard key={user?.id} />
                 <Card className="border-border/40">
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2 text-lg"><KeyRound className="h-5 w-5" />Change Password</CardTitle>
