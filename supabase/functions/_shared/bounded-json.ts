@@ -36,3 +36,14 @@ export async function readBoundedJson(req: Request, maxBytes: number): Promise<u
     reader.releaseLock();
   }
 }
+
+export async function readBoundedJsonObject(req: Request, maxBytes: number): Promise<Record<string, unknown>> {
+  const body = await readBoundedJson(req, maxBytes);
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new RequestBodyError(400, "Expected JSON object");
+  return body as Record<string, unknown>;
+}
+export function requestBodyFailure(error: unknown, headers: Record<string,string>): Response | null {
+  return error instanceof RequestBodyError ? new Response(JSON.stringify({error:error.message}), {
+    status:error.status, headers:{...headers,"Content-Type":"application/json","Cache-Control":"no-store"}
+  }) : null;
+}
