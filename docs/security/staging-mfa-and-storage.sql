@@ -31,6 +31,6 @@ using ((select auth.jwt()->>'aal')='aal2');
 drop policy if exists require_aal2_cross_account on public.user_activity_log;
 create policy require_aal2_cross_account on public.user_activity_log as restrictive for select to authenticated
 using (user_id=(select auth.uid()) or (select auth.jwt()->>'aal')='aal2');
--- A private import bucket; verify all import flows with signed URLs/authenticated reads first.
-update storage.buckets set public=false where id='import-files';
+-- Configure import-files as private using the Supabase Storage updateBucket API or Dashboard,
+-- after verifying signed URL/authenticated reads. Do not mutate Storage metadata directly via SQL.
 commit;
