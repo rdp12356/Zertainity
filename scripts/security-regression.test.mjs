@@ -33,3 +33,30 @@ test("impersonation tokens are random, formatted and hashed",async()=>{
   assert.notEqual(await hashImpersonationToken(a),a);
   assert.equal(await hashImpersonationToken("abc"),"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
 });
+
+import { encryptExport, decryptExport } from "../src/lib/encryptedExport.ts";
+const passphrase="local-test-only sufficiently long passphrase";
+test("AES-256-GCM export round trip and independent random salt/IV",async()=>{
+  const data={student:{name:"Synthetic student",marks:[89,92]},unicode:"സുരക്ഷ"};
+  const a=await encryptExport(data,passphrase), b=await encryptExport(data,passphrase);
+  const x=JSON.parse(a),y=JSON.parse(b);
+  assert.equal(x.algorithm,"AES-256-GCM");assert.equal(x.salt.length,32);assert.equal(x.iv.length,24);
+  assert.notEqual(x.salt,y.salt);assert.notEqual(x.iv,y.iv);assert.notEqual(x.ciphertext,y.ciphertext);
+  assert.ok(!a.includes("Synthetic student"));assert.deepEqual(await decryptExport(a,passphrase),data);
+});
+test("AES-GCM rejects wrong passphrase and tampered authentication tag",async()=>{
+  const data=await encryptExport({synthetic:true},passphrase);
+  await assert.rejects(decryptExport(data,"different long passphrase"));
+  const altered=JSON.parse(data);altered.ciphertext=altered.ciphertext.slice(0,-1)+(altered.ciphertext.endsWith("0")?"1":"0");
+  await assert.rejects(decryptExport(JSON.stringify(altered),passphrase));
+});
+test("encrypted export rejects unsupported parameters and weak passphrase",async()=>{
+  await assert.rejects(encryptExport({},"short"));
+  const data=JSON.parse(await encryptExport({},passphrase));data.iterations=1;
+  await assert.rejects(decryptExport(JSON.stringify(data),passphrase));
+});
+test("AES-256-GCM Web Crypto known answer vector, empty plaintext",async()=>{
+  const key=await crypto.subtle.importKey("raw",new Uint8Array(32),"AES-GCM",false,["encrypt"]);
+  const tag=await crypto.subtle.encrypt({name:"AES-GCM",iv:new Uint8Array(12),tagLength:128},key,new Uint8Array());
+  assert.equal(Buffer.from(tag).toString("hex"),"530f8afbc74536b9a963b4f1c4cb738b");
+});
