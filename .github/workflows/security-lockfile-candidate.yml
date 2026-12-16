@@ -22,7 +22,7 @@ jobs:
           import fs from 'node:fs';
           const p=JSON.parse(fs.readFileSync('package.json','utf8'));
           p.devDependencies.terser='^5.51.3';
-          p.overrides={...p.overrides,'semver@6':'6.3.2','semver@7':'7.8.6','postcss-selector-parser@6':'6.1.5','glob':'14.0.6','minimatch@9':'11.0.8'};
+          p.overrides={...p.overrides,'semver@6':'6.3.2','semver@7':'7.8.6','postcss-selector-parser@6':'6.1.5','glob':'14.0.6','minimatch@9':'11.0.10'};
           fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');
           NODE
           npm install --package-lock-only --ignore-scripts --no-fund --no-audit
