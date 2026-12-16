@@ -47,7 +47,7 @@ serve(async (req) => {
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       return new Response(JSON.stringify({error:"Expected a PDF request object"}), {status:400,headers:{...corsHeaders,"Content-Type":"application/json"}});
     }
-    const { html, css, author, subject, keywords, filename } = body;
+    const { html, css, author, subject, keywords, filename } = body as Record<string, unknown>;
     const claimedLength = Number(req.headers.get("content-length") || "0");
     if (claimedLength > 400000 || typeof html !== "string" || html.length > 300000 ||
         (css != null && (typeof css !== "string" || css.length > 60000))) {
@@ -78,9 +78,9 @@ serve(async (req) => {
     const payload = {
       html,
       css: css || "",
-      author: author || "Zertainity",
-      subject: subject || "Career Assessment Report",
-      keywords: keywords || "career, assessment, guidance, zertainity, student",
+      author: typeof author === "string" ? author.slice(0, 200) : "Zertainity",
+      subject: typeof subject === "string" ? subject.slice(0, 200) : "Career Assessment Report",
+      keywords: typeof keywords === "string" ? keywords.slice(0, 400) : "career, assessment, guidance, zertainity, student",
       filename: safeName,
     };
 
