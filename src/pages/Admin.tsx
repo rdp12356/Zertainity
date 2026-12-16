@@ -33,26 +33,27 @@ import { useSetCurves } from "@/components/CurvesContext";
 type UserWithRoles = {
   id: string; email: string; display_name: string; created_at: string;
   last_sign_in_at: string | null; roles: string[]; is_suspended?: boolean;
+  bio?: string | null; phone_number?: string | null; location?: string | null;
 };
 type CollegeItem = {
   id: string; name: string; location: string; courses: string[];
-  description?: string; cutoffs?: string; latitude?: number; longitude?: number; created_at?: string;
+  description?: string | null; cutoffs?: string | null; latitude?: number | null; longitude?: number | null; created_at?: string;
 };
 type SchoolItem = {
-  id: string; name: string; location: string; board?: string;
-  description?: string; grade_11_cutoff?: number; latitude?: number; longitude?: number; created_at?: string;
+  id: string; name: string; location: string; board?: string | null;
+  description?: string | null; grade_11_cutoff?: number | null; latitude?: number | null; longitude?: number | null; created_at?: string;
 };
 type CareerItem = {
   id: string; title: string; category: string; salary: string; demand: string; education: string;
 };
 type ActivityLogEntry = {
   id: string; user_id: string; action: string; details: any;
-  ip_address?: string; user_agent?: string; created_at: string;
+  ip_address?: string | null; user_agent?: string | null; created_at: string;
 };
 type AuditLogEntry = {
   id: string; user_id: string | null; target_user_id: string | null;
   action: string; before_snapshot: any; after_snapshot: any;
-  ip_address?: string; user_agent?: string; created_at: string;
+  ip_address?: string | null; user_agent?: string | null; created_at: string;
 };
 type CareerHistoryEntry = {
   id: string; user_id: string; education_level: string;
