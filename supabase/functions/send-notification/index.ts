@@ -1,3 +1,4 @@
+import { verifiedTokenHasAal2, mfaRequiredResponse } from '../_shared/verified-mfa.ts';
 import { Resend } from 'https://esm.sh/resend@4.0.0';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
 import { corsHeadersFor } from '../_shared/cors.ts';
@@ -91,6 +92,7 @@ Deno.serve(async (req) => {
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
       );
     }
+    if (!verifiedTokenHasAal2(token, user.id)) return mfaRequiredResponse(corsHeaders);
 
     const { data: userRoles, error: roleError } = await supabaseAdmin
       .from('user_roles')
