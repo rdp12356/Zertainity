@@ -23,6 +23,19 @@ jobs:
           import ts from 'typescript';
           import fs from 'node:fs';
           import path from 'node:path';
+          // Preserve public call signatures and remove state with no consumers.
+          function replace(file,from,to){
+            const s=fs.readFileSync(file,'utf8');
+            if(!s.includes(from))throw Error('Expected source missing: '+file);
+            fs.writeFileSync(file,s.replace(from,to));
+          }
+          replace('src/analysis_engine/careers.ts','subjects: NormalizedSubject[],\n  interests: ScoreMap = {},\n  careerMatches:', 'subjects: NormalizedSubject[],\n  _interests: ScoreMap = {},\n  careerMatches:');
+          replace('src/analysis_engine/recommendations.ts','topCareers: CareerMatch[],\n  colleges:', '_topCareers: CareerMatch[],\n  colleges:');
+          replace('src/analysis_engine/recommendations.ts','  const topCategories = new Set(topCareers.map((c) => c.category.toLowerCase()));\n','');
+          replace('src/pages/Dashboard.tsx','  const [user, setUser] = useState<User | null>(null);\n','');
+          replace('src/pages/Dashboard.tsx','      setUser(session.user);\n','');
+          replace('src/pages/SubjectQuiz.tsx','  const [showExitDialog, setShowExitDialog] = useState(false);\n','');
+          replace('src/pages/SubjectSelection.tsx','[selectedGradeNum, setSelectedGradeNum]','[selectedGradeNum]');
           const cfg=ts.readConfigFile('tsconfig.app.json',ts.sys.readFile);
           const parsed=ts.parseJsonConfigFileContent(cfg.config,ts.sys,process.cwd());
           const versions=new Map();
@@ -40,6 +53,7 @@ jobs:
           }
           for(const file of parsed.fileNames){
             if(!file.includes('/src/')||file.endsWith('.d.ts'))continue;
+            if(!ls.getSemanticDiagnostics(file).some(d=>[6133,6192,6196].includes(d.code)))continue;
             apply(file,ls.organizeImports({type:'file',fileName:file,mode:ts.OrganizeImportsMode.RemoveUnused},{},{}));
             for(let pass=0;pass<3;pass++){
               const diags=ls.getSemanticDiagnostics(file).filter(d=>[6133,6192,6196].includes(d.code));
