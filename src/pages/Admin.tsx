@@ -1,14 +1,12 @@
 import { Logo } from "@/components/Logo";
-import { useState, useEffect, useCallback } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useState,useEffect,useCallback } from "react";
+import { useNavigate,useLocation } from "react-router-dom";
 import { User } from "@supabase/supabase-js";
 import {
-  Building2, School, Users, Shield, ShieldCheck, Activity,
-  FileText, LayoutDashboard, Briefcase, ClipboardList,
-  Database, BarChart3, LogOut, CheckCircle2, RefreshCw,
-  Sparkles, ArrowLeft, Plus, Trash2, Edit3, UserPlus,
-  Ban, Check, X, Search, ShieldAlert, Download, Share2,
-  Lock, Eye, History, AlertTriangle, TrendingUp, Award, Crown
+Building2,School,Users,Shield,ShieldCheck,Activity,
+FileText,LayoutDashboard,Briefcase,ClipboardList,BarChart3,LogOut,RefreshCw,ArrowLeft,Trash2,Edit3,UserPlus,
+Ban,Check,Search,ShieldAlert,Download,Share2,
+Lock,TrendingUp,Award,Crown
 } from "lucide-react";
 
 import { SEO } from "@/components/SEO";
@@ -16,16 +14,16 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Select,SelectContent,SelectItem,SelectTrigger,SelectValue } from "@/components/ui/select";
+import { Table,TableBody,TableCell,TableHead,TableHeader,TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog,DialogContent,DialogDescription,DialogFooter,DialogHeader,DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { MfaCard } from "@/components/MfaCard";
 import { captureAppError } from "@/lib/errorTelemetry";
-import { STUDIO_SECTIONS, isStudioSection, studioPath } from "@/lib/studioRoutes";
+import { STUDIO_SECTIONS,isStudioSection,studioPath } from "@/lib/studioRoutes";
 import { useSetCurves } from "@/components/CurvesContext";
 
 // ─── TYPES ───────────────────────────────────────────────────────────────────
