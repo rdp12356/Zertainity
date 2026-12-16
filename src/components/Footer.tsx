@@ -1,3 +1,4 @@
+import { Logo } from "@/components/Logo";
 import { Link } from "react-router-dom";
 
 function scrollToTop() {
@@ -179,7 +180,7 @@ export function Footer() {
                     </span>
 
                     <div className="flex items-center gap-4">
-                        <span>Zertainity</span>
+                        <Link to="/" onClick={scrollToTop} className="inline-flex items-center gap-2"><Logo className="h-6 w-6" decorative /><span>Zertainity</span></Link>
                         <span className="text-[var(--z-surface-dark-border)]">·</span>
                         <button
                           type="button"

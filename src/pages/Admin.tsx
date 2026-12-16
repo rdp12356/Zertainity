@@ -1,3 +1,4 @@
+import { Logo } from "@/components/Logo";
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { User } from "@supabase/supabase-js";
@@ -613,6 +614,7 @@ const Admin = () => {
             </Button>
             <div>
               <div className="flex items-center gap-2">
+                <Logo className="h-8 w-8" decorative />
                 <span className="font-extrabold text-base tracking-tight">Zertainity <span className="text-primary">Studio</span></span>
                 <Badge variant="secondary" className="text-[10px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20">
                   Verified access • Live data

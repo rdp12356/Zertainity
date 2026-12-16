@@ -1,3 +1,4 @@
+import { Logo } from "@/components/Logo";
 import { useEffect, useState, useRef, memo } from "react";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
@@ -127,9 +128,10 @@ export default function Index() {
               setMobileMenuOpen(false);
               navigate("/");
             }}
-            className="cursor-pointer text-sm font-semibold tracking-[0.15em] uppercase text-[color:var(--z-ink)] z-50 relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--z-primary)] focus-visible:ring-offset-4"
+            className="inline-flex items-center gap-2 cursor-pointer text-sm font-semibold tracking-[0.15em] uppercase text-[color:var(--z-ink)] z-50 relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--z-primary)] focus-visible:ring-offset-4"
           >
-            Zertainity
+            <Logo className="h-8 w-8 sm:h-9 sm:w-9" decorative />
+            <span>Zertainity</span>
           </button>
           <nav className="hidden md:flex items-center gap-8">
             {[
@@ -650,7 +652,7 @@ const faqs = [
   {
     category: "Platform & Services",
     question: "Who created Zertainity?",
-    answer: "Zertainity was created by Johan Manoj with the mission to provide every Indian student with access to quality career guidance, democratizing what was previously available only through expensive career counsellors."
+    answer: "Zertainity was co-founded by Johan Manoj and Viney Ragesh with the mission to provide every Indian student with access to quality career guidance, democratizing what was previously available only through expensive career counsellors."
   },
 
   // Stream & Career Guidance

@@ -1,13 +1,13 @@
 # Zertainity sender avatars — implementation and prerequisites
 
-Checked 27 October 2026.
+Historical sender checks: 27 October 2026. Brand assets refreshed 16 December 2026.
 
 ## What changed in the repository
 
-- `public/zertainity-email-logo.png`: 256×256 losslessly encoded PNG with a reduced colour palette, rasterized from the user-supplied **original books-and-laurel SVG**. The companion website `favicon.png` uses identical bytes.
-- `public/zertainity-email-logo.svg`: original uploaded vector artwork (not yet BIMI-validated). Website `favicon.svg` and `logo.svg` use the same original artwork.
+- `public/zertainity-email-logo.png`: 256×256 losslessly encoded PNG with a reduced colour palette, rendered and optimized from the transparent ribbon-Z web emblem. The companion website `favicon.png` uses identical bytes.
+- `public/zertainity-email-logo.svg`: simplified static vector adaptation of the ribbon-Z artwork (not yet BIMI-validated). Website `favicon.svg` and `logo.svg` use a transparent, gradient-filled web adaptation for light and dark surfaces; the static BIMI and email candidate remains separate.
 - `supabase/functions/_shared/email-templates.ts`: the generated HTML for welcome, role change, suspension, deletion and generic Resend notices renders the emblem at 80×80 beside a readable ZERTAINITY wordmark.
-- All 13 `supabase/templates/auth/*.html` templates include the same original-logo image at 80×80 and wordmark. Token URLs and OTP placeholders are unchanged.
+- All 13 `supabase/templates/auth/*.html` templates include the same first-party logo image at 80×80 and wordmark. Token URLs and OTP placeholders are unchanged.
 - `scripts/verify-email-templates.cjs`: permits exactly the vetted first-party image and rejects additional images/tracking pixels.
 
 Email clients may suppress remote images. All templates therefore preserve the visible text wordmark, alt text, original content and fallback action URLs. This is a visual enhancement, not a dependency for login.
@@ -21,12 +21,12 @@ The avatar shown beside the sender's name in Gmail/Apple Mail/Yahoo is controlle
 - Resend domain `zertainity.in` is verified for sending.
 - Cloudflare MX for the main domain currently uses Cloudflare Email Routing, rather than Google Workspace MX. Email routing aliases do not automatically receive Google account avatars.
 - The current `_dmarc.zertainity.in` DNS TXT record is `v=DMARC1; p=none; rua=...`. This is **not yet BIMI-eligible**; Gmail-compatible BIMI requires an enforced policy (`p=quarantine` or `p=reject` at 100%).
-- `public/bimi-logo.svg` stores the owner's BIMI candidate, identical to the uploaded `bimi-logo.svg` and `Zertainity.svg`. Initial static XML/profile checks passed; schema and certificate validation are still required. No VMC or CMC has been provided. Gmail generally requires a valid certificate to display a BIMI avatar. A CMC does not provide Gmail's blue verified mark; VMC can.
+- `public/bimi-logo.svg` stores a refreshed, simplified ribbon-Z BIMI candidate. Schema and certificate validation are still required. No VMC or CMC has been provided. Gmail generally requires a valid certificate to display a BIMI avatar. A CMC does not provide Gmail's blue verified mark; VMC can.
 - No BIMI TXT record has been published in this change.
 
 ### Certificate eligibility for a newer brand
 
-An uploaded BIMI-shaped SVG **is not itself a Gmail inbox-avatar certificate**. Google requires a VMC or CMC issued by a qualifying authority. A VMC normally requires a registered trademark. For an unregistered mark, issuers such as DigiCert and GlobalSign require at least **12 months of verifiable public use of the same logo** before issuing a CMC. If the current original books-and-laurel mark has been used publicly for less than 12 months and is not trademarked, do not buy a certificate assuming immediate issuance; first confirm eligibility directly with the issuer.
+An uploaded BIMI-shaped SVG **is not itself a Gmail inbox-avatar certificate**. Google requires a VMC or CMC issued by a qualifying authority. A VMC normally requires a registered trademark. For an unregistered mark, issuers such as DigiCert and GlobalSign require at least **12 months of verifiable public use of the same logo** before issuing a CMC. If the new ribbon-Z mark has been used publicly for less than 12 months and is not trademarked, do not buy a certificate assuming immediate issuance; first confirm eligibility directly with the issuer.
 
 - Google requirements: https://knowledge.workspace.google.com/admin/security/set-up-bimi
 - DigiCert CMC requirements: https://docs.digicert.com/en/certcentral/get-started/certificate-types-and-benefits-in-certcentral/specialized-certificate-types/common-mark-certificate--cmc-.html

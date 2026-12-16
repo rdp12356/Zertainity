@@ -1,9 +1,12 @@
-export function Logo({ className }: { className?: string }) {
+export function Logo({ className, decorative = false }: { className?: string; decorative?: boolean }) {
     return (
         <img
             src="/favicon.svg"
-            alt="Zertainity Logo"
-            className={className || "h-8 w-8"}
+            alt={decorative ? "" : "Zertainity logo"}
+            width={256}
+            height={256}
+            decoding="async"
+            className={`shrink-0 object-contain ${className || "h-8 w-8"}`}
         />
     );
 }

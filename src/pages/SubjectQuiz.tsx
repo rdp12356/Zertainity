@@ -442,7 +442,7 @@ const SubjectQuiz = () => {
         <!-- Header Strip -->
         <div class="bg-slate-900 text-white px-12 py-8 flex justify-between items-center shadow-md">
           <div class="flex items-center gap-4">
-            <img src="https://i.ibb.co/nqXgBGfV/favicon.png" alt="Zertainity" class="w-12 h-12 bg-white rounded-xl p-1 shadow-sm" />
+            <img src="https://www.zertainity.in/favicon.png" alt="Zertainity" class="w-12 h-12 bg-white rounded-xl p-1 shadow-sm" />
             <div>
               <h1 class="text-2xl font-black tracking-tight m-0 text-white">Zertainity</h1>
               <p class="text-teal-400 text-sm font-semibold tracking-widest uppercase m-0 mt-1">Cognitive Profile</p>
