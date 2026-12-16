@@ -16,13 +16,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Resolve compatible security updates only
+      - name: Test major-version dependency upgrades (candidate only)
         run: |
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
           const p=JSON.parse(fs.readFileSync('package.json','utf8'));
           p.devDependencies.terser='^5.51.3';
-          p.overrides={...p.overrides,'semver@6':'6.3.2','semver@7':'7.8.6','postcss-selector-parser@6':'6.1.5'};
+          p.overrides={...p.overrides,'semver@6':'6.3.2','semver@7':'7.8.6','postcss-selector-parser@6':'6.1.5','glob':'14.0.6','minimatch@9':'11.0.8'};
           fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');
           NODE
           npm install --package-lock-only --ignore-scripts --no-fund --no-audit
@@ -30,7 +30,10 @@ jobs:
         run: |
           npm ci --no-fund
           npm test -- --ci
+          node --experimental-strip-types --test scripts/security-regression.test.mjs
           npm run lint
+      - name: Verify OSV candidate
+        run: docker run --rm -v "$PWD:/src:ro" ghcr.io/google/osv-scanner:v2.7.1 scan source --lockfile=/src/package-lock.json
       - name: Output candidate manifest and lockfile delta for maintainer review
         run: |
           node --input-type=module <<'NODE'
