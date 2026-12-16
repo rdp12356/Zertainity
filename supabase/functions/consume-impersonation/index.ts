@@ -1,3 +1,4 @@
+import { verifiedTokenHasAal2, mfaRequiredResponse } from '../_shared/verified-mfa.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3'
 import { corsHeadersFor } from '../_shared/cors.ts';
 import { hashImpersonationToken } from '../_shared/impersonation-token.ts';
@@ -55,6 +56,7 @@ Deno.serve(async (req) => {
     if (authError || !user) {
       return new Response(JSON.stringify({ error: 'Invalid authentication token' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 });
     }
+    if (!verifiedTokenHasAal2(authHeader.slice(7), user.id)) return mfaRequiredResponse(corsHeaders);
     // Re-check live privileges. An admin whose access was revoked must not be
     // able to consume a still-unexpired impersonation token.
     const { data: adminRoles, error: adminRoleError } = await supabaseAdmin
