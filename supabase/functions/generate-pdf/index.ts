@@ -1,9 +1,10 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { corsHeadersFor } from '../_shared/cors.ts';
+import { readBoundedJson, RequestBodyError } from '../_shared/bounded-json.ts';
 
 
 serve(async (req) => {
-  const corsHeaders = corsHeadersFor(req.headers.get("origin"));
+  const corsHeaders = { ...corsHeadersFor(req.headers.get("origin")), "Cache-Control": "no-store" };
   // Handle CORS preflight request
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -31,13 +32,13 @@ serve(async (req) => {
   try {
     let body;
     try {
-      body = await req.json();
+      body = await readBoundedJson(req, 400000);
     } catch (e) {
-      console.error(`[${reqId}] Failed to parse JSON body:`, e);
+      console.warn(`[${reqId}] Rejected invalid PDF request body`);
       return new Response(
-        JSON.stringify({ error: "Invalid JSON request body" }),
+        JSON.stringify({ error: e instanceof RequestBodyError ? e.message : "Invalid JSON request body" }),
         {
-          status: 400,
+          status: e instanceof RequestBodyError ? e.status : 400,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         }
       );
