@@ -1,33 +1,33 @@
-import { useLocation, useNavigate, Navigate } from "react-router-dom";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation,useNavigate } from "react-router-dom";
+import { useEffect,useMemo,useRef,useState } from "react";
 import { useSetCurves } from "@/components/CurvesContext";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card,CardContent,CardDescription,CardHeader,CardTitle } from "@/components/ui/card";
 import {
-  GraduationCap,
-  ArrowLeft,
-  Sparkles,
-  TrendingUp,
-  Share2,
-  Check,
-  Copy,
-  Link2,
-  Download,
-  ArrowRight,
-  Loader2,
-  FileSpreadsheet,
-  FileCode,
-  ShieldCheck,
-  Compass,
-  Building2,
-  BookOpen,
-  Award,
-  AlertTriangle,
-  Lightbulb,
-  Bookmark,
+GraduationCap,
+ArrowLeft,
+Sparkles,
+TrendingUp,
+Share2,
+Check,
+Copy,
+Link2,
+Download,
+ArrowRight,
+Loader2,
+FileSpreadsheet,
+FileCode,
+ShieldCheck,
+Compass,
+Building2,
+BookOpen,
+Award,
+AlertTriangle,
+Lightbulb,
+Bookmark,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs,TabsContent,TabsList,TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import { useToast } from "@/hooks/use-toast";
@@ -40,15 +40,15 @@ import { usePdfDownload } from "@/hooks/usePdfDownload";
 import { downloadAssessmentReportPdf } from "@/utils/pdfGenerator";
 import { captureAppError } from "@/lib/errorTelemetry";
 import {
-  analyzeStudentProfile,
-  downloadAnalysisExcel,
-  downloadAnalysisJson,
-  type AnalysisInput,
-  type AnalysisResult,
+analyzeStudentProfile,
+downloadAnalysisExcel,
+downloadAnalysisJson,
+type AnalysisInput,
+type AnalysisResult,
 } from "@/analysis_engine";
 import {
-  buildInterestsFromQuizAnswers,
-  buildInterestsFromSubjectRows,
+buildInterestsFromQuizAnswers,
+buildInterestsFromSubjectRows,
 } from "@/lib/assessmentEngine";
 
 const generateSlug = (len = 12) => {
