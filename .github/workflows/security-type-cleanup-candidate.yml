@@ -1,0 +1,60 @@
+name: Strict TypeScript cleanup candidate
+on:
+  pull_request:
+    branches: [ui-revamp]
+    paths: [".github/workflows/security-type-cleanup-candidate.yml"]
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Generate compiler-suggested unused declaration cleanup
+        run: |
+          node --input-type=module <<'NODE'
+          import ts from 'typescript';
+          import fs from 'node:fs';
+          import path from 'node:path';
+          const cfg=ts.readConfigFile('tsconfig.app.json',ts.sys.readFile);
+          const parsed=ts.parseJsonConfigFileContent(cfg.config,ts.sys,process.cwd());
+          const versions=new Map();
+          const host={getScriptFileNames:()=>parsed.fileNames,getScriptVersion:f=>String(versions.get(f)||0),getScriptSnapshot:f=>{const text=ts.sys.readFile(f);return text===undefined?undefined:ts.ScriptSnapshot.fromString(text)},getCurrentDirectory:()=>process.cwd(),getCompilationSettings:()=>parsed.options,getDefaultLibFileName:o=>ts.getDefaultLibFilePath(o),fileExists:ts.sys.fileExists,readFile:ts.sys.readFile,readDirectory:ts.sys.readDirectory,directoryExists:ts.sys.directoryExists,getDirectories:ts.sys.getDirectories};
+          const ls=ts.createLanguageService(host);
+          for(const file of parsed.fileNames){
+            if(!file.includes('/src/')||file.endsWith('.d.ts'))continue;
+            const diags=ls.getSemanticDiagnostics(file).filter(d=>[6133,6192,6196].includes(d.code));
+            if(!diags.length)continue;
+            const fix=ls.getCombinedCodeFix({type:'file',fileName:file},'unusedIdentifier_delete',{},{});
+            for(const change of fix.changes){
+              const target=change.fileName;
+              if(target!==file)throw Error('Unexpected cross-file cleanup');
+              let source=fs.readFileSync(target,'utf8');
+              for(const edit of [...change.textChanges].sort((a,b)=>b.span.start-a.span.start))source=source.slice(0,edit.span.start)+edit.newText+source.slice(edit.span.start+edit.span.length);
+              fs.writeFileSync(target,source);
+              versions.set(target,(versions.get(target)||0)+1);
+            }
+          }
+          NODE
+      - name: Output candidate diff for review
+        run: |
+          git diff --stat
+          git diff -- src
+      - name: Validate candidate
+        run: |
+          npm run lint
+          npx tsc --noEmit -p tsconfig.app.json
+          npm test -- --ci
+          node --experimental-strip-types --test scripts/security-regression.test.mjs
+      - name: Production build
+        env:
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test_placeholder_not_for_network_use
+        run: npm run build
