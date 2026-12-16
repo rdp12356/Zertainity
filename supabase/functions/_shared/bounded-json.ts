@@ -1,6 +1,7 @@
 // Bounds actual streamed UTF-8 bytes, not just caller-provided Content-Length.
 export class RequestBodyError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  readonly status: number;
+  constructor(status: number, message: string) { super(message); this.status = status; }
 }
 export async function readBoundedJson(req: Request, maxBytes: number): Promise<unknown> {
   const claimed = req.headers.get("content-length");
