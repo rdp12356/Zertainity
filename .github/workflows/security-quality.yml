@@ -26,14 +26,14 @@ jobs:
           cache: npm
       - name: Install locked dependencies
         run: npm ci
-      - name: Edge input and token security regression tests
+      - name: Edge input, MFA and encryption security regression tests
         run: node --experimental-strip-types --test scripts/security-regression.test.mjs
       - name: Lint
         run: npm run lint
       - name: Tests
         run: npm test -- --ci
       - name: TypeScript typecheck
-        run: npx tsc --noEmit
+        run: npx tsc --noEmit -p tsconfig.app.json
       - name: Security handoff regression checks
         run: node scripts/verify-security-handoff.cjs
       - name: Verify audited handoff remediations
@@ -117,3 +117,51 @@ jobs:
           /tmp/zertainity-semgrep/bin/pip install 'semgrep==1.189.0'
       - name: Scan security rules
         run: /tmp/zertainity-semgrep/bin/semgrep scan --config p/security-audit --metrics off --error --exclude package-lock.json src supabase/functions backend
+
+  trivy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Scan filesystem dependencies and configuration
+        run: docker run --rm -v "$PWD:/src:ro" aquasec/trivy:0.77.0 fs --scanners vuln,misconfig --severity HIGH,CRITICAL --exit-code 1 --skip-dirs /src/.git /src
+
+  osv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Audit locked npm dependencies against OSV
+        run: docker run --rm -v "$PWD:/src:ro" ghcr.io/google/osv-scanner:v2.7.1 scan source --lockfile=/src/package-lock.json
+
+  zap-local:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Build with synthetic configuration only
+        env:
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test_placeholder_not_for_network_use
+        run: npm run build
+      - name: Start isolated local frontend
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/zertainity-preview.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4173/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - name: Passive scan of local frontend only
+        run: docker run --rm --network host ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://127.0.0.1:4173 -m 1 -T 5 -I
