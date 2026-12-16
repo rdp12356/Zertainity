@@ -151,7 +151,7 @@ const AdSenseLoader = () => {
       if ("requestIdleCallback" in window) {
         idleId = window.requestIdleCallback(insertIfStillAllowed, { timeout: 3000 });
       } else {
-        timeoutId = window.setTimeout(insertIfStillAllowed, 1000);
+        timeoutId = globalThis.setTimeout(insertIfStillAllowed, 1000);
       }
     } else {
       cleanupAdSense();
@@ -174,7 +174,7 @@ const DeferredSupportChatbot = () => {
       const id = window.requestIdleCallback(() => setReady(true), { timeout: 3000 });
       return () => window.cancelIdleCallback(id);
     }
-    const id = window.setTimeout(() => setReady(true), 1500);
+    const id = globalThis.setTimeout(() => setReady(true), 1500);
     return () => window.clearTimeout(id);
   }, []);
   return ready ? <Suspense fallback={null}><SupportChatbot /></Suspense> : null;
