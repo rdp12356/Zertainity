@@ -4,6 +4,8 @@
 import { useState, useEffect } from "react";
 
 import { supabase } from "@/integrations/supabase/client";
+import type { Database } from "@/integrations/supabase/types";
+type AppPermission = Database["public"]["Enums"]["app_permission"];
 
 export const usePermission = (requiredPermission?: AppPermission | string) => {
   const [hasPermission, setHasPermission] = useState(false);
@@ -20,17 +22,19 @@ export const usePermission = (requiredPermission?: AppPermission | string) => {
         if (!session?.user) {
           if (!cancelled) {
             setHasPermission(false);
+            setUserRole(null);
             setIsLoading(false);
           }
           return;
         }
 
         // Database roles are authoritative; email addresses are not privileges.
-        const { data: roles } = await supabase
+        const { data: roles, error: rolesError } = await supabase
           .from('user_roles')
           .select('role')
           .eq('user_id', session.user.id);
 
+        if (rolesError) throw rolesError;
         if (!roles || roles.length === 0) {
           if (!cancelled) {
             setUserRole('user');
