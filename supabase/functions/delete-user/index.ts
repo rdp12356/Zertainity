@@ -1,3 +1,4 @@
+import { verifiedTokenHasAal2, mfaRequiredResponse } from '../_shared/verified-mfa.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.75.1';
 import { corsHeadersFor } from '../_shared/cors.ts';
 
@@ -33,6 +34,7 @@ Deno.serve(async (req) => {
       console.error('Auth error:', authError);
       throw new Error('Unauthorized');
     }
+    if (!verifiedTokenHasAal2(token, user.id)) return mfaRequiredResponse(corsHeaders);
 
     // Check if the requesting user is an owner
     const { data: requestorRoles, error: roleCheckError } = await supabaseAdmin
