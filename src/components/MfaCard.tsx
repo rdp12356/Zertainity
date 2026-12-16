@@ -19,7 +19,15 @@ export function MfaCard() {
     setFactors(list.data.totp);setLevel(aal.data.currentLevel);
     setFactorId(list.data.totp[0]?.id??"");
   }
-  useEffect(()=>{let active=true;void refresh().catch(()=>{if(active)setMessage("Sign in to manage two-step verification.");}).finally(()=>{if(active)setBusy(false);});return()=>{active=false;};},[]);
+  useEffect(()=>{
+    let active=true;
+    void Promise.all([supabase.auth.mfa.listFactors(),supabase.auth.mfa.getAuthenticatorAssuranceLevel()]).then(([list,aal])=>{
+      if(!active)return;
+      if(list.error||aal.error)throw new Error("Unable to verify MFA");
+      setFactors(list.data.totp);setLevel(aal.data.currentLevel);setFactorId(list.data.totp[0]?.id??"");
+    }).catch(()=>{if(active)setMessage("Sign in to manage two-step verification.");}).finally(()=>{if(active)setBusy(false);});
+    return()=>{active=false;};
+  },[]);
   async function enroll() {
     setBusy(true);setMessage("");
     try {
@@ -51,7 +59,7 @@ export function MfaCard() {
     <CardContent className="space-y-3">
       <p className="text-sm">Session: {level==="aal2"?"Two-step verified":level==="aal1"?"Password or OAuth only":"Not verified"}</p>
       {!pending && !factors.length && <Button disabled={busy||!level} onClick={()=>void enroll()}>Set up authenticator</Button>}
-      {pending && <div className="space-y-2"><p className="text-sm">Add a time-based account in your authenticator app using this setup key. Do not share it.</p><code className="block break-all rounded bg-muted p-3" data-private="true">{pending.secret}</code><Button variant="outline" disabled={busy} onClick={()=>void cancel()}>Cancel setup</Button></div>}
+      {pending && <div className="space-y-2"><p className="text-sm">Add a time-based account in your authenticator app using this setup key. Do not share it.</p><code className="block break-all rounded bg-muted p-3" data-private="true" data-clarity-mask="true">{pending.secret}</code><Button variant="outline" disabled={busy} onClick={()=>void cancel()}>Cancel setup</Button></div>}
       {!pending&&factors.length>1&&<select aria-label="Authenticator" className="w-full rounded border bg-background p-2" value={factorId} onChange={e=>setFactorId(e.target.value)}>{factors.map(f=><option key={f.id} value={f.id}>{f.friendly_name||"Authenticator"}</option>)}</select>}
       {(pending||factors.length>0)&&<><Label htmlFor="mfa-code">Six-digit authenticator code</Label><Input id="mfa-code" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,""))} disabled={busy}/><Button disabled={busy||code.length!==6} onClick={()=>void verify()}>Verify authenticator</Button></>}
       <p role="status" className="text-sm text-muted-foreground">{message}</p>
