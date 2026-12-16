@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { corsHeadersFor } from '../_shared/cors.ts';
+import { readBoundedJson, RequestBodyError } from '../_shared/bounded-json.ts';
 
 serve(async (request) => {
   const headers = { ...corsHeadersFor(request.headers.get("origin")), "Content-Type": "application/json" };
