@@ -1,5 +1,5 @@
 // Only cache versioned public assets. Never persist authenticated routes or API data.
-const CACHE_NAME = "zertainity-public-static-v6";
+const CACHE_NAME = "zertainity-public-static-v7";
 const SHELL = ["/index.html", "/favicon.svg", "/favicon.png"];
 const MAX_CACHED_ENTRIES = 90;
 
@@ -23,6 +23,8 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== self.location.origin) return;
   if (req.mode === "navigate") {
+    // Authenticator enrollment must never fall back to the cached tracked application shell.
+    if (url.pathname === "/mfa" || url.pathname === "/mfa.html") return;
     // Never cache individual routes: students may be using shared devices.
     event.respondWith(fetch(req).catch(async () => (await caches.match("/index.html")) ?? Response.error()));
     return;
