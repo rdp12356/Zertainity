@@ -43,7 +43,7 @@ export function StudioOverview({ user,isOwner,openTab,onSettings }: {user:User;i
     setAudit(log.status==="fulfilled"&&!log.value.error?log.value.data:null);
     setChecked(new Date());setLoading(false);
   },[]);
-  useEffect(()=>{void refresh();return()=>{++request.current;}},[refresh]);
+  useEffect(()=>{const timer=window.setTimeout(()=>{void refresh();},0);return()=>{window.clearTimeout(timer);++request.current;}},[refresh]);
   const reachable=metrics.filter(m=>typeof snapshot[m.table]==="number").length+Number(events!==null)+Number(audit!==null);
   const sources=metrics.length+2;
   const quick=[

@@ -125,7 +125,7 @@ const Admin = () => {
   const userRequest=useRef(0);
   const [showAddUserModal, setShowAddUserModal] = useState(false);
   const [newUserEmail, setNewUserEmail] = useState("");
-  const [newUserRole, setNewUserRole] = useState("user");
+  const [newUserRole, setNewUserRole] = useState("student");
 
   const [colleges, setColleges] = useState<CollegeItem[]>([]);
   const [collegeName, setCollegeName] = useState("");
@@ -236,7 +236,7 @@ const Admin = () => {
       setUserNext(data.has_next===true);
     } catch {if(request===userRequest.current){setUsers([]);setUserNext(false);setUserListError(true);}}
     finally {if(request===userRequest.current)setLoadingUsers(false);}
-  }, [userPage]);
+  }, [userPage,setLoadingUsers,setUserListError,setUsers,setUserNext]);
 
   const fetchColleges = useCallback(async () => {
     try {
@@ -478,7 +478,7 @@ const Admin = () => {
       await fetchUsers();
       toast({ title: "Success", description: "User profile updated." });
       setEditingUserId(null);
-      // realtime subscription will fetchUsers
+      // Explicit refresh after update
     } catch (e: any) {
       toast({ title: "Error", description: e.message || "Failed to update profile.", variant: "destructive" });
     }
@@ -694,7 +694,7 @@ const Admin = () => {
               <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input value={searchUser} onChange={e => setSearchUser(e.target.value)} placeholder="Filter this page by name or email..." className="pl-9 text-xs rounded-full" />
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"><span>Page {userPage} · {users.length} accounts · Search filters this page</span><div className="flex gap-2"><Button size="sm" variant="outline" disabled={loadingUsers||userPage===1} onClick={()=>{setSearchUser("");setUserPage(v=>v-1);}}>Previous</Button><Button size="sm" variant="outline" disabled={loadingUsers||!userNext} onClick={()=>{setSearchUser("");setUserPage(v=>v+1);}}>Next</Button></div></div>{userListError&&<p role="alert" className="text-sm text-destructive">Directory unavailable. Refresh to retry.</p>}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"><span>Page {userPage} · {users.length} accounts · Search filters this page</span><div className="flex gap-2"><Button size="sm" variant="outline" disabled={loadingUsers||userPage===1} onClick={()=>{setSearchUser("");setLoadingUsers(true);setUsers([]);setUserPage(v=>v-1);}}>Previous</Button><Button size="sm" variant="outline" disabled={loadingUsers||!userNext} onClick={()=>{setSearchUser("");setLoadingUsers(true);setUsers([]);setUserPage(v=>v+1);}}>Next</Button></div></div>{userListError&&<p role="alert" className="text-sm text-destructive">Directory unavailable. Refresh to retry.</p>}
             <Card className="rounded-2xl border border-border/40 bg-card/80 overflow-hidden">
               <Table>
                 <TableHeader>
@@ -775,7 +775,7 @@ const Admin = () => {
                   <div className="space-y-1"><Label className="text-xs font-semibold">Email</Label><Input value={newUserEmail} onChange={e => setNewUserEmail(e.target.value)} placeholder="user@example.com" className="rounded-xl text-xs" /></div>
                   <div className="space-y-1"><Label className="text-xs font-semibold">Role</Label>
                     <Select value={newUserRole} onValueChange={setNewUserRole}><SelectTrigger className="rounded-xl text-xs"><SelectValue /></SelectTrigger>
-                      <SelectContent className="rounded-xl">{["owner","admin","manager","student"].map(r => <SelectItem key={r} value={r} className="text-xs">{r}</SelectItem>)}</SelectContent>
+                      <SelectContent className="rounded-xl">{(isOwner ? ["owner","admin","manager","editor","student"] : ["manager","editor","student"]).map(r => <SelectItem key={r} value={r} className="text-xs">{r}</SelectItem>)}</SelectContent>
                     </Select>
                   </div>
                 </div>
@@ -792,7 +792,7 @@ const Admin = () => {
         {activeTab === "colleges" && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <div><h2 className="text-2xl font-bold">Colleges Registry</h2><p className="text-xs text-muted-foreground">Full CRUD • Realtime sync • {colleges.length} records</p></div>
+              <div><h2 className="text-2xl font-bold">Colleges Registry</h2><p className="text-xs text-muted-foreground">Loaded registry • {colleges.length} records</p></div>
               <Button size="sm" variant="outline" onClick={() => downloadCSV(colleges.map(c => ({ id: c.id, name: c.name, location: c.location, courses: c.courses.join(";"), description: c.description, cutoffs: c.cutoffs })), "colleges")} className="rounded-full text-xs gap-1.5"><Download className="h-3.5 w-3.5" /> CSV</Button>
             </div>
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -834,7 +834,7 @@ const Admin = () => {
         {activeTab === "schools" && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <div><h2 className="text-2xl font-bold">Schools Registry</h2><p className="text-xs text-muted-foreground">Full CRUD • Realtime sync • {schools.length} records</p></div>
+              <div><h2 className="text-2xl font-bold">Schools Registry</h2><p className="text-xs text-muted-foreground">Loaded registry • {schools.length} records</p></div>
               <Button size="sm" variant="outline" onClick={() => downloadCSV(schools.map(s => ({ id: s.id, name: s.name, location: s.location, board: s.board, description: s.description, grade_11_cutoff: s.grade_11_cutoff })), "schools")} className="rounded-full text-xs gap-1.5"><Download className="h-3.5 w-3.5" /> CSV</Button>
             </div>
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -933,7 +933,7 @@ const Admin = () => {
         {activeTab === "assessments" && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <div><h2 className="text-2xl font-bold">Assessment Analytics</h2><p className="text-xs text-muted-foreground">career_history • Realtime • {careerHistory.length} records</p></div>
+              <div><h2 className="text-2xl font-bold">Assessment Analytics</h2><p className="text-xs text-muted-foreground">Most recent • {careerHistory.length} records</p></div>
               <div className="flex gap-2">
                 <Button size="sm" variant="outline" onClick={fetchCareerHistory} className="rounded-full text-xs gap-1.5"><RefreshCw className="h-3.5 w-3.5" /> Refresh</Button>
                 <Button size="sm" variant="outline" onClick={() => downloadCSV(careerHistory.map(h => ({ id: h.id, user: getUserName(h.user_id), education_level: h.education_level, top_recommendation: h.top_recommendation, top_match_percent: h.top_match_percent, created_at: h.created_at })), "assessments")} className="rounded-full text-xs gap-1.5"><Download className="h-3.5 w-3.5" /> CSV</Button>
@@ -972,7 +972,7 @@ const Admin = () => {
         {activeTab === "shared" && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <div><h2 className="text-2xl font-bold">Shared Results</h2><p className="text-xs text-muted-foreground">shared_results • Realtime • {sharedResults.length} records</p></div>
+              <div><h2 className="text-2xl font-bold">Shared Results</h2><p className="text-xs text-muted-foreground">Most recent • {sharedResults.length} records</p></div>
               <div className="flex gap-2">
                 <Button size="sm" variant="outline" onClick={fetchSharedResults} className="rounded-full text-xs gap-1.5"><RefreshCw className="h-3.5 w-3.5" /> Refresh</Button>
                 <Button size="sm" variant="outline" onClick={() => downloadCSV(sharedResults.map(r => ({ id: r.id, slug: r.slug, user: getUserName(r.user_id), display_name: r.display_name, education_level: r.education_level, top_recommendation: r.top_recommendation, top_match_percent: r.top_match_percent, created_at: r.created_at })), "shared_results")} className="rounded-full text-xs gap-1.5"><Download className="h-3.5 w-3.5" /> CSV</Button>
@@ -1005,7 +1005,7 @@ const Admin = () => {
         {activeTab === "logs" && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <div><h2 className="text-2xl font-bold">Activity & Audit Logs</h2><p className="text-xs text-muted-foreground">Realtime • {activityLogs.length} activity + {auditLogs.length} audit entries</p></div>
+              <div><h2 className="text-2xl font-bold">Activity & Audit Logs</h2><p className="text-xs text-muted-foreground">Most recent • {activityLogs.length} activity + {auditLogs.length} audit entries</p></div>
               <div className="flex gap-2">
                 <Button size="sm" variant="outline" onClick={() => { fetchActivityLogs(); fetchAuditLogs(); }} className="rounded-full text-xs gap-1.5"><RefreshCw className="h-3.5 w-3.5" /> Refresh</Button>
                 <Button size="sm" variant="outline" onClick={() => downloadCSV([...activityLogs.map(l => ({ type: "activity", id: l.id, user: getUserName(l.user_id), action: l.action, details: JSON.stringify(l.details), created_at: l.created_at })), ...auditLogs.map(l => ({ type: "audit", id: l.id, user: getUserName(l.user_id), action: l.action, details: "", created_at: l.created_at }))], "logs")} className="rounded-full text-xs gap-1.5"><Download className="h-3.5 w-3.5" /> CSV</Button>
@@ -1110,7 +1110,7 @@ const Admin = () => {
         {activeTab === "export" && (
           <div className="space-y-4">
             <h2 className="text-2xl font-bold">Data Export Center</h2>
-            <p className="text-xs text-muted-foreground">Download platform data as CSV files for offline analysis and compliance.</p>
+            <p className="text-xs text-muted-foreground">Download the currently loaded records as CSV. User exports include the selected directory page; activity and assessments are bounded snapshots, not complete database backups.</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
               {[
                 { label: "Users Directory", count: users.length, icon: Users, color: "text-blue-500", fn: () => downloadCSV(users.map(u => ({ id: u.id, email: u.email, roles: u.roles.join(";"), created_at: u.created_at, suspended: u.is_suspended ? "yes" : "no" })), "users") },
@@ -1125,7 +1125,7 @@ const Admin = () => {
                     <item.icon className={`h-6 w-6 ${item.color}`} />
                     <div>
                       <p className="text-sm font-bold">{item.label}</p>
-                      <p className="text-[11px] text-muted-foreground">{item.count} records</p>
+                      <p className="text-[11px] text-muted-foreground">{item.count} loaded records</p>
                     </div>
                   </div>
                   <Button onClick={item.fn} variant="outline" className="w-full rounded-full text-xs gap-1.5">

@@ -167,8 +167,8 @@ const Settings = () => {
   }, [navigate,isStudio,reload]);
   useEffect(() => {
     if (!user || loading || isStudio) return;
-    void loadHistory(user.id, historyPage);
-    return () => { ++historyRequest.current; };
+    const timer = window.setTimeout(() => { void loadHistory(user.id, historyPage); }, 0);
+    return () => { window.clearTimeout(timer); ++historyRequest.current; };
   }, [user,loading,isStudio,historyPage,loadHistory]);
 
   const handleSave = async () => {
@@ -1141,7 +1141,7 @@ const Settings = () => {
                           className="rounded-full gap-1.5"
                           onClick={() => handleBatchDownloadPdfs(history)}
                           disabled={history.length === 0 || pdfBatch.running || pdfDownload.isBusy}
-                          title={`Generate and download PDFs for all ${history.length} assessments`}
+                          title={`Generate PDFs for ${history.length} assessments on this page`}
                         >
                           {pdfBatch.running ? (
                             <>
@@ -1160,7 +1160,7 @@ const Settings = () => {
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground"><span>Page {historyPage+1} · up to 50 results</span><div className="flex gap-2"><Button size="sm" variant="outline" disabled={historyLoading || historyPage === 0} onClick={()=>{exitCompareMode();setHistoryPage(p=>p-1);}}>Previous</Button><Button size="sm" variant="outline" disabled={historyLoading || historyCount == null || (historyPage+1)*50 >= historyCount} onClick={()=>{exitCompareMode();setHistoryPage(p=>p+1);}}>Next</Button></div></div>{historyError ? <p role="alert" className="text-destructive text-sm">History unavailable. <button className="underline" onClick={()=>void loadHistory(user.id,historyPage)}>Retry</button></p> : historyLoading ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground"><span>Page {historyPage+1} · up to 50 results</span><div className="flex gap-2"><Button size="sm" variant="outline" disabled={historyLoading || historyPage === 0} onClick={()=>{exitCompareMode();setHistoryLoading(true);setHistory([]);setHistoryPage(p=>p-1);}}>Previous</Button><Button size="sm" variant="outline" disabled={historyLoading || historyCount == null || (historyPage+1)*50 >= historyCount} onClick={()=>{exitCompareMode();setHistoryLoading(true);setHistory([]);setHistoryPage(p=>p+1);}}>Next</Button></div></div>{historyError ? <p role="alert" className="text-destructive text-sm">History unavailable. <button className="underline" onClick={()=>void loadHistory(user.id,historyPage)}>Retry</button></p> : historyLoading ? (
                   <div className="flex justify-center py-12"><div className="h-6 w-6 border-2 border-primary border-t-transparent rounded-full animate-spin" /></div>
                 ) : history.length === 0 ? (
                   <Card className="border-border/40 border-dashed">
