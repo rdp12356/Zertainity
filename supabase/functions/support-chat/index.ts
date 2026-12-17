@@ -7,6 +7,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
 
 
 import { corsHeadersFor } from '../_shared/cors.ts';
+import { readBoundedJson, RequestBodyError } from '../_shared/bounded-json.ts';
 
 // ─── Rate Limiting ─────────────────────────────────────────────────────────
 const RATE_LIMIT_WINDOW_MS = 60_000;
@@ -162,10 +163,8 @@ async function callLLMWithFallback(
       clearTimeout(timeout);
 
       if (!resp.ok) {
-        const errorText = await resp.text().catch(() => "unknown");
-        console.error(
-          `[support-chat] ${provider.name} returned ${resp.status}: ${errorText.slice(0, 200)}`
-        );
+        console.error(`[support-chat] ${provider.name} returned ${resp.status}`);
+        void resp.body?.cancel().catch(() => {});
         continue; // Try next provider
       }
 
@@ -254,9 +253,10 @@ function getClientKey(req: Request) {
 
 // ─── Main Handler ──────────────────────────────────────────────────────────
 Deno.serve(async (req: Request) => {
-  const corsHeaders = corsHeadersFor(req.headers.get("origin"));
+  const corsHeaders = { ...corsHeadersFor(req.headers.get("origin")), "Cache-Control": "no-store" };
   if (req.method === "OPTIONS")
     return new Response(null, { headers: corsHeaders });
+  if (req.method !== "POST") return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405, headers: { ...corsHeaders, "Content-Type": "application/json", Allow: "POST, OPTIONS" } });
 
   try {
     // Rate limiting
@@ -295,28 +295,17 @@ Deno.serve(async (req: Request) => {
       : { data: { user: null } };
     const paidUser = identity?.user?.id ?? null;
 
-    // Parse & validate. Bound request bodies even when Content-Length is absent.
-    const claimedBytes = Number(req.headers.get("content-length") || "0");
-    if (claimedBytes > 24000) return new Response(JSON.stringify({error:"Conversation too long"}), {
-      status: 413, headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
-    const raw = await req.text();
-    if (raw.length > 24000) return new Response(JSON.stringify({error:"Conversation too long"}), {
-      status: 413, headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
-    const { messages } = JSON.parse(raw);
-    if (
-      !Array.isArray(messages) ||
-      messages.length === 0 ||
-      messages.length > 20
-    ) {
-      return new Response(
-        JSON.stringify({ error: "Invalid chat payload" }),
-        {
-          status: 400,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        }
-      );
+    const body = await readBoundedJson(req, 24000);
+    const messages = (body as { messages?: unknown } | null)?.messages;
+    if (!Array.isArray(messages) || messages.length === 0 || messages.length > 20 ||
+      !messages.every((m: unknown) => {
+        if (!m || typeof m !== "object") return false;
+        const msg = m as Partial<ChatMessage>;
+        return (msg.role === "user" || msg.role === "assistant") && typeof msg.content === "string";
+      }) || messages[messages.length - 1].role !== "user") {
+      return new Response(JSON.stringify({ error: "Invalid chat payload" }), {
+        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
     const totalLength = messages.reduce(
@@ -350,7 +339,8 @@ Deno.serve(async (req: Request) => {
     const reply = await callLLMWithFallback(messages);
     return buildSseResponse(reply, corsHeaders);
   } catch (e) {
-    console.error("support-chat error:", e);
+    if (e instanceof RequestBodyError) return new Response(JSON.stringify({ error: e.message }), { status: e.status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    console.error("support-chat request failed");
     return new Response(
       JSON.stringify({
         error: "An error occurred while processing your message. Please try again later.",

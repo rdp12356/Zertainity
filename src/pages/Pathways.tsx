@@ -6,23 +6,22 @@
 
 
 
-import React, { useMemo, useState, useEffect } from "react";
-import { Link, useNavigate, useLocation } from "react-router-dom";
+import React,{ useMemo,useState,useEffect } from "react";
+import { Link,useNavigate,useLocation } from "react-router-dom";
 
-import { motion, AnimatePresence } from "framer-motion";
-import { GraduationCap, ArrowLeft, Search, BookOpen, Building2, Clock, IndianRupee, Trophy, ChevronRight, Layers, Star, Briefcase, FlaskConical, Scale, Palette, Landmark, HeartPulse, Code2, Sparkles } from "lucide-react";
+import { motion,AnimatePresence } from "framer-motion";
+import { GraduationCap,ArrowLeft,Search,BookOpen,Building2,Clock,IndianRupee,Trophy,ChevronRight,Layers,Star,Briefcase,FlaskConical,Scale,Palette,Landmark,HeartPulse,Code2,Sparkles } from "lucide-react";
 
 import { useSetCurves } from "@/components/CurvesContext";
 import DecorativeCurves from "@/components/DecorativeCurves";
 import { SEO } from "@/components/SEO";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card,CardContent,CardDescription,CardHeader,CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import type { CareerDetail } from "@/data/careersData";
 import { findVerifiedExamsByLabel } from "@/data/examsCatalog";
 import { getPathwaysCareerMap } from "@/data/pathwayFromCatalog";
-import { hasCareerRoleDetail, getCareerSlugForListName } from "@/data/careerRoleDetails";
+import { hasCareerRoleDetail,getCareerSlugForListName } from "@/data/careerRoleDetails";
 import { usePermission } from "@/hooks/usePermission";
 
 const categoryOrder = [
@@ -90,7 +89,7 @@ const Pathways = () => {
   );
   const [selectedExamLabel, setSelectedExamLabel] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const { hasPermission, isLoading } = usePermission("edit_pathways");
+  const { isLoading } = usePermission("edit_pathways");
 
   // Auto-scroll the active career into view in the sidebar when landing from Careers page
   useEffect(() => {
@@ -149,12 +148,12 @@ const Pathways = () => {
       <SEO 
         title={selected ? `${selected.title} Career Path` : "Career Pathways for Indian Students"}
         description={selected ? `Step-by-step career path for ${selected.title} in India — required subjects, entrance exams, top colleges, and expected salary range.` : "Step-by-step career pathways for Indian students — required subjects, key entrance exams, top colleges, and salary outlook for 100+ careers."}
-        canonical={selected ? `/pathways#${selected.id}` : "/pathways"}
+        canonical={selected ? `/pathways#${encodeURIComponent(selectedCareer ?? "")}` : "/pathways"}
         keywords="career pathways India, career roadmap, how to become engineer, how to become doctor, career path after 12th, exam to become CA, IAS roadmap, career planning India"
         breadcrumbs={[
           { name: "Home", path: "/" },
           { name: "Pathways", path: "/pathways" },
-          ...(selected ? [{ name: selected.title, path: `/pathways#${selected.id}` }] : []),
+          ...(selected ? [{ name: selected.title, path: `/pathways#${encodeURIComponent(selectedCareer ?? "")}` }] : []),
         ]}
         ogType={selected ? "article" : "website"}
         jsonLd={

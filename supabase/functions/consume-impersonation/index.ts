@@ -1,5 +1,8 @@
+import { readBoundedJsonObject, requestBodyFailure } from '../_shared/bounded-json.ts';
+import { verifiedTokenHasAal2, mfaRequiredResponse } from '../_shared/verified-mfa.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3'
 import { corsHeadersFor } from '../_shared/cors.ts';
+import { hashImpersonationToken } from '../_shared/impersonation-token.ts';
 
 
 // ─── Rate Limiting ───────────────────────────────────────────────────────────
@@ -24,8 +27,9 @@ function isRateLimited(key: string): boolean {
 }
 
 Deno.serve(async (req) => {
-  const corsHeaders = corsHeadersFor(req.headers.get("origin"));
+  const corsHeaders = { ...corsHeadersFor(req.headers.get("origin")), "Cache-Control": "no-store" };
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
+  if (req.method !== 'POST') return new Response(JSON.stringify({ error: 'Method not allowed' }), { status: 405, headers: { ...corsHeaders, 'Content-Type': 'application/json', Allow: 'POST, OPTIONS' } });
 
   const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
   if (isRateLimited(clientIp)) {
@@ -33,9 +37,9 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const body = await req.json();
+    const body = await readBoundedJsonObject(req, 4096);
     const { token } = body;
-    if (!token || typeof token !== 'string' || token.length > 64) {
+    if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) {
       return new Response(JSON.stringify({ error: 'token required' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 });
     }
 
@@ -53,6 +57,7 @@ Deno.serve(async (req) => {
     if (authError || !user) {
       return new Response(JSON.stringify({ error: 'Invalid authentication token' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 });
     }
+    if (!verifiedTokenHasAal2(authHeader.slice(7), user.id)) return mfaRequiredResponse(corsHeaders);
     // Re-check live privileges. An admin whose access was revoked must not be
     // able to consume a still-unexpired impersonation token.
     const { data: adminRoles, error: adminRoleError } = await supabaseAdmin
@@ -65,10 +70,11 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: 'Admin access required' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 403 });
     }
 
+    const tokenHash = await hashImpersonationToken(token);
     // Check authorization before the token is consumed, otherwise a failed caller
     // could invalidate a legitimate admin's one-time token.
     const { data: candidate } = await supabaseAdmin.from('impersonations')
-      .select('admin_id').eq('token', token).eq('used', false)
+      .select('admin_id').eq('token', tokenHash).eq('used', false)
       .gt('expires_at', new Date().toISOString()).maybeSingle();
     if (!candidate || candidate.admin_id !== user.id) {
       return new Response(JSON.stringify({ error: 'Token invalid or not authorized' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 403 });
@@ -80,7 +86,7 @@ Deno.serve(async (req) => {
     const { data: consumed, error: updErr } = await supabaseAdmin
       .from('impersonations')
       .update({ used: true })
-      .eq('token', token)
+      .eq('token', tokenHash)
       .eq('used', false)
       .eq('admin_id', user.id)
       .gt('expires_at', new Date().toISOString())
@@ -93,6 +99,9 @@ Deno.serve(async (req) => {
 
     const row = consumed?.[0];
     if (!row) return new Response(JSON.stringify({ error: 'Token invalid, already used, or expired' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 });
+
+    const { data: targetRoles, error: targetRoleError } = await supabaseAdmin.from('user_roles').select('role').eq('user_id',row.target_user_id);
+    if (targetRoleError || targetRoles?.some(r=>r.role==='owner'||r.role==='admin') || row.target_user_id===user.id) return new Response(JSON.stringify({error:'Target not permitted'}),{status:403,headers:{...corsHeaders,'Content-Type':'application/json'}});
 
     // fetch user profile to return
     const { data: userProfile, error: profErr } = await supabaseAdmin
@@ -113,13 +122,16 @@ Deno.serve(async (req) => {
         after_snapshot: null,
         ip_address: req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || null
       });
-      if (auditError) console.error('Failed to write impersonation audit log:', auditError);
+      if (auditError) throw new Error('Audit write failed');
     } catch (e) {
-      console.error('Failed to write audit log:', e);
+      console.error('Failed to write audit log');
+      return new Response(JSON.stringify({error:'Unable to complete audited request'}),{status:503,headers:{...corsHeaders,'Content-Type':'application/json'}});
     }
 
     return new Response(JSON.stringify({ target_user_id: row.target_user_id, profile: userProfile || null }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 });
   } catch (error) {
+    const bodyFailure = requestBodyFailure(error, corsHeaders);
+    if (bodyFailure) return bodyFailure;
     console.error('Unexpected error in consume-impersonation:', error);
     return new Response(JSON.stringify({ error: 'Internal server error' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 });
   }

@@ -8,7 +8,7 @@ export interface DegreeOption {
   approximateFees: string;
   careerOptions: string[];
   higherStudies: string[];
-  mathematicalIntensity: "High" | "Medium" | "Low";
+  mathematicalIntensity: "High" | "Medium" | "Low" | "Medium (High Arithmetic & Taxation Precision)" | "High (Financial Mathematics, Time Value, Statistics)" | "Low (Heavy Memorization & Clinical Reasoning)" | "Low to Medium (Business Accounting & Valuation)";
   practicalLabWeight: string;
   whoItSuits: string;
   whoMayNotEnjoy: string;

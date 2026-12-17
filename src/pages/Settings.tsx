@@ -3,16 +3,16 @@
 
 
 
-import { useState, useEffect } from "react";
+import { useState,useEffect,useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { User } from "@supabase/supabase-js";
 import {
-  ArrowLeft, LogOut, User as UserIcon,
-  Shield, History, TrendingUp, Sparkles, Mail, Clock, KeyRound,
-  AlertTriangle, CheckCircle2, Palette, ChevronRight, Bell, Download,
-  Trash2, Info, ExternalLink, BellRing, FileText,
-  ArrowRight, Minus, Plus, Gamepad2, Loader2,
+ArrowLeft,LogOut,User as UserIcon,
+Shield,History,TrendingUp,Sparkles,Mail,Clock,KeyRound,
+AlertTriangle,CheckCircle2,Palette,ChevronRight,Bell,Download,
+Trash2,Info,ExternalLink,BellRing,FileText,
+ArrowRight,Minus,Plus,Loader2
 } from "lucide-react";
 
 import { useSetCurves } from "@/components/CurvesContext";
@@ -21,18 +21,20 @@ import { SEO } from "@/components/SEO";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card,CardContent,CardDescription,CardHeader,CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { usePdfDownload, type PdfStage } from "@/hooks/usePdfDownload";
+import { usePdfDownload,type PdfStage } from "@/hooks/usePdfDownload";
 import { usePdfBatch } from "@/hooks/usePdfBatch";
 import { supabase } from "@/integrations/supabase/client";
+import { EncryptedExportCard } from "@/components/EncryptedExportCard";
+import { MfaCard } from "@/components/MfaCard";
 
 import { computeStreamsFromCareers } from "./SharedResult";
 
@@ -211,15 +213,21 @@ const Settings = () => {
     toast({ title: "Preference saved" });
   };
 
+  const loadExportData = async () => {
+    if (!user) throw new Error("Sign in required");
+    const [prof, hist] = await Promise.all([
+      supabase.from("user_profiles").select("*").eq("id", user.id).single(),
+      supabase.from("career_history").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
+    ]);
+    if (prof.error || hist.error) throw new Error("Export query failed");
+    return {profile:prof.data,career_history:hist.data,email:user.email,exported_at:new Date().toISOString()};
+  };
+
   const handleExportData = async () => {
     if (!user) return;
     setExporting(true);
     try {
-      const [{ data: prof }, { data: hist }] = await Promise.all([
-        supabase.from("user_profiles").select("*").eq("id", user.id).single(),
-        supabase.from("career_history").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
-      ]);
-      const blob = new Blob([JSON.stringify({ profile: prof, career_history: hist, email: user.email, exported_at: new Date().toISOString() }, null, 2)], { type: "application/json" });
+      const blob = new Blob([JSON.stringify(await loadExportData(), null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a"); a.href = url; a.download = `zertainity-data-${Date.now()}.json`; a.click();
       URL.revokeObjectURL(url);
@@ -580,7 +588,7 @@ const Settings = () => {
                   <p style="margin: 6px 0;">${stream.suitabilityAnalysis}</p>
                   <div style="margin-top: 6px; font-size: 12.5px;"><strong>Why this fits:</strong></div>
                   <ul style="margin: 4px 0; padding-left: 18px;">
-                    ${stream.reasons.map(r => `<li>${r}</li>`).join('')}
+                    ${stream.reasons.map((r: string) => `<li>${r}</li>`).join('')}
                   </ul>
                   <div style="margin-top: 6px; font-size: 12.5px;"><strong>Potential Careers:</strong> ${stream.careers.join(', ')}</div>
                 </div>
@@ -912,6 +920,7 @@ const Settings = () => {
             {/* -- SECURITY -- */}
             {activeSection === "security" && (
               <>
+                <MfaCard key={user?.id} />
                 <Card className="border-border/40">
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2 text-lg"><KeyRound className="h-5 w-5" />Change Password</CardTitle>
@@ -1015,6 +1024,7 @@ const Settings = () => {
             {/* -- DATA & PRIVACY -- */}
             {activeSection === "data" && (
               <>
+                <EncryptedExportCard key={user?.id} loadData={loadExportData} />
                 <Card className="border-border/40">
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2 text-lg"><Download className="h-5 w-5" />Export Your Data</CardTitle>

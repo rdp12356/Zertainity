@@ -1,14 +1,12 @@
 import { Logo } from "@/components/Logo";
-import { useState, useEffect, useCallback } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useState,useEffect,useCallback } from "react";
+import { useNavigate,useLocation } from "react-router-dom";
 import { User } from "@supabase/supabase-js";
 import {
-  Building2, School, Users, Shield, ShieldCheck, Activity,
-  FileText, LayoutDashboard, Briefcase, ClipboardList,
-  Database, BarChart3, LogOut, CheckCircle2, RefreshCw,
-  Sparkles, ArrowLeft, Plus, Trash2, Edit3, UserPlus,
-  Ban, Check, X, Search, ShieldAlert, Download, Share2,
-  Lock, Eye, History, AlertTriangle, TrendingUp, Award, Crown
+Building2,School,Users,Shield,ShieldCheck,Activity,
+FileText,LayoutDashboard,Briefcase,ClipboardList,BarChart3,LogOut,RefreshCw,ArrowLeft,Trash2,Edit3,UserPlus,
+Ban,Check,Search,ShieldAlert,Download,Share2,
+Lock,TrendingUp,Award,Crown
 } from "lucide-react";
 
 import { SEO } from "@/components/SEO";
@@ -16,15 +14,16 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Select,SelectContent,SelectItem,SelectTrigger,SelectValue } from "@/components/ui/select";
+import { Table,TableBody,TableCell,TableHead,TableHeader,TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog,DialogContent,DialogDescription,DialogFooter,DialogHeader,DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
+import { MfaCard } from "@/components/MfaCard";
 import { captureAppError } from "@/lib/errorTelemetry";
-import { STUDIO_SECTIONS, isStudioSection, studioPath } from "@/lib/studioRoutes";
+import { STUDIO_SECTIONS,isStudioSection,studioPath } from "@/lib/studioRoutes";
 import { useSetCurves } from "@/components/CurvesContext";
 
 // ─── TYPES ───────────────────────────────────────────────────────────────────
@@ -32,26 +31,27 @@ import { useSetCurves } from "@/components/CurvesContext";
 type UserWithRoles = {
   id: string; email: string; display_name: string; created_at: string;
   last_sign_in_at: string | null; roles: string[]; is_suspended?: boolean;
+  bio?: string | null; phone_number?: string | null; location?: string | null;
 };
 type CollegeItem = {
   id: string; name: string; location: string; courses: string[];
-  description?: string; cutoffs?: string; latitude?: number; longitude?: number; created_at?: string;
+  description?: string | null; cutoffs?: string | null; latitude?: number | null; longitude?: number | null; created_at?: string;
 };
 type SchoolItem = {
-  id: string; name: string; location: string; board?: string;
-  description?: string; grade_11_cutoff?: number; latitude?: number; longitude?: number; created_at?: string;
+  id: string; name: string; location: string; board?: string | null;
+  description?: string | null; grade_11_cutoff?: number | null; latitude?: number | null; longitude?: number | null; created_at?: string;
 };
 type CareerItem = {
   id: string; title: string; category: string; salary: string; demand: string; education: string;
 };
 type ActivityLogEntry = {
   id: string; user_id: string; action: string; details: any;
-  ip_address?: string; user_agent?: string; created_at: string;
+  ip_address?: string | null; user_agent?: string | null; created_at: string;
 };
 type AuditLogEntry = {
   id: string; user_id: string | null; target_user_id: string | null;
   action: string; before_snapshot: any; after_snapshot: any;
-  ip_address?: string; user_agent?: string; created_at: string;
+  ip_address?: string | null; user_agent?: string | null; created_at: string;
 };
 type CareerHistoryEntry = {
   id: string; user_id: string; education_level: string;
@@ -175,6 +175,8 @@ const Admin = () => {
     return () => setCurves([]);
   }, [setCurves]);
 
+  const [mfaVerified, setMfaVerified] = useState(false);
+
   // ─── AUTH CHECK ────────────────────────────────────────────────────────────
   useEffect(() => {
     let cancelled = false;
@@ -191,8 +193,11 @@ const Admin = () => {
         const { data: roles, error: roleError } = await supabase.from("user_roles")
           .select("role").eq("user_id", session.user.id);
         if (roleError) throw roleError;
+        const assurance = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+        if (assurance.error) throw assurance.error;
         if (cancelled || currentRequest !== requestId) return;
         const names = (roles ?? []).map(row => row.role);
+        setMfaVerified(assurance.data.currentLevel === "aal2");
         setUser(session.user);
         setActiveOwnerEmail(session.user.email ?? "");
         setIsOwner(names.includes("owner"));
@@ -207,7 +212,7 @@ const Admin = () => {
     void checkAuth();
     const { data: { subscription } } = supabase.auth.onAuthStateChange(() => {
       // Never make Supabase API calls inside the auth state callback.
-      setIsAdmin(false); setIsOwner(false); setLoading(true);
+      setIsAdmin(false); setIsOwner(false); setMfaVerified(false); setLoading(true);
       window.setTimeout(() => { if (!cancelled) void checkAuth(); }, 0);
     });
     return () => { cancelled = true; subscription.unsubscribe(); };
@@ -312,7 +317,7 @@ const Admin = () => {
   // Load only the active workspace section. Keeping eight Realtime streams
   // alive across every page caused unnecessary queries and mobile lag.
   useEffect(() => {
-    if (!isAdmin || !user?.id) return;
+    if (!isAdmin || !mfaVerified || !user?.id) return;
     const fetchByTable: Array<[string, () => Promise<void>]> = [
       ["user_profiles", fetchUsers],
       ["colleges", fetchColleges],
@@ -346,7 +351,7 @@ const Admin = () => {
         .on("postgres_changes", { event: "*", schema: "public", table }, () => { void load(); })
         .subscribe());
     return () => { channels.forEach(channel => { void supabase.removeChannel(channel); }); };
-  }, [activeTab, isAdmin, user?.id, fetchUsers, fetchColleges, fetchSchools, fetchCareers,
+  }, [activeTab, isAdmin, mfaVerified, user?.id, fetchUsers, fetchColleges, fetchSchools, fetchCareers,
     fetchActivityLogs, fetchAuditLogs, fetchCareerHistory, fetchSharedResults, fetchRolePermissions]);
 
   // ─── USER CRUD ─────────────────────────────────────────────────────────────
@@ -601,6 +606,15 @@ const Admin = () => {
     );
   }
 
+  if (!mfaVerified) {
+    return <div className="mx-auto max-w-xl space-y-4 p-6">
+      <SEO title="Verify administrator session" canonical="/admin" noindex />
+      <MfaCard key={user.id} />
+      <Button variant="outline" onClick={async()=>{await supabase.auth.signOut();navigate("/auth");}}>Sign out</Button>
+      <p className="text-sm text-muted-foreground">After verifying your authenticator, reload this page if the console does not open automatically.</p>
+    </div>;
+  }
+
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
       <SEO title="Zertainity Control Console" description="Full CRUD admin panel." canonical="/admin" noindex />
@@ -629,6 +643,7 @@ const Admin = () => {
               <span className="text-xs font-semibold truncate max-w-[180px]">{activeOwnerEmail || "Signed-in admin"}</span>
             </div>
             <a href="https://www.zertainity.in/" className="inline-flex items-center rounded-full border border-border px-4 py-2 text-xs font-semibold transition-colors hover:bg-muted">Main Site ↗</a>
+            <Button variant="outline" size="sm" className="rounded-full text-xs" onClick={() => navigate("/admin-security")}>Two-step verification</Button>
             <Button variant="outline" size="sm" className="rounded-full text-xs" onClick={async () => { await supabase.auth.signOut(); navigate("/auth"); }}><LogOut className="mr-1.5 h-3.5 w-3.5" /> Sign out</Button>
           </div>
         </div>
