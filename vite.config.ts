@@ -46,6 +46,7 @@ export default defineConfig(({ mode }) => {
         polyfill: true,
       },
       rollupOptions: {
+        input: { main: path.resolve(process.cwd(), 'index.html'), mfa: path.resolve(process.cwd(), 'mfa.html') },
         output: {
           manualChunks(id) {
             if (id.includes("node_modules")) {

@@ -913,6 +913,10 @@ const Settings = () => {
             {activeSection === "security" && (
               <>
                 <Card className="border-border/40">
+                  <CardHeader><CardTitle>Two-step verification</CardTitle><CardDescription>Manage an authenticator app on a separate, tracking-free page.</CardDescription></CardHeader>
+                  <CardContent><a href="/mfa" className="inline-flex rounded-full border border-border px-4 py-2 text-sm font-medium hover:bg-muted">Set up or verify authenticator</a></CardContent>
+                </Card>
+                <Card className="border-border/40">
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2 text-lg"><KeyRound className="h-5 w-5" />Change Password</CardTitle>
                     <CardDescription>Set a new password for your account. Must be at least 12 characters.</CardDescription>

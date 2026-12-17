@@ -86,6 +86,19 @@ const Auth = () => {
     if (!user) return;
     let cancelled = false;
     const redirect = async () => {
+      // Challenge existing authenticators in a separate document without optional tracking.
+      try {
+        const { data, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+        if (cancelled) return;
+        if (error) throw error;
+        if (data.nextLevel === "aal2" && data.currentLevel !== "aal2") {
+          window.location.replace("/mfa");
+          return;
+        }
+      } catch {
+        if (!cancelled) toast({ title: "Unable to verify session assurance", description: "Please retry signing in.", variant: "destructive" });
+        return;
+      }
       // A valid session is not the same as authorization to enter Studio.
       if (isAdminPortal) {
         if (!user.email_confirmed_at) {

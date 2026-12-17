@@ -628,6 +628,7 @@ const Admin = () => {
               <Shield className="h-4 w-4 text-primary shrink-0" />
               <span className="text-xs font-semibold truncate max-w-[180px]">{activeOwnerEmail || "Signed-in admin"}</span>
             </div>
+            <a href="/mfa" className="inline-flex items-center rounded-full border border-border px-4 py-2 text-xs font-semibold hover:bg-muted">Authenticator</a>
             <a href="https://www.zertainity.in/" className="inline-flex items-center rounded-full border border-border px-4 py-2 text-xs font-semibold transition-colors hover:bg-muted">Main Site ↗</a>
             <Button variant="outline" size="sm" className="rounded-full text-xs" onClick={async () => { await supabase.auth.signOut(); navigate("/auth"); }}><LogOut className="mr-1.5 h-3.5 w-3.5" /> Sign out</Button>
           </div>
