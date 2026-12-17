@@ -1,5 +1,5 @@
 import { Logo } from "@/components/Logo";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { User } from "@supabase/supabase-js";
 import {
@@ -8,7 +8,7 @@ import {
   Database, BarChart3, LogOut, CheckCircle2, RefreshCw,
   Sparkles, ArrowLeft, Plus, Trash2, Edit3, UserPlus,
   Ban, Check, X, Search, ShieldAlert, Download, Share2,
-  Lock, Eye, History, AlertTriangle, TrendingUp, Award, Crown
+  Lock, Eye, History, AlertTriangle, TrendingUp, Award, Crown, Settings as SettingsIcon
 } from "lucide-react";
 
 import { SEO } from "@/components/SEO";
@@ -25,13 +25,14 @@ import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { captureAppError } from "@/lib/errorTelemetry";
 import { STUDIO_SECTIONS, isStudioSection, studioPath } from "@/lib/studioRoutes";
+import { StudioOverview } from "@/components/studio/StudioOverview";
 import { useSetCurves } from "@/components/CurvesContext";
 
 // ─── TYPES ───────────────────────────────────────────────────────────────────
 
 type UserWithRoles = {
   id: string; email: string; display_name: string; created_at: string;
-  last_sign_in_at: string | null; roles: string[]; is_suspended?: boolean;
+  last_sign_in_at: string | null; roles: string[]; is_suspended?: boolean; is_pending_invite?: boolean; bio?: string; phone_number?: string; location?: string;
 };
 type CollegeItem = {
   id: string; name: string; location: string; courses: string[];
@@ -118,9 +119,13 @@ const Admin = () => {
   const [users, setUsers] = useState<UserWithRoles[]>([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [searchUser, setSearchUser] = useState("");
+  const [userPage,setUserPage]=useState(1);
+  const [userNext,setUserNext]=useState(false);
+  const [userListError,setUserListError]=useState(false);
+  const userRequest=useRef(0);
   const [showAddUserModal, setShowAddUserModal] = useState(false);
   const [newUserEmail, setNewUserEmail] = useState("");
-  const [newUserRole, setNewUserRole] = useState("user");
+  const [newUserRole, setNewUserRole] = useState("student");
 
   const [colleges, setColleges] = useState<CollegeItem[]>([]);
   const [collegeName, setCollegeName] = useState("");
@@ -184,17 +189,19 @@ const Admin = () => {
       try {
         const { data: { session }, error } = await supabase.auth.getSession();
         if (error) throw error;
-        if (!session?.user?.email_confirmed_at) {
-          if (!cancelled) { setUser(null); setIsAdmin(false); setIsOwner(false); setActiveOwnerEmail(""); }
+        if (!session?.user) {
+          if (!cancelled && currentRequest === requestId) { setUser(null); setIsAdmin(false); setIsOwner(false); setActiveOwnerEmail(""); }
           return;
         }
+        const { data: verified, error: verifyError } = await supabase.auth.getUser();
+        if (verifyError || !verified.user?.email_confirmed_at || verified.user.id !== session.user.id) throw verifyError || new Error("Verified session required");
         const { data: roles, error: roleError } = await supabase.from("user_roles")
-          .select("role").eq("user_id", session.user.id);
+          .select("role").eq("user_id", verified.user.id);
         if (roleError) throw roleError;
         if (cancelled || currentRequest !== requestId) return;
         const names = (roles ?? []).map(row => row.role);
-        setUser(session.user);
-        setActiveOwnerEmail(session.user.email ?? "");
+        setUser(verified.user);
+        setActiveOwnerEmail(verified.user.email ?? "");
         setIsOwner(names.includes("owner"));
         setIsAdmin(names.includes("admin") || names.includes("owner"));
       } catch (err) {
@@ -205,9 +212,10 @@ const Admin = () => {
       } finally { if (!cancelled && currentRequest === requestId) setLoading(false); }
     };
     void checkAuth();
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "INITIAL_SESSION" || event === "TOKEN_REFRESHED") return;
       // Never make Supabase API calls inside the auth state callback.
-      setIsAdmin(false); setIsOwner(false); setLoading(true);
+      ++requestId; setIsAdmin(false); setIsOwner(false); setUser(null); setLoading(true);
       window.setTimeout(() => { if (!cancelled) void checkAuth(); }, 0);
     });
     return () => { cancelled = true; subscription.unsubscribe(); };
@@ -216,32 +224,19 @@ const Admin = () => {
   // ─── FETCH FUNCTIONS ───────────────────────────────────────────────────────
 
   const fetchUsers = useCallback(async () => {
-    setLoadingUsers(true);
+    const request=++userRequest.current;
+    setLoadingUsers(true);setUserListError(false);
     try {
-      // Fetch display names from user_profiles
-      const { data: profiles } = await supabase.from('user_profiles').select('id, display_name');
-      const nameMap: Record<string, string> = {};
-      if (profiles) profiles.forEach(p => { if (p.display_name) nameMap[p.id] = p.display_name; });
-
-      const sess = await supabase.auth.getSession();
-      const token = sess.data.session?.access_token;
-      const { data: ed, error: ee } = await supabase.functions.invoke('list-users', {
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      });
-      if (!ee && ed?.users?.length) {
-        setUsers(ed.users.map((u: any) => ({
-          id: u.id, email: u.email || u.id, display_name: nameMap[u.id] || u.display_name || "",
-          created_at: u.created_at || new Date().toISOString(),
-          last_sign_in_at: u.last_sign_in_at, roles: u.roles || ["student"],
-          is_suspended: Boolean(u.is_suspended)
-        })));
-        return;
-      }
-      // Privileged user listings are server-only. Never fabricate a local owner account.
-      setUsers([]);
-    } catch (e) { console.warn("fetchUsers:", e); }
-    finally { setLoadingUsers(false); }
-  }, [setLoadingUsers, setUsers]);
+      const {data,error}=await supabase.functions.invoke("list-users",{body:{page:userPage}});
+      if(error || !Array.isArray(data?.users))throw error || new Error("Directory unavailable");
+      if(request!==userRequest.current)return;
+      setUsers(data.users.map((u: {id:string; email?:string; created_at:string; last_sign_in_at:string|null; roles?:string[]; profile?:{display_name?:string;bio?:string;phone_number?:string;location?:string};is_suspended?:boolean;is_pending_invite?:boolean})=>({
+        id:u.id,email:u.email||u.id,display_name:u.profile?.display_name||"",created_at:u.created_at,last_sign_in_at:u.last_sign_in_at,roles:u.roles||[],is_suspended:Boolean(u.is_suspended),is_pending_invite:Boolean(u.is_pending_invite),bio:u.profile?.bio,phone_number:u.profile?.phone_number,location:u.profile?.location
+      })));
+      setUserNext(data.has_next===true);
+    } catch {if(request===userRequest.current){setUsers([]);setUserNext(false);setUserListError(true);}}
+    finally {if(request===userRequest.current)setLoadingUsers(false);}
+  }, [userPage,setLoadingUsers,setUserListError,setUsers,setUserNext]);
 
   const fetchColleges = useCallback(async () => {
     try {
@@ -325,27 +320,21 @@ const Admin = () => {
       ["role_permissions", fetchRolePermissions],
     ];
     const required: Record<string, string[]> = {
-      overview: ["user_profiles", "colleges", "schools", "user_activity_log", "career_history", "shared_results"],
+      overview: [],
       users: ["user_profiles"],
       colleges: ["colleges"],
       schools: ["schools"],
       careers: ["careers"],
-      assessments: ["career_history", "user_profiles"],
-      shared: ["shared_results", "user_profiles"],
-      logs: ["user_activity_log", "audit_log", "user_profiles"],
+      assessments: ["career_history"],
+      shared: ["shared_results"],
+      logs: ["user_activity_log", "audit_log"],
       permissions: ["role_permissions"],
       export: fetchByTable.map(([table]) => table),
     };
     const tables = new Set(required[activeTab] ?? []);
     const selected = fetchByTable.filter(([table]) => tables.has(table));
     void Promise.allSettled(selected.map(([, load]) => load()));
-    const channels = selected
-      .filter(([table]) => table !== "role_permissions")
-      .map(([table, load]) => supabase
-        .channel("studio:" + activeTab + ":" + table)
-        .on("postgres_changes", { event: "*", schema: "public", table }, () => { void load(); })
-        .subscribe());
-    return () => { channels.forEach(channel => { void supabase.removeChannel(channel); }); };
+    // Refresh on navigation or explicit action instead of subscribing to every global row event.
   }, [activeTab, isAdmin, user?.id, fetchUsers, fetchColleges, fetchSchools, fetchCareers,
     fetchActivityLogs, fetchAuditLogs, fetchCareerHistory, fetchSharedResults, fetchRolePermissions]);
 
@@ -489,7 +478,7 @@ const Admin = () => {
       await fetchUsers();
       toast({ title: "Success", description: "User profile updated." });
       setEditingUserId(null);
-      // realtime subscription will fetchUsers
+      // Explicit refresh after update
     } catch (e: any) {
       toast({ title: "Error", description: e.message || "Failed to update profile.", variant: "destructive" });
     }
@@ -595,7 +584,7 @@ const Admin = () => {
             This control console is limited to authorized Zertainity administrators. Your access could not be verified.
           </p>
         </div>
-        {!user && <Button size="sm" className="rounded-full" onClick={() => navigate(isAdminDomain ? "/auth" : "/auth")}>Sign in to admin console</Button>}
+        <Button size="sm" className="rounded-full" onClick={async () => { if (user) await supabase.auth.signOut({ scope: "local" }); navigate("/auth"); }}>Sign in to admin console</Button>
         <a className="text-sm text-primary underline-offset-4 hover:underline" href="https://www.zertainity.in/">Back to Zertainity</a>
       </div>
     );
@@ -617,7 +606,7 @@ const Admin = () => {
                 <Logo className="h-8 w-8" decorative />
                 <span className="font-extrabold text-base tracking-tight">Zertainity <span className="text-primary">Studio</span></span>
                 <Badge variant="secondary" className="text-[10px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20">
-                  Verified access • Live data
+                  Verified access
                 </Badge>
               </div>
               <p className="text-[11px] text-muted-foreground">admin.zertainity.in</p>
@@ -628,6 +617,7 @@ const Admin = () => {
               <Shield className="h-4 w-4 text-primary shrink-0" />
               <span className="text-xs font-semibold truncate max-w-[180px]">{activeOwnerEmail || "Signed-in admin"}</span>
             </div>
+            <Button variant="outline" size="sm" className="rounded-full text-xs" onClick={() => navigate("/settings")}><SettingsIcon className="mr-1.5 h-3.5 w-3.5" /> Settings</Button>
             <a href="https://www.zertainity.in/" className="inline-flex items-center rounded-full border border-border px-4 py-2 text-xs font-semibold transition-colors hover:bg-muted">Main Site ↗</a>
             <Button variant="outline" size="sm" className="rounded-full text-xs" onClick={async () => { await supabase.auth.signOut(); navigate("/auth"); }}><LogOut className="mr-1.5 h-3.5 w-3.5" /> Sign out</Button>
           </div>
@@ -680,50 +670,7 @@ const Admin = () => {
         </nav>
 
         {/* ━━━ TAB: OVERVIEW ━━━ */}
-        {activeTab === "overview" && (
-          <div className="space-y-6">
-            <h2 className="text-2xl font-bold">Platform Dashboard</h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
-              {[
-                { label: "Users", value: users.length, icon: Users, color: "text-blue-500" },
-                { label: "Colleges", value: colleges.length, icon: Building2, color: "text-emerald-500" },
-                { label: "Schools", value: schools.length, icon: School, color: "text-amber-500" },
-                { label: "Assessments", value: careerHistory.length, icon: ClipboardList, color: "text-purple-500" },
-                { label: "Shared Results", value: sharedResults.length, icon: Share2, color: "text-pink-500" },
-                { label: "Activity Logs", value: activityLogs.length, icon: Activity, color: "text-cyan-500" },
-              ].map(s => (
-                <Card key={s.label} className="rounded-2xl border border-border/40 bg-card/80 p-4 shadow-sm">
-                  <s.icon className={`h-5 w-5 ${s.color} mb-2`} />
-                  <p className="text-2xl font-extrabold">{s.value}</p>
-                  <p className="text-[11px] text-muted-foreground">{s.label}</p>
-                </Card>
-              ))}
-            </div>
-
-            {/* Recent Activity */}
-            <Card className="rounded-2xl border border-border/40 bg-card/80 p-5 space-y-3">
-              <h3 className="text-sm font-bold flex items-center gap-2"><Activity className="h-4 w-4 text-primary" /> Recent Activity (Live)</h3>
-              {activityLogs.length === 0 ? (
-                <p className="text-xs text-muted-foreground">No activity logs yet.</p>
-              ) : (
-                <div className="space-y-2 max-h-64 overflow-y-auto">
-                  {activityLogs.slice(0, 10).map(l => (
-                    <div key={l.id} className="flex items-center justify-between text-xs p-2 rounded-xl bg-muted/20 border border-border/20">
-                      <div>
-                        <span className="font-semibold text-foreground">{l.action}</span>
-                        <span className="text-muted-foreground ml-2">by {getUserName(l.user_id)}</span>
-                      </div>
-                      <span className="text-[10px] text-muted-foreground">{new Date(l.created_at).toLocaleString()}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Card>
-
-            {/* Owner role is sourced from user_roles, not a hardcoded email list. */}
-            {isOwner && <p className="text-xs text-muted-foreground">Owner permissions are verified by Supabase.</p>}
-          </div>
-        )}
+        {activeTab === "overview" && <StudioOverview user={user} isOwner={isOwner} openTab={openTab} onSettings={() => navigate("/settings")} />}
 
         {/* ━━━ TAB: USERS ━━━ */}
         {activeTab === "users" && (
@@ -731,7 +678,7 @@ const Admin = () => {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="text-2xl font-bold">User Directory</h2>
-                <p className="text-xs text-muted-foreground">Full CRUD • Realtime Supabase sync</p>
+                <p className="text-xs text-muted-foreground">Paginated directory · 50 accounts per page</p>
               </div>
               <div className="flex gap-2">
                 <Button size="sm" onClick={() => setShowAddUserModal(true)} className="rounded-full text-xs gap-1.5"><UserPlus className="h-4 w-4" /> Add User</Button>
@@ -745,8 +692,9 @@ const Admin = () => {
             </div>
             <div className="relative max-w-md">
               <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input value={searchUser} onChange={e => setSearchUser(e.target.value)} placeholder="Search users..." className="pl-9 text-xs rounded-full" />
+              <Input value={searchUser} onChange={e => setSearchUser(e.target.value)} placeholder="Filter this page by name or email..." className="pl-9 text-xs rounded-full" />
             </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"><span>Page {userPage} · {users.length} accounts · Search filters this page</span><div className="flex gap-2"><Button size="sm" variant="outline" disabled={loadingUsers||userPage===1} onClick={()=>{setSearchUser("");setLoadingUsers(true);setUsers([]);setUserPage(v=>v-1);}}>Previous</Button><Button size="sm" variant="outline" disabled={loadingUsers||!userNext} onClick={()=>{setSearchUser("");setLoadingUsers(true);setUsers([]);setUserPage(v=>v+1);}}>Next</Button></div></div>{userListError&&<p role="alert" className="text-sm text-destructive">Directory unavailable. Refresh to retry.</p>}
             <Card className="rounded-2xl border border-border/40 bg-card/80 overflow-hidden">
               <Table>
                 <TableHeader>
@@ -760,20 +708,20 @@ const Admin = () => {
                 </TableHeader>
                 <TableBody>
                   {filteredUsers.length === 0 ? (
-                    <TableRow><TableCell colSpan={5} className="text-center py-8 text-xs text-muted-foreground">No users found.</TableCell></TableRow>
+                    <TableRow><TableCell colSpan={5} className="text-center py-8 text-xs text-muted-foreground">{loadingUsers?"Loading accounts…":userListError?"Directory unavailable":"No accounts found on this page."}</TableCell></TableRow>
                   ) : filteredUsers.map(u => (
                     <TableRow key={u.id} className="border-b border-border/20">
                       <TableCell className="text-xs font-semibold">{u.display_name || <span className="text-muted-foreground italic">No name</span>} {u.roles.includes("owner") && <Crown className="w-3 h-3 inline-block ml-1 text-amber-500" />}</TableCell>
                       <TableCell className="text-xs font-mono text-muted-foreground">{u.email}</TableCell>
                       <TableCell>
-                        <Select value={u.roles[0] || "student"} onValueChange={r => handleUpdateRole(u.id, u.email, r)}>
+                        <Select value={u.roles[0] === "user" ? "student" : u.roles[0] || "student"} disabled={u.id === user.id || (!isOwner && (u.roles.includes("owner") || u.roles.includes("admin")))} onValueChange={r => handleUpdateRole(u.id, u.email, r)}>
                           <SelectTrigger className="h-7 w-28 text-[11px] rounded-full border-border/60"><SelectValue /></SelectTrigger>
                           <SelectContent className="rounded-xl">
-                            {["owner","admin","manager","student"].map(r => <SelectItem key={r} value={r} className="text-xs">{r}</SelectItem>)}
+                            {(isOwner ? ["owner","admin","manager","editor","student"] : ["manager","editor","student"]).map(r => <SelectItem key={r} value={r} className="text-xs">{r}</SelectItem>)}
                           </SelectContent>
                         </Select>
                       </TableCell>
-                      <TableCell>{u.is_suspended ? <Badge variant="destructive" className="text-[10px]">Suspended</Badge> : <Badge variant="secondary" className="text-[10px] bg-emerald-500/10 text-emerald-600 border-emerald-500/20">Active</Badge>}</TableCell>
+                      <TableCell>{u.is_suspended ? <Badge variant="destructive" className="text-[10px]">Suspended</Badge> : u.is_pending_invite ? <Badge variant="outline">Unverified</Badge> : <Badge variant="secondary" className="text-[10px] bg-emerald-500/10 text-emerald-600 border-emerald-500/20">Active</Badge>}</TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-1">
                           <Button size="sm" variant="outline" onClick={() => {
@@ -827,7 +775,7 @@ const Admin = () => {
                   <div className="space-y-1"><Label className="text-xs font-semibold">Email</Label><Input value={newUserEmail} onChange={e => setNewUserEmail(e.target.value)} placeholder="user@example.com" className="rounded-xl text-xs" /></div>
                   <div className="space-y-1"><Label className="text-xs font-semibold">Role</Label>
                     <Select value={newUserRole} onValueChange={setNewUserRole}><SelectTrigger className="rounded-xl text-xs"><SelectValue /></SelectTrigger>
-                      <SelectContent className="rounded-xl">{["owner","admin","manager","student"].map(r => <SelectItem key={r} value={r} className="text-xs">{r}</SelectItem>)}</SelectContent>
+                      <SelectContent className="rounded-xl">{(isOwner ? ["owner","admin","manager","editor","student"] : ["manager","editor","student"]).map(r => <SelectItem key={r} value={r} className="text-xs">{r}</SelectItem>)}</SelectContent>
                     </Select>
                   </div>
                 </div>
@@ -844,7 +792,7 @@ const Admin = () => {
         {activeTab === "colleges" && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <div><h2 className="text-2xl font-bold">Colleges Registry</h2><p className="text-xs text-muted-foreground">Full CRUD • Realtime sync • {colleges.length} records</p></div>
+              <div><h2 className="text-2xl font-bold">Colleges Registry</h2><p className="text-xs text-muted-foreground">Loaded registry • {colleges.length} records</p></div>
               <Button size="sm" variant="outline" onClick={() => downloadCSV(colleges.map(c => ({ id: c.id, name: c.name, location: c.location, courses: c.courses.join(";"), description: c.description, cutoffs: c.cutoffs })), "colleges")} className="rounded-full text-xs gap-1.5"><Download className="h-3.5 w-3.5" /> CSV</Button>
             </div>
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -886,7 +834,7 @@ const Admin = () => {
         {activeTab === "schools" && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <div><h2 className="text-2xl font-bold">Schools Registry</h2><p className="text-xs text-muted-foreground">Full CRUD • Realtime sync • {schools.length} records</p></div>
+              <div><h2 className="text-2xl font-bold">Schools Registry</h2><p className="text-xs text-muted-foreground">Loaded registry • {schools.length} records</p></div>
               <Button size="sm" variant="outline" onClick={() => downloadCSV(schools.map(s => ({ id: s.id, name: s.name, location: s.location, board: s.board, description: s.description, grade_11_cutoff: s.grade_11_cutoff })), "schools")} className="rounded-full text-xs gap-1.5"><Download className="h-3.5 w-3.5" /> CSV</Button>
             </div>
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -985,7 +933,7 @@ const Admin = () => {
         {activeTab === "assessments" && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <div><h2 className="text-2xl font-bold">Assessment Analytics</h2><p className="text-xs text-muted-foreground">career_history • Realtime • {careerHistory.length} records</p></div>
+              <div><h2 className="text-2xl font-bold">Assessment Analytics</h2><p className="text-xs text-muted-foreground">Most recent • {careerHistory.length} records</p></div>
               <div className="flex gap-2">
                 <Button size="sm" variant="outline" onClick={fetchCareerHistory} className="rounded-full text-xs gap-1.5"><RefreshCw className="h-3.5 w-3.5" /> Refresh</Button>
                 <Button size="sm" variant="outline" onClick={() => downloadCSV(careerHistory.map(h => ({ id: h.id, user: getUserName(h.user_id), education_level: h.education_level, top_recommendation: h.top_recommendation, top_match_percent: h.top_match_percent, created_at: h.created_at })), "assessments")} className="rounded-full text-xs gap-1.5"><Download className="h-3.5 w-3.5" /> CSV</Button>
@@ -1024,7 +972,7 @@ const Admin = () => {
         {activeTab === "shared" && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <div><h2 className="text-2xl font-bold">Shared Results</h2><p className="text-xs text-muted-foreground">shared_results • Realtime • {sharedResults.length} records</p></div>
+              <div><h2 className="text-2xl font-bold">Shared Results</h2><p className="text-xs text-muted-foreground">Most recent • {sharedResults.length} records</p></div>
               <div className="flex gap-2">
                 <Button size="sm" variant="outline" onClick={fetchSharedResults} className="rounded-full text-xs gap-1.5"><RefreshCw className="h-3.5 w-3.5" /> Refresh</Button>
                 <Button size="sm" variant="outline" onClick={() => downloadCSV(sharedResults.map(r => ({ id: r.id, slug: r.slug, user: getUserName(r.user_id), display_name: r.display_name, education_level: r.education_level, top_recommendation: r.top_recommendation, top_match_percent: r.top_match_percent, created_at: r.created_at })), "shared_results")} className="rounded-full text-xs gap-1.5"><Download className="h-3.5 w-3.5" /> CSV</Button>
@@ -1057,7 +1005,7 @@ const Admin = () => {
         {activeTab === "logs" && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <div><h2 className="text-2xl font-bold">Activity & Audit Logs</h2><p className="text-xs text-muted-foreground">Realtime • {activityLogs.length} activity + {auditLogs.length} audit entries</p></div>
+              <div><h2 className="text-2xl font-bold">Activity & Audit Logs</h2><p className="text-xs text-muted-foreground">Most recent • {activityLogs.length} activity + {auditLogs.length} audit entries</p></div>
               <div className="flex gap-2">
                 <Button size="sm" variant="outline" onClick={() => { fetchActivityLogs(); fetchAuditLogs(); }} className="rounded-full text-xs gap-1.5"><RefreshCw className="h-3.5 w-3.5" /> Refresh</Button>
                 <Button size="sm" variant="outline" onClick={() => downloadCSV([...activityLogs.map(l => ({ type: "activity", id: l.id, user: getUserName(l.user_id), action: l.action, details: JSON.stringify(l.details), created_at: l.created_at })), ...auditLogs.map(l => ({ type: "audit", id: l.id, user: getUserName(l.user_id), action: l.action, details: "", created_at: l.created_at }))], "logs")} className="rounded-full text-xs gap-1.5"><Download className="h-3.5 w-3.5" /> CSV</Button>
@@ -1162,7 +1110,7 @@ const Admin = () => {
         {activeTab === "export" && (
           <div className="space-y-4">
             <h2 className="text-2xl font-bold">Data Export Center</h2>
-            <p className="text-xs text-muted-foreground">Download platform data as CSV files for offline analysis and compliance.</p>
+            <p className="text-xs text-muted-foreground">Download the currently loaded records as CSV. User exports include the selected directory page; activity and assessments are bounded snapshots, not complete database backups.</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
               {[
                 { label: "Users Directory", count: users.length, icon: Users, color: "text-blue-500", fn: () => downloadCSV(users.map(u => ({ id: u.id, email: u.email, roles: u.roles.join(";"), created_at: u.created_at, suspended: u.is_suspended ? "yes" : "no" })), "users") },
@@ -1177,7 +1125,7 @@ const Admin = () => {
                     <item.icon className={`h-6 w-6 ${item.color}`} />
                     <div>
                       <p className="text-sm font-bold">{item.label}</p>
-                      <p className="text-[11px] text-muted-foreground">{item.count} records</p>
+                      <p className="text-[11px] text-muted-foreground">{item.count} loaded records</p>
                     </div>
                   </div>
                   <Button onClick={item.fn} variant="outline" className="w-full rounded-full text-xs gap-1.5">

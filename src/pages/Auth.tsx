@@ -88,7 +88,13 @@ const Auth = () => {
     const redirect = async () => {
       // A valid session is not the same as authorization to enter Studio.
       if (isAdminPortal) {
-        if (!user.email_confirmed_at) {
+        const { data: verified, error: verifyError } = await supabase.auth.getUser();
+        if (cancelled) return;
+        if (verifyError || !verified.user || verified.user.id !== user.id) {
+          toast({ title: "Session verification failed", description: "Sign in again to continue.", variant: "destructive" });
+          return;
+        }
+        if (!verified.user.email_confirmed_at) {
           if (!cancelled) toast({ title: "Email verification required", description: "Verify your email before opening Studio.", variant: "destructive" });
           return;
         }
@@ -122,10 +128,11 @@ const Auth = () => {
     }
     setLoading(true);
     try {
+      if (isAdminPortal && view === "signup") throw new Error("Studio access is invitation-only.");
       if (view === "login") {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) throw error;
-        toast({ title: "Welcome back ✨", description: "You've successfully signed in." });
+        if (!isAdminPortal) toast({ title: "Welcome back ✨", description: "You've successfully signed in." });
       } else {
         const { error } = await supabase.auth.signUp({
           email,
@@ -321,7 +328,7 @@ const Auth = () => {
           </motion.div>
 
           {/* Tab switcher (login / signup) */}
-          {view !== "forgot" && (
+          {view !== "forgot" && !isAdminPortal && (
             <div className="flex bg-muted/30 backdrop-blur-md rounded-xl p-1.5 border border-border/50 shadow-inner">
               {(["login", "signup"] as const).map((v) => (
                 <button
