@@ -52,7 +52,15 @@ assert(migration.includes('DROP POLICY IF EXISTS "Allow first owner or admin set
 assert(main.includes("initializeErrorTelemetry()"), "React errors should be forwarded to optional monitoring");
 assert(!serviceWorker.includes("cache.put(event.request"), "Never cache arbitrary page responses");
 
-assert(responseHeaders.includes("https://o4511879728070656.ingest.us.sentry.io"), "CSP must allow the Sentry US ingest endpoint");
+const csp = responseHeaders.split(/\r?\n/).find((line) => /^\s*Content-Security-Policy:/i.test(line));
+assert(csp, "Missing Content-Security-Policy header");
+const connectDirective = csp.split(";").map((part) => part.trim().split(/\s+/)).find((parts) => parts[0] === "connect-src");
+assert(connectDirective?.slice(1).some((source) => {
+  try {
+    const url = new URL(source);
+    return url.origin === "https://o4511879728070656.ingest.us.sentry.io" && url.pathname === "/" && !url.username && !url.password && !url.search && !url.hash;
+  } catch { return false; }
+}), "CSP must allow the exact Sentry US ingest origin in connect-src");
 assert(errorTelemetry.includes("VITE_SENTRY_DSN"), "Monitoring must be configured from an environment variable");
 assert(!errorTelemetry.includes("793a994e2b3e5eb5be34951eed1d91dc"), "Do not hardcode the Sentry DSN in tracked source");
 assert(portal.includes('const AdminNotFound = lazy('), "Studio must have a scoped 404 page");

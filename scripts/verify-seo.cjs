@@ -9,10 +9,13 @@ const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
 
 assert(locs.length > 10, "Sitemap contains too few URLs");
 assert.equal(locs.length, new Set(locs).size, "Sitemap contains duplicate URLs");
-assert(locs.includes("https://www.zertainity.in/quiz"), "Public quiz route missing");
+const publicOrigin = "https://www.zertainity.in";
+const parsedLocs = locs.map((url) => new URL(url));
+assert(parsedLocs.some((url) => url.origin === publicOrigin && url.pathname === "/quiz" && !url.username && !url.password && !url.search && !url.hash), "Public quiz route missing");
 for (const url of locs) {
   const parsed = new URL(url);
-  assert.equal(parsed.origin, "https://www.zertainity.in", "Unexpected sitemap origin");
+  assert.equal(parsed.origin, publicOrigin, "Unexpected sitemap origin");
+  assert(!parsed.username && !parsed.password, "Unexpected URL credentials");
   assert(!/^\/(?:admin|auth|dashboard|results|settings|reset-password)(?:\/|$)/.test(parsed.pathname), "Private sitemap route: " + url);
   assert(!/[?#]/.test(url), "Sitemap URLs must not contain queries or fragments");
 }

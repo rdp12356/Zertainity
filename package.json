@@ -78,7 +78,7 @@
     "jest-environment-jsdom": "^29.7.0",
     "postcss": "^8.5.6",
     "tailwindcss": "^3.4.17",
-    "terser": "^5.49.0",
+    "terser": "^5.51.3",
     "ts-jest": "^29.4.5",
     "ts-node": "^10.9.2",
     "typescript": "^5.8.3",
@@ -100,5 +100,12 @@
     "test": "jest --runInBand --no-cache --passWithNoTests"
   },
   "type": "module",
-  "version": "1.0.0"
+  "version": "1.0.0",
+  "overrides": {
+    "semver@6": "6.3.2",
+    "semver@7": "7.8.6",
+    "postcss-selector-parser@6": "6.1.5",
+    "glob": "14.0.6",
+    "minimatch@9": "11.0.10"
+  }
 }

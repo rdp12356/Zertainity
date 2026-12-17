@@ -8,6 +8,7 @@ async function get(path) {
     signal: AbortSignal.timeout(20000),
     headers: { "User-Agent": "Zertainity-production-release-smoke/1.0" },
   });
+  assert.equal(new URL(response.url).origin, origin, "Unexpected response origin");
   const text = await response.text();
   assert.equal(response.status, 200, path + " did not return HTTP 200 (got " + response.status + ")");
   assert(!/<title>Just a moment/i.test(text), path + " returned a Cloudflare bot challenge");
@@ -26,8 +27,14 @@ async function main() {
   const robots = await get("/robots.txt");
   assert(robots.text.includes("Sitemap: https://www.zertainity.in/sitemap.xml"), "Production robots.txt sitemap reference is wrong");
   const sitemap = await get("/sitemap.xml");
-  assert(sitemap.text.includes("https://www.zertainity.in/careers"), "Missing careers URLs in production sitemap");
-  assert(!sitemap.text.includes("<loc>https://www.zertainity.in/results</loc>"), "Private results are present in sitemap");
+  const sitemapUrls = [...sitemap.text.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => new URL(match[1]));
+  assert(sitemapUrls.length > 0, "Production sitemap has no URLs");
+  for (const url of sitemapUrls) {
+    assert.equal(url.origin, origin, "Unexpected sitemap origin");
+    assert(!url.username && !url.password && !url.search && !url.hash, "Unexpected sitemap URL credentials or parameters");
+    assert(!/^\/(?:admin|auth|dashboard|results|settings|reset-password)(?:\/|$)/.test(url.pathname), "Private route in production sitemap");
+  }
+  assert(sitemapUrls.some((url) => url.origin === origin && (url.pathname === "/careers" || url.pathname.startsWith("/careers/"))), "Missing careers URLs in production sitemap");
   for (const page of ["/careers", "/exams", "/about", "/contact", "/methodology", "/privacy-policy", "/terms-of-service", "/quiz"]) {
     await get(page);
   }
