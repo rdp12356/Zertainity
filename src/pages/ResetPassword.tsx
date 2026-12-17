@@ -75,8 +75,8 @@ const ResetPassword = () => {
       toast({ title: "Passwords don't match", variant: "destructive" });
       return;
     }
-    if (password.length < 6) {
-      toast({ title: "Password must be at least 6 characters", variant: "destructive" });
+    if (password.length < 12) {
+      toast({ title: "Password must be at least 12 characters", variant: "destructive" });
       return;
     }
     setLoading(true);
@@ -139,12 +139,12 @@ const ResetPassword = () => {
             <Input
               id="new-password"
               type="password"
-              placeholder="At least 6 characters"
+              placeholder="At least 12 characters"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
               disabled={loading || !validSession}
-              minLength={6}
+              minLength={12}
               className="z-input h-11 rounded-lg"
             />
           </div>
@@ -161,7 +161,7 @@ const ResetPassword = () => {
               onChange={(e) => setConfirm(e.target.value)}
               required
               disabled={loading || !validSession}
-              minLength={6}
+              minLength={12}
               className="z-input h-11 rounded-lg"
             />
           </div>
