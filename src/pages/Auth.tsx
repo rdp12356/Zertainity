@@ -32,7 +32,7 @@ const friendlyAuthError = (raw: string): string => {
 const getPasswordStrength = (pwd: string) => {
   if (!pwd) return { score: 0, label: "", color: "" };
   let score = 0;
-  if (pwd.length >= 8) score++;
+  if (pwd.length >= 12) score++;
   if (/[A-Z]/.test(pwd)) score++;
   if (/[0-9]/.test(pwd)) score++;
   if (/[^A-Za-z0-9]/.test(pwd)) score++;
@@ -116,6 +116,10 @@ const Auth = () => {
   /* -- Handlers -- */
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (view === "signup" && password.length < 12) {
+      toast({ title: "Password must be at least 12 characters", variant: "destructive" });
+      return;
+    }
     setLoading(true);
     try {
       if (view === "login") {
@@ -484,7 +488,7 @@ const Auth = () => {
                             onChange={(e) => setPassword(e.target.value)}
                             required
                             disabled={loading}
-                            minLength={6}
+                            minLength={view === "signup" ? 12 : undefined}
                             autoComplete={view === "login" ? "current-password" : "new-password"}
                             className="h-12 pr-12 bg-muted/20 border-border/50 focus:border-primary focus:ring-1 focus:ring-primary/30 transition-all shadow-sm rounded-xl text-lg tracking-widest placeholder:tracking-normal placeholder:text-sm"
                           />

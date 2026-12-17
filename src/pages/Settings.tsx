@@ -180,8 +180,8 @@ const Settings = () => {
   };
 
   const handlePasswordChange = async () => {
-    if (passwords.newPassword.length < 6) {
-      toast({ title: "Too short", description: "Password must be at least 6 characters.", variant: "destructive" });
+    if (passwords.newPassword.length < 12) {
+      toast({ title: "Too short", description: "Password must be at least 12 characters.", variant: "destructive" });
       return;
     }
     if (passwords.newPassword !== passwords.confirmPassword) {
@@ -915,7 +915,7 @@ const Settings = () => {
                 <Card className="border-border/40">
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2 text-lg"><KeyRound className="h-5 w-5" />Change Password</CardTitle>
-                    <CardDescription>Set a new password for your account. Must be at least 6 characters.</CardDescription>
+                    <CardDescription>Set a new password for your account. Must be at least 12 characters.</CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
                     {authProvider === "Google" ? (
