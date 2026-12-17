@@ -3,7 +3,7 @@
 
 
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { User } from "@supabase/supabase-js";
@@ -73,6 +73,7 @@ const extractStreams = (entry: CareerHistory): any[] => {
 };
 
 const Settings = () => {
+  const isStudio = window.location.hostname === "admin.zertainity.in";
   // page-level decorative curves
   const setCurves = useSetCurves();
   useEffect(() => {
@@ -86,6 +87,13 @@ const Settings = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [activeSection, setActiveSection] = useState<SettingsSection>("profile");
+  const [accountError, setAccountError] = useState("");
+  const [profileError, setProfileError] = useState(false);
+  const [historyError, setHistoryError] = useState(false);
+  const [historyCount, setHistoryCount] = useState<number | null>(null);
+  const [historyPage, setHistoryPage] = useState(0);
+  const [reload, setReload] = useState(0);
+  const historyRequest = useRef(0);
   const [history, setHistory] = useState<CareerHistory[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
@@ -96,10 +104,7 @@ const Settings = () => {
   const [compareMode, setCompareMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
-  const [notifications, setNotifications] = useState(() => {
-    try { return JSON.parse(localStorage.getItem("z_notif_prefs") || "{}"); }
-    catch { return {}; }
-  });
+  const [optionalCookies,setOptionalCookies]=useState(()=>{try{return localStorage.getItem("zertainity_optional_cookies")==="accepted";}catch{return false;}});
 
   const [profile, setProfile] = useState({
     display_name: "",
@@ -113,55 +118,61 @@ const Settings = () => {
   const pdfDownload = usePdfDownload();
   const pdfBatch = usePdfBatch<CareerHistory>();
 
-  const loadProfile = useCallback(async (userId: string) => {
+  const loadHistory = useCallback(async (uid: string, page: number) => {
+    const id = ++historyRequest.current;
+    setHistoryLoading(true); setHistoryError(false);
     try {
-      const { data } = await supabase.from("user_profiles").select("*").eq("id", userId).single();
-      if (data) {
-        setProfile({
-          display_name: (data as any).display_name || "",
-          phone_number: data.phone_number || "",
-          bio: data.bio || "",
-          location: data.location || "",
-          date_of_birth: data.date_of_birth || "",
-        });
-      }
-    } catch (err) { console.error("Error loading profile:", err); }
-    finally { setLoading(false); }
+      const { data, count, error } = await supabase.from("career_history").select("*", {count:"exact"}).eq("user_id", uid)
+        .order("created_at", {ascending:false}).order("id",{ascending:false}).range(page * 50, page * 50 + 49);
+      if (error) throw error;
+      if (id === historyRequest.current) { setHistory(data as CareerHistory[]); setHistoryCount(count); }
+    } catch { if (id === historyRequest.current) { setHistoryError(true); setHistory([]); setHistoryCount(null); } }
+    finally { if (id === historyRequest.current) setHistoryLoading(false); }
   }, []);
-
-  const loadRoles = useCallback(async (userId: string) => {
-    try {
-      const { data } = await supabase.from("user_roles").select("role").eq("user_id", userId);
-      if (data) setUserRoles(data.map((r: any) => r.role));
-    } catch (err) { console.error("Error loading roles:", err); }
-  }, []);
-
-  const loadHistory = useCallback(async (userId: string) => {
-    setHistoryLoading(true);
-    try {
-      const { data, error } = await supabase.from("career_history").select("*").eq("user_id", userId).order("created_at", { ascending: false });
-      if (!error && data) setHistory(data as CareerHistory[]);
-    } catch (err) { console.error("Error loading history:", err); }
-    finally { setHistoryLoading(false); }
-  }, []);
-
   useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!session?.user) { navigate("/auth"); return; }
-      setUser(session.user);
+    let cancelled = false, request = 0;
+    const load = async () => {
+      const id = ++request;
+      setLoading(true); setAccountError(""); setUser(null); setUserRoles([]); setProfileError(false);
+      setHistory([]); setHistoryCount(null); setHistoryPage(0); ++historyRequest.current;
+      try {
+        const { data: {session}, error } = await supabase.auth.getSession();
+        if (error) throw error;
+        if (!session) { if (!cancelled && request === id) navigate("/auth", {replace:true}); return; }
+        const { data: verified, error: verifyError } = await supabase.auth.getUser();
+        if (verifyError || !verified.user || verified.user.id !== session.user.id) throw verifyError || new Error("Session invalid");
+        const uid = verified.user.id;
+        const roles = await supabase.from("user_roles").select("role").eq("user_id",uid);
+        if (roles.error) throw roles.error;
+        if (cancelled || request !== id) return;
+        const names = (roles.data ?? []).map(row => row.role);
+        if (isStudio && (!verified.user.email_confirmed_at || !names.some(role => role === "owner" || role === "admin"))) {
+          setAccountError("Studio settings require a verified administrator account."); return;
+        }
+        setUser(verified.user); setUserRoles(names);
+        const {data,error:readError} = await supabase.from("user_profiles").select("display_name,phone_number,bio,location,date_of_birth").eq("id",uid).maybeSingle();
+        if (cancelled || request !== id) return;
+        setProfileError(Boolean(readError));
+        setProfile({display_name:data?.display_name || "",phone_number:data?.phone_number || "",bio:data?.bio || "",location:data?.location || "",date_of_birth:data?.date_of_birth || ""});
+      } catch { if (!cancelled && request === id) setAccountError("Could not verify your account. Retry or sign in again."); }
+      finally { if (!cancelled && request === id) setLoading(false); }
+    };
+    const {data:{subscription}} = supabase.auth.onAuthStateChange(event => {
+      if (event === "INITIAL_SESSION" || event === "TOKEN_REFRESHED") return;
+      ++request; ++historyRequest.current; setUser(null); setLoading(true);
+      window.setTimeout(() => { if (!cancelled) void load(); },0);
     });
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (!session?.user) { navigate("/auth"); return; }
-      setUser(session.user);
-      loadProfile(session.user.id);
-      loadHistory(session.user.id);
-      loadRoles(session.user.id);
-    });
-    return () => subscription.unsubscribe();
-  }, [navigate, loadProfile, loadHistory, loadRoles]);
+    void load();
+    return () => { cancelled = true; subscription.unsubscribe(); ++historyRequest.current; };
+  }, [navigate,isStudio,reload]);
+  useEffect(() => {
+    if (!user || loading || isStudio) return;
+    void loadHistory(user.id, historyPage);
+    return () => { ++historyRequest.current; };
+  }, [user,loading,isStudio,historyPage,loadHistory]);
 
   const handleSave = async () => {
-    if (!user) return;
+    if (!user || profileError) return;
     setSaving(true);
     try {
       const { error } = await supabase.from("user_profiles").upsert({
@@ -199,26 +210,31 @@ const Settings = () => {
     } finally { setChangingPassword(false); }
   };
 
-  const handleSignOut = async () => {
-    await supabase.auth.signOut();
-    navigate("/");
+  const handleSignOut = async (scope:"local"|"global"="local") => {
+    const {error}=await supabase.auth.signOut({scope});
+    if(error){toast({title:"Sign out failed",variant:"destructive"});return;}
+    navigate("/auth",{replace:true});
   };
 
-  const toggleNotif = (key: string) => {
-    const updated = { ...notifications, [key]: !notifications[key] };
-    setNotifications(updated);
-    localStorage.setItem("z_notif_prefs", JSON.stringify(updated));
-    toast({ title: "Preference saved" });
+  const setTrackingPreference = (enabled:boolean) => {
+    try { localStorage.setItem("zertainity_optional_cookies",enabled?"accepted":"rejected");setOptionalCookies(enabled);window.dispatchEvent(new Event("zertainity:tracking-consent"));toast({title:"Preference saved",description:"Applies to this browser and site."}); }
+    catch {toast({title:"Could not save preference",variant:"destructive"});}
   };
 
   const handleExportData = async () => {
     if (!user) return;
     setExporting(true);
     try {
-      const [{ data: prof }, { data: hist }] = await Promise.all([
-        supabase.from("user_profiles").select("*").eq("id", user.id).single(),
-        supabase.from("career_history").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
-      ]);
+      const {data:prof,error:profileExportError}=await supabase.from("user_profiles").select("*").eq("id",user.id).maybeSingle();
+      if(profileExportError)throw profileExportError;
+      const hist:CareerHistory[]=[];
+      for(let offset=0;;offset+=100){
+        const {data,error}=await supabase.from("career_history").select("*").eq("user_id",user.id).order("created_at",{ascending:false}).order("id",{ascending:false}).range(offset,offset+99);
+        if(error)throw error;
+        hist.push(...(data as CareerHistory[]));
+        if(data.length<100)break;
+        if(hist.length>=10000)throw new Error("Export too large for browser");
+      }
       const blob = new Blob([JSON.stringify({ profile: prof, career_history: hist, email: user.email, exported_at: new Date().toISOString() }, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a"); a.href = url; a.download = `zertainity-data-${Date.now()}.json`; a.click();
@@ -234,7 +250,7 @@ const Settings = () => {
     try {
       const { error } = await supabase.from("career_history").delete().eq("user_id", user.id);
       if (error) throw error;
-      setHistory([]);
+      setHistory([]); setHistoryCount(0); setHistoryPage(0);
       toast({ title: "History cleared", description: "All career assessments have been removed." });
     } catch { toast({ title: "Failed to clear", variant: "destructive" }); }
     finally { setClearingHistory(false); }
@@ -742,16 +758,17 @@ const Settings = () => {
 
   const memberSince = user?.created_at ? new Date(user.created_at).toLocaleDateString("en-IN", { month: "long", year: "numeric" }) : "";
   const lastSignIn = user?.last_sign_in_at ? new Date(user.last_sign_in_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
-  const authProvider = user?.app_metadata?.provider === "google" ? "Google" : "Email";
+  const providers = user?.identities?.map(identity => identity.provider) ?? [String(user?.app_metadata?.provider || "email")];
+  const authProvider = [...new Set(providers)].map(provider => provider === "github" ? "GitHub" : provider === "google" ? "Google" : provider === "email" ? "Email" : provider).join(", ");
   const initials = (profile.display_name || user?.email || "U").slice(0, 2).toUpperCase();
 
   const NAV_ITEMS: { key: SettingsSection; label: string; icon: React.ReactNode; desc: string }[] = [
     { key: "profile", label: "Profile", icon: <UserIcon className="h-4 w-4" />, desc: "Personal information" },
     { key: "security", label: "Security", icon: <Shield className="h-4 w-4" />, desc: "Password & sessions" },
     { key: "appearance", label: "Appearance", icon: <Palette className="h-4 w-4" />, desc: "Theme preferences" },
-    { key: "notifications", label: "Notifications", icon: <Bell className="h-4 w-4" />, desc: "Email preferences" },
+    { key: "notifications", label: "Privacy preferences", icon: <Bell className="h-4 w-4" />, desc: "Browser consent" },
     { key: "data", label: "Data & Privacy", icon: <FileText className="h-4 w-4" />, desc: "Export & manage data" },
-    { key: "history", label: "Career History", icon: <History className="h-4 w-4" />, desc: `${history.length} assessment${history.length !== 1 ? "s" : ""}` },
+    { key: "history", label: "Career History", icon: <History className="h-4 w-4" />, desc: historyCount == null ? "Saved results" : `${historyCount} assessments` },
     { key: "about", label: "About", icon: <Info className="h-4 w-4" />, desc: "Platform info" },
   ];
 
@@ -766,6 +783,7 @@ const Settings = () => {
     );
   }
 
+  if (!user || accountError) return <main className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center"><AlertTriangle className="h-8 w-8 text-amber-500" /><h1 className="text-xl font-semibold">Settings unavailable</h1><p className="text-sm text-muted-foreground">{accountError || "Please sign in."}</p><Button onClick={() => setReload(n=>n+1)}>Retry</Button><Button variant="outline" onClick={async()=>{ await supabase.auth.signOut({scope:"local"}); navigate("/auth",{replace:true}); }}>Sign in again</Button></main>;
   return (
     <div className="min-h-screen bg-background relative">
       <SEO title="Account Settings" description="Manage your Zertainity account, preferences, and history." canonical="/settings" noindex />
@@ -774,18 +792,18 @@ const Settings = () => {
       <header className="border-b border-border/40 bg-card/80 sticky top-0 z-50 backdrop-blur-xl">
         <div className="container mx-auto px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <Button variant="ghost" size="icon" onClick={() => navigate("/")}><ArrowLeft className="h-5 w-5" /></Button>
-            <h1 className="text-lg font-semibold text-foreground">Settings</h1>
+            <Button variant="ghost" size="icon" aria-label="Back" onClick={() => navigate(isStudio ? "/" : "/dashboard")}><ArrowLeft className="h-5 w-5" /></Button>
+            <h1 className="text-lg font-semibold text-foreground">{isStudio ? "Studio account settings" : "Account settings"}</h1>
           </div>
-          <Button variant="outline" size="sm" onClick={handleSignOut} className="rounded-full text-destructive hover:text-destructive">
+          <Button variant="outline" size="sm" onClick={()=>void handleSignOut()} className="rounded-full text-destructive hover:text-destructive">
             <LogOut className="h-4 w-4 mr-2" />Sign Out
           </Button>
         </div>
       </header>
 
-      <div className="container mx-auto px-6 py-8 max-w-4xl">
+      <div className="container mx-auto px-6 py-8 max-w-6xl">
         {/* Profile Summary Banner */}
-        <div className="mb-8 flex items-center gap-5">
+        <div className="mb-5 flex items-center gap-5 rounded-3xl border border-border/60 bg-card p-5 sm:p-7">
           <div className="h-16 w-16 rounded-full bg-primary/10 border-2 border-primary/20 flex items-center justify-center shrink-0">
             <span className="text-xl font-bold text-primary">{initials}</span>
           </div>
@@ -807,14 +825,19 @@ const Settings = () => {
           </div>
         </div>
 
+        <div className="mb-8 grid gap-3 sm:grid-cols-3">
+          <button onClick={() => setActiveSection("security")} className="rounded-2xl border border-border/60 bg-card p-4 text-left hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary"><Shield className="mb-2 h-5 w-5 text-primary"/><p className="text-xs text-muted-foreground">Email status</p><p className="font-semibold">{user.email_confirmed_at ? "Verified" : "Verification pending"}</p><p className="mt-1 text-xs text-muted-foreground">{authProvider} sign-in · Manage security</p></button>
+          <button onClick={() => setActiveSection("profile")} className="rounded-2xl border border-border/60 bg-card p-4 text-left hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary"><UserIcon className="mb-2 h-5 w-5 text-primary"/><p className="text-xs text-muted-foreground">Your profile</p><p className="font-semibold">{profileError ? "Unavailable" : profile.display_name ? "Name set" : "Add your name"}</p><p className="mt-1 text-xs text-muted-foreground">Manage personal information</p></button>
+          <button onClick={() => setActiveSection(isStudio ? "data" : "history")} className="rounded-2xl border border-border/60 bg-card p-4 text-left hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary"><History className="mb-2 h-5 w-5 text-primary"/><p className="text-xs text-muted-foreground">{isStudio ? "Account data" : "Saved assessments"}</p><p className="font-semibold">{isStudio ? "Export personal data" : historyCount == null ? "—" : historyCount.toLocaleString("en-IN")}</p><p className="mt-1 text-xs text-muted-foreground">{isStudio ? "Privacy and downloads" : "Review your progress"}</p></button>
+        </div>
         {/* Two-column layout */}
         <div className="flex flex-col md:flex-row gap-6">
           {/* Sidebar Nav */}
           <nav className="md:w-56 shrink-0 space-y-1">
-            {NAV_ITEMS.map((item) => (
+            {NAV_ITEMS.filter(item => !isStudio || item.key !== "history").map((item) => (
               <button
                 key={item.key}
-                onClick={() => setActiveSection(item.key)}
+                aria-current={activeSection === item.key ? "page" : undefined} onClick={() => setActiveSection(item.key)}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors ${
                   activeSection === item.key
                     ? "bg-primary/10 text-primary font-medium"
@@ -839,7 +862,7 @@ const Settings = () => {
                 <Card className="border-border/40">
                   <CardHeader>
                     <CardTitle className="text-lg">Personal Information</CardTitle>
-                    <CardDescription>Update your profile details visible across the platform.</CardDescription>
+                    <CardDescription>Update your personal information.</CardDescription>{profileError && <p role="alert" className="text-sm text-destructive">Profile could not load. <button className="underline" onClick={()=>setReload(n=>n+1)}>Retry</button> before saving.</p>}
                   </CardHeader>
                   <CardContent className="space-y-5">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -868,7 +891,7 @@ const Settings = () => {
                     </div>
                     <Separator />
                     <div className="flex justify-end">
-                      <Button onClick={handleSave} disabled={saving} className="rounded-full px-8">
+                      <Button onClick={handleSave} disabled={saving || profileError} className="rounded-full px-8">
                         {saving ? "Saving..." : "Save Changes"}
                       </Button>
                     </div>
@@ -918,12 +941,12 @@ const Settings = () => {
                     <CardDescription>Set a new password for your account. Must be at least 12 characters.</CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    {authProvider === "Google" ? (
+                    {!providers.includes("email") ? (
                       <div className="flex items-start gap-3 rounded-lg bg-muted/50 border border-border/40 p-4">
                         <Shield className="h-5 w-5 text-muted-foreground mt-0.5 shrink-0" />
                         <div>
-                          <p className="text-sm font-medium">Managed by Google</p>
-                          <p className="text-xs text-muted-foreground mt-0.5">Your account uses Google OAuth. Password is managed through your Google account settings.</p>
+                          <p className="text-sm font-medium">Managed by your sign-in provider</p>
+                          <p className="text-xs text-muted-foreground mt-0.5">Manage the password and security of your external sign-in provider.</p>
                         </div>
                       </div>
                     ) : (
@@ -956,9 +979,9 @@ const Settings = () => {
                     <div className="flex items-center justify-between rounded-lg border border-destructive/20 bg-destructive/5 p-4">
                       <div>
                         <p className="text-sm font-medium">Sign out of all devices</p>
-                        <p className="text-xs text-muted-foreground mt-0.5">This will end all active sessions including this one.</p>
+                        <p className="text-xs text-muted-foreground mt-0.5">Revokes refresh sessions on all devices. Existing access tokens expire according to the configured lifetime.</p>
                       </div>
-                      <Button variant="destructive" size="sm" className="rounded-full shrink-0" onClick={handleSignOut}>
+                      <Button variant="destructive" size="sm" className="rounded-full shrink-0" onClick={()=>{if(confirm("Sign out of sessions on all devices?"))void handleSignOut("global");}}>
                         Sign Out
                       </Button>
                     </div>
@@ -989,26 +1012,8 @@ const Settings = () => {
             {/* -- NOTIFICATIONS -- */}
             {activeSection === "notifications" && (
               <Card className="border-border/40">
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-lg"><BellRing className="h-5 w-5" />Email Notifications</CardTitle>
-                  <CardDescription>Choose which emails you'd like to receive from Zertainity.</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-1">
-                  {[
-                    { key: "assessment_results", label: "Assessment Results", desc: "Get a copy of your career results via email" },
-                    { key: "product_updates", label: "Product Updates", desc: "New features, career tools, and platform improvements" },
-                    { key: "career_tips", label: "Career Tips & Resources", desc: "Weekly curated articles and guidance for students" },
-                    { key: "account_activity", label: "Account Activity", desc: "Security alerts and sign-in notifications" },
-                  ].map((item) => (
-                    <div key={item.key} className="flex items-center justify-between rounded-lg p-3 hover:bg-muted/30 transition-colors">
-                      <div>
-                        <p className="text-sm font-medium">{item.label}</p>
-                        <p className="text-xs text-muted-foreground mt-0.5">{item.desc}</p>
-                      </div>
-                      <Switch checked={notifications[item.key] !== false} onCheckedChange={() => toggleNotif(item.key)} />
-                    </div>
-                  ))}
-                </CardContent>
+                <CardHeader><CardTitle className="flex items-center gap-2 text-lg"><BellRing className="h-5 w-5"/>Privacy preferences</CardTitle><CardDescription>Control optional browser tracking on this site and device.</CardDescription></CardHeader>
+                <CardContent className="space-y-4"><div className="flex items-center justify-between gap-4 rounded-lg border border-border/40 p-4"><div><p className="font-medium text-sm">Optional cookies and measurement</p><p className="text-xs text-muted-foreground">Allow optional analytics and ads on eligible public pages.</p></div><Switch aria-label="Allow optional tracking" checked={optionalCookies} onCheckedChange={setTrackingPreference}/></div><p className="text-xs text-muted-foreground">Account verification, recovery, and security messages are handled by your authentication provider. Marketing email delivery is not configured here.</p></CardContent>
               </Card>
             )}
 
@@ -1042,9 +1047,9 @@ const Settings = () => {
                     <div className="flex items-center justify-between rounded-lg border border-destructive/20 bg-destructive/5 p-4">
                       <div>
                         <p className="text-sm font-medium">Clear career history</p>
-                        <p className="text-xs text-muted-foreground mt-0.5">{history.length} assessment{history.length !== 1 ? "s" : ""} will be permanently deleted.</p>
+                        <p className="text-xs text-muted-foreground mt-0.5">All saved assessments belonging to this account will be permanently deleted.</p>
                       </div>
-                      <Button variant="destructive" size="sm" className="rounded-full shrink-0" onClick={handleClearHistory} disabled={clearingHistory || history.length === 0}>
+                      <Button variant="destructive" size="sm" className="rounded-full shrink-0" onClick={handleClearHistory} disabled={clearingHistory || historyCount === 0}>
                         <Trash2 className="h-4 w-4 mr-1.5" />{clearingHistory ? "Clearing..." : "Clear All"}
                       </Button>
                     </div>
@@ -1062,8 +1067,8 @@ const Settings = () => {
                       <p>• Assessment data is used solely to provide personalized career recommendations.</p>
                     </div>
                     <div className="flex gap-3 pt-2">
-                      <a href="/privacy-policy" className="text-xs text-primary hover:underline flex items-center gap-1"><ExternalLink className="h-3 w-3" />Privacy Policy</a>
-                      <a href="/terms-of-service" className="text-xs text-primary hover:underline flex items-center gap-1"><ExternalLink className="h-3 w-3" />Terms of Service</a>
+                      <a href="https://www.zertainity.in/privacy-policy" className="text-xs text-primary hover:underline flex items-center gap-1"><ExternalLink className="h-3 w-3" />Privacy Policy</a>
+                      <a href="https://www.zertainity.in/terms-of-service" className="text-xs text-primary hover:underline flex items-center gap-1"><ExternalLink className="h-3 w-3" />Terms of Service</a>
                     </div>
                   </CardContent>
                 </Card>
@@ -1079,7 +1084,7 @@ const Settings = () => {
                     <p className="text-sm text-muted-foreground">
                       {compareMode
                         ? `Select 2 assessments to compare (${selectedIds.length} of 2)`
-                        : `${history.length} assessment${history.length !== 1 ? "s" : ""} completed`}
+                        : historyCount == null ? "Assessment count unavailable" : `${historyCount} assessments completed`}
                     </p>
                   </div>
                   <div className="flex items-center gap-2 flex-wrap">
@@ -1144,7 +1149,7 @@ const Settings = () => {
                               Downloading {pdfBatch.completed + pdfBatch.failed}/{pdfBatch.total}...
                             </>
                           ) : (
-                            `Download all (${history.length})`
+                            `Download page (${history.length})`
                           )}
                         </Button>
                         <Button variant="outline" size="sm" className="rounded-full" onClick={() => navigate("/education-level")}>
@@ -1155,7 +1160,7 @@ const Settings = () => {
                   </div>
                 </div>
 
-                {historyLoading ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground"><span>Page {historyPage+1} · up to 50 results</span><div className="flex gap-2"><Button size="sm" variant="outline" disabled={historyLoading || historyPage === 0} onClick={()=>{exitCompareMode();setHistoryPage(p=>p-1);}}>Previous</Button><Button size="sm" variant="outline" disabled={historyLoading || historyCount == null || (historyPage+1)*50 >= historyCount} onClick={()=>{exitCompareMode();setHistoryPage(p=>p+1);}}>Next</Button></div></div>{historyError ? <p role="alert" className="text-destructive text-sm">History unavailable. <button className="underline" onClick={()=>void loadHistory(user.id,historyPage)}>Retry</button></p> : historyLoading ? (
                   <div className="flex justify-center py-12"><div className="h-6 w-6 border-2 border-primary border-t-transparent rounded-full animate-spin" /></div>
                 ) : history.length === 0 ? (
                   <Card className="border-border/40 border-dashed">

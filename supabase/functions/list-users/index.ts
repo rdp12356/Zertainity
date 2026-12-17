@@ -21,7 +21,7 @@ Deno.serve(async (req) => {
 
     const token = authHeader.replace('Bearer ', '');
     const { data: { user }, error: userError } = await supabaseAdmin.auth.getUser(token);
-    if (userError || !user) {
+    if (userError || !user || !user.email_confirmed_at) {
       return new Response(JSON.stringify({ error: 'Invalid authentication token' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 });
     }
 
@@ -35,16 +35,27 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: 'Only admins and owners can view users' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 403 });
     }
 
-    const [usersResult, profilesResult, suspendedResult, rolesResult] = await Promise.all([
-      supabaseAdmin.auth.admin.listUsers(),
-      supabaseAdmin.from('user_profiles').select('*'),
-      supabaseAdmin.from('suspended_users').select('user_id'),
-      supabaseAdmin.from('user_roles').select('user_id, role'),
+    let page = 1;
+    try {
+      const payload = await req.json();
+      if (payload?.page !== undefined) {
+        if (!Number.isSafeInteger(payload.page) || payload.page < 1 || payload.page > 100000) {
+          return new Response(JSON.stringify({error:"Invalid page"}),{headers:{...corsHeaders,"Content-Type":"application/json"},status:400});
+        }
+        page=payload.page;
+      }
+    } catch { /* Legacy clients send no body. */ }
+    const perPage=50;
+    const usersResult=await supabaseAdmin.auth.admin.listUsers({page,perPage});
+    if(usersResult.error) return new Response(JSON.stringify({error:"Failed to fetch auth users"}),{headers:{...corsHeaders,"Content-Type":"application/json"},status:500});
+    const ids=usersResult.data.users.map(u=>u.id);
+    if(!ids.length) return new Response(JSON.stringify({users:[],page,has_next:false}),{headers:{...corsHeaders,"Content-Type":"application/json"},status:200});
+    const [profilesResult,suspendedResult,rolesResult]=await Promise.all([
+      supabaseAdmin.from("user_profiles").select("id,display_name,bio,phone_number,location").in("id",ids),
+      supabaseAdmin.from("suspended_users").select("user_id").in("user_id",ids),
+      supabaseAdmin.from("user_roles").select("user_id,role").in("user_id",ids)
     ]);
-
-    if (usersResult.error) {
-      return new Response(JSON.stringify({ error: 'Failed to fetch auth users' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 });
-    }
+    if(profilesResult.error||suspendedResult.error||rolesResult.error) return new Response(JSON.stringify({error:"Failed to load directory metadata"}),{headers:{...corsHeaders,"Content-Type":"application/json"},status:500});
 
     const profilesMap = new Map((profilesResult.data || []).map((profile: any) => [profile.id, profile]));
     const suspendedSet = new Set((suspendedResult.data || []).map((row: any) => row.user_id));
@@ -68,7 +79,7 @@ Deno.serve(async (req) => {
       is_suspended: suspendedSet.has(authUser.id),
     }));
 
-    return new Response(JSON.stringify({ users }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 });
+    return new Response(JSON.stringify({ users, page, has_next: users.length === perPage }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 });
   } catch (error) {
     console.error('Unexpected error:', error);
     return new Response(JSON.stringify({ error: 'Internal server error' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 });

@@ -270,6 +270,7 @@ const AppShell = () => {
               <Route path="/auth" element={<Auth />} />
               <Route path="/reset-password" element={<ResetPassword />} />
               <Route path="/dashboard" element={<Navigate to="/" replace />} />
+              <Route path="/settings" element={<Settings />} />
               <Route path="/" element={<Admin />} />
               <Route path="/admin" element={<Admin />} />
               {STUDIO_SECTION_IDS.map(section => <Route key={section} path={"/" + section} element={<Admin />} />)}
