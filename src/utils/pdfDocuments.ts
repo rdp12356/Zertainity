@@ -41,9 +41,11 @@ const scripts: [RegExp, string][] = [
 ];
 
 function runs(value: unknown): ContentText["text"] {
-  const text = String(value ?? "—").normalize("NFC").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
+  const text = String(value ?? "—").normalize("NFC");
   const parts: { text: string; font?: string }[] = [];
   for (const char of text) {
+    const code = char.charCodeAt(0);
+    if ((code < 32 && code !== 9 && code !== 10 && code !== 13) || code === 127) continue;
     const last = parts[parts.length - 1];
     const font = /[\p{Mark}\u200c\u200d]/u.test(char) && last ? last.font : scripts.find(([pattern]) => pattern.test(char))?.[1];
     if (last && last.font === font) last.text += char;

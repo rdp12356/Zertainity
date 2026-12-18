@@ -41,7 +41,7 @@ async function download(request: PdfRequest, filename: string, onStage?: (stage:
   const url = URL.createObjectURL(new Blob([buffer], { type: "application/pdf" }));
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = filename.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_");
+  anchor.download = Array.from(filename.replace(/[\\/:*?"<>|]/g, "_"), char => char.charCodeAt(0) < 32 ? "_" : char).join("");
   document.body.appendChild(anchor);
   try { anchor.click(); }
   finally {
