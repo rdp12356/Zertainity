@@ -459,6 +459,28 @@ export type Database = {
         }
         Relationships: []
       }
+      site_maintenance: {
+        Row: {
+          enabled: boolean
+          id: number
+          revision: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          enabled?: boolean
+          id?: number
+          revision?: number
+          updated_at?: string
+        }
+        Update: {
+          enabled?: boolean
+          id?: number
+          revision?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       site_settings: {
         Row: {
           key: string
@@ -640,6 +662,10 @@ export type Database = {
       }
     }
     Functions: {
+      set_site_maintenance: {
+        Args: { p_enabled: boolean; p_expected_revision: number }
+        Returns: Json
+      }
       get_shared_result_by_slug: {
         Args: { p_slug: string }
         Returns: {
