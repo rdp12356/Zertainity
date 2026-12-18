@@ -580,7 +580,7 @@ const Results = () => {
                     <div className="rounded-xl border border-border/60 bg-muted/20 p-3 space-y-1">
                       <span className="font-bold text-primary block">1. INPUTS</span>
                       <p className="text-muted-foreground">
-                        {analysis.academic_analysis?.subject_count ?? 0} Subjects ({analysis.academic_analysis?.overall_percentage ?? 0}%) + RIASEC {analysis.riasec_profile?.code || "Profile"}
+                        {analysis.subject_analysis?.length ?? 0} Subjects ({analysis.academic_analysis?.overall_percentage ?? 0}%) + RIASEC {analysis.riasec_profile?.code || "Profile"}
                       </p>
                     </div>
                     <div className="rounded-xl border border-border/60 bg-muted/20 p-3 space-y-1">
@@ -1099,3 +1099,4 @@ const Results = () => {
 };
 
 export default Results;
+

@@ -156,13 +156,14 @@ function base(font: string, info: TDocumentInformation, dateString: string, cont
   };
 }
 
-export function buildAssessmentDocument(analysis: AnalysisResult, meta: ReportMetadata = {}): TDocumentDefinitions {
+export function buildAssessmentDocument(analysis: AnalysisResult, meta: ReportMetadata = {}, logo?: string): TDocumentDefinitions {
   const name = meta.studentName || analysis.student_summary?.name || "Student";
   const stage = meta.stageLabel || (analysis.student_summary?.grade ? `Class ${analysis.student_summary.grade}` : "Class Guidance");
   const board = (meta.board || analysis.student_summary?.board || "CBSE").toUpperCase();
   const date = meta.dateString || new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
   const content: Content[] = [
     { columns: [
+      ...(logo ? [{ image: logo, width: 34 } as Content] : []),
       { width: "*", stack: [line("ZERTAINITY", { fontSize: 24, bold: true, color: teal }), line(`Authoritative Academic & Career Analysis Report · v${analysis.algorithm_version}`, { fontSize: 10, color: muted, margin: [0, 4, 0, 0] })] },
       { width: 175, stack: [detail("Student", name), detail("Curriculum", `${stage} · ${board}`), detail("Generated", date)], alignment: "right" },
     ], columnGap: 12, margin: [0, 0, 0, 10] },

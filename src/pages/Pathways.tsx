@@ -82,7 +82,7 @@ const resolveCareerKey = (incoming: string): string | null => {
 const Pathways = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const incomingCareer: string | undefined = location.state?.career;
+  const incomingCareer: string | undefined = new URLSearchParams(location.search).get("career") || location.state?.career;
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCareer, setSelectedCareer] = useState<string | null>(
@@ -105,6 +105,7 @@ const Pathways = () => {
 
   const handleSelectCareer = (careerName: string) => {
     setSelectedCareer(careerName);
+    navigate("/pathways?career=" + encodeURIComponent(careerName), { replace: true });
     setSelectedExamLabel(null);
     setSidebarOpen(false);
   };
@@ -149,12 +150,12 @@ const Pathways = () => {
       <SEO 
         title={selected ? `${selected.title} Career Path` : "Career Pathways for Indian Students"}
         description={selected ? `Step-by-step career path for ${selected.title} in India — required subjects, entrance exams, top colleges, and expected salary range.` : "Step-by-step career pathways for Indian students — required subjects, key entrance exams, top colleges, and salary outlook for 100+ careers."}
-        canonical={selected ? `/pathways#${selected.id}` : "/pathways"}
+        canonical={selected ? `/pathways?career=${encodeURIComponent(selectedCareer || selected.title)}` : "/pathways"}
         keywords="career pathways India, career roadmap, how to become engineer, how to become doctor, career path after 12th, exam to become CA, IAS roadmap, career planning India"
         breadcrumbs={[
           { name: "Home", path: "/" },
           { name: "Pathways", path: "/pathways" },
-          ...(selected ? [{ name: selected.title, path: `/pathways#${selected.id}` }] : []),
+          ...(selected ? [{ name: selected.title, path: `/pathways?career=${encodeURIComponent(selectedCareer || selected.title)}` }] : []),
         ]}
         ogType={selected ? "article" : "website"}
         jsonLd={
@@ -573,3 +574,4 @@ const Pathways = () => {
 
 
 export default Pathways;
+
