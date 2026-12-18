@@ -114,7 +114,7 @@ function base(font: string, info: TDocumentInformation, dateString: string, cont
     pageSize: "A4", pageMargins: [42, 38, 42, 52], info, compress: true,
     defaultStyle: { font, fontSize: 10, color: dark, lineHeight: 1.15 },
     content,
-    footer: (page, pages) => ({
+    footer: (page, pages): Content => ({
       stack: [
         { canvas: [{ type: "line", x1: 0, x2: pageWidth, y1: 0, y2: 0, lineWidth: 0.6, lineColor: border }] },
         { columns: [line("Zertainity  ·  " + dateString, { fontSize: 8, color: muted }), line(`Page ${page} of ${pages}`, { fontSize: 8, color: muted, alignment: "right" })], margin: [0, 7, 0, 0] },
