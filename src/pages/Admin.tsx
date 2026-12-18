@@ -606,7 +606,7 @@ const Admin = () => {
             This control console is limited to authorized Zertainity administrators. Your access could not be verified.
           </p>
         </div>
-        <Button size="sm" className="rounded-full" onClick={async () => { if (user) await supabase.auth.signOut({ scope: "local" }); navigate("/auth"); }}>Sign in to admin console</Button>
+        <Button size="sm" className="rounded-full" onClick={async () => { if (user) await supabase.auth.signOut({ scope: "local" }); window.location.replace("/auth"); }}>Sign in to admin console</Button>
         <a className="text-sm text-primary underline-offset-4 hover:underline" href="https://www.zertainity.in/">Back to Zertainity</a>
       </div>
     );
@@ -641,7 +641,7 @@ const Admin = () => {
             </div>
             <Button variant="outline" size="sm" className="rounded-full text-xs" onClick={() => navigate("/settings")}><SettingsIcon className="mr-1.5 h-3.5 w-3.5" /> Settings</Button>
             <a href="https://www.zertainity.in/" className="inline-flex items-center rounded-full border border-border px-4 py-2 text-xs font-semibold transition-colors hover:bg-muted">Main Site ↗</a>
-            <Button variant="outline" size="sm" className="rounded-full text-xs" onClick={async () => { await supabase.auth.signOut(); navigate("/auth"); }}><LogOut className="mr-1.5 h-3.5 w-3.5" /> Sign out</Button>
+            <Button variant="outline" size="sm" className="rounded-full text-xs" onClick={async () => { await supabase.auth.signOut(); window.location.replace("/auth"); }}><LogOut className="mr-1.5 h-3.5 w-3.5" /> Sign out</Button>
           </div>
         </div>
       </header>
