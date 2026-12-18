@@ -104,6 +104,7 @@ const Settings = () => {
   const [history, setHistory] = useState<CareerHistory[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
+  const [linkingGitHub, setLinkingGitHub] = useState(false);
   const [passwords, setPasswords] = useState({ newPassword: "", confirmPassword: "" });
   const [userRoles, setUserRoles] = useState<string[]>([]);
   const [exporting, setExporting] = useState(false);
@@ -203,6 +204,35 @@ const Settings = () => {
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to save", variant: "destructive" });
     } finally { setSaving(false); }
+  };
+
+  const handleLinkGitHub = async () => {
+    if (!isStudio || !user?.email_confirmed_at || !userRoles.includes("owner") || linkingGitHub) return;
+    if (!window.confirm("Link the GitHub account you are about to authorize to this existing owner account? It will be able to sign in with your owner privileges.")) return;
+    setLinkingGitHub(true);
+    try {
+      // Revalidate the current authenticated identity and role; never infer access from GitHub metadata.
+      const { data: verified, error: verifyError } = await supabase.auth.getUser();
+      if (verifyError || !verified.user || verified.user.id !== user.id || !verified.user.email_confirmed_at) {
+        throw new Error("Verified owner session required");
+      }
+      const roles = await supabase.from("user_roles").select("role").eq("user_id", verified.user.id).eq("role", "owner").limit(1);
+      if (roles.error || !roles.data?.length) throw new Error("Owner role required");
+      if (verified.user.identities?.some(identity => identity.provider === "github")) {
+        setUser(verified.user);
+        return;
+      }
+      // Supabase performs authenticated OAuth identity linking; signInWithOAuth would create/switch accounts.
+      const { error } = await supabase.auth.linkIdentity({
+        provider: "github",
+        options: { redirectTo: "https://admin.zertainity.in/" },
+      });
+      if (error) throw error;
+    } catch {
+      toast({ title: "GitHub linking unavailable", description: "Check your verified owner session and contact support if linking is not enabled.", variant: "destructive" });
+    } finally {
+      setLinkingGitHub(false);
+    }
   };
 
   const handlePasswordChange = async () => {
@@ -572,6 +602,23 @@ const Settings = () => {
                     )}
                   </CardContent>
                 </Card>
+
+                {isStudio && user.email_confirmed_at && userRoles.includes("owner") && (
+                  <Card className="border-border/40">
+                    <CardHeader>
+                      <CardTitle className="flex items-center gap-2 text-lg"><Shield className="h-5 w-5" />Connected sign-in</CardTitle>
+                      <CardDescription>Link GitHub to your existing verified owner account. Your owner role and account data remain unchanged.</CardDescription>
+                    </CardHeader>
+                    <CardContent className="flex flex-wrap items-center justify-between gap-3">
+                      <span className="text-sm font-medium">GitHub {providers.includes("github") ? "connected" : "not connected"}</span>
+                      {providers.includes("github") ? <Badge variant="secondary">Connected</Badge> : (
+                        <Button variant="outline" disabled={linkingGitHub} onClick={() => void handleLinkGitHub()}>
+                          {linkingGitHub ? "Opening GitHub…" : "Link GitHub"}
+                        </Button>
+                      )}
+                    </CardContent>
+                  </Card>
+                )}
 
                 <Card className="border-border/40">
                   <CardHeader>
