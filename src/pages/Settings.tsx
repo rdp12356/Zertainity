@@ -32,6 +32,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { usePdfDownload, type PdfStage } from "@/hooks/usePdfDownload";
 import { usePdfBatch } from "@/hooks/usePdfBatch";
+import { downloadHistoryReportPdf } from "@/utils/pdfGenerator";
+import { prepareHistoryReport } from "@/utils/historyReport";
+import { withHistoryDeadline } from "@/utils/historyRequest";
 import { supabase } from "@/integrations/supabase/client";
 
 import { computeStreamsFromCareers } from "./SharedResult";
@@ -52,23 +55,6 @@ type SettingsSection = "profile" | "security" | "appearance" | "notifications" |
 const extractRecs = (data: any): any[] => {
   if (Array.isArray(data)) return data;
   if (data && typeof data === 'object' && Array.isArray(data.careers)) return data.careers;
-  return [];
-};
-
-/** Extract strengths text from all_recommendations (new format stores it as _strengths) */
-const extractStrengths = (entry: CareerHistory): string => {
-  if (entry.strengths) return entry.strengths;
-  if (entry.all_recommendations && typeof entry.all_recommendations === 'object' && !Array.isArray(entry.all_recommendations)) {
-    return (entry.all_recommendations as any)._strengths || '';
-  }
-  return '';
-};
-
-/** Extract stream recommendations for after-10th (new format stores as _streams) */
-const extractStreams = (entry: CareerHistory): any[] => {
-  if (entry.all_recommendations && typeof entry.all_recommendations === 'object' && !Array.isArray(entry.all_recommendations)) {
-    return (entry.all_recommendations as any)._streams || [];
-  }
   return [];
 };
 
@@ -94,6 +80,7 @@ const Settings = () => {
   const [historyPage, setHistoryPage] = useState(0);
   const [reload, setReload] = useState(0);
   const historyRequest = useRef(0);
+  const historyAbort = useRef<AbortController | null>(null);
   const [history, setHistory] = useState<CareerHistory[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
@@ -120,21 +107,29 @@ const Settings = () => {
 
   const loadHistory = useCallback(async (uid: string, page: number) => {
     const id = ++historyRequest.current;
-    setHistoryLoading(true); setHistoryError(false);
+    historyAbort.current?.abort();
+    const controller = new AbortController();
+    historyAbort.current = controller;
+    setHistoryLoading(true);
+    setHistoryError(false);
     try {
-      const { data, count, error } = await supabase.from("career_history").select("*", {count:"exact"}).eq("user_id", uid)
-        .order("created_at", {ascending:false}).order("id",{ascending:false}).range(page * 50, page * 50 + 49);
+      const query = supabase.from("career_history").select("id,education_level,top_recommendation,top_match_percent,all_recommendations,created_at", {count:"exact"}).eq("user_id", uid)
+        .order("created_at", {ascending:false}).order("id",{ascending:false}).range(page * 50, page * 50 + 49).abortSignal(controller.signal);
+      const { data, count, error } = await withHistoryDeadline(query, controller);
       if (error) throw error;
-      if (id === historyRequest.current) { setHistory(data as CareerHistory[]); setHistoryCount(count); }
+      if (id === historyRequest.current) { setHistory((data ?? []) as CareerHistory[]); setHistoryCount(count); }
     } catch { if (id === historyRequest.current) { setHistoryError(true); setHistory([]); setHistoryCount(null); } }
-    finally { if (id === historyRequest.current) setHistoryLoading(false); }
+    finally {
+      if (historyAbort.current === controller) historyAbort.current = null;
+      if (id === historyRequest.current) setHistoryLoading(false);
+    }
   }, []);
   useEffect(() => {
     let cancelled = false, request = 0;
     const load = async () => {
       const id = ++request;
       setLoading(true); setAccountError(""); setUser(null); setUserRoles([]); setProfileError(false);
-      setHistory([]); setHistoryCount(null); setHistoryPage(0); ++historyRequest.current;
+      setHistory([]); setHistoryCount(null); setHistoryPage(0); ++historyRequest.current; historyAbort.current?.abort();
       try {
         const { data: {session}, error } = await supabase.auth.getSession();
         if (error) throw error;
@@ -159,16 +154,16 @@ const Settings = () => {
     };
     const {data:{subscription}} = supabase.auth.onAuthStateChange(event => {
       if (event === "INITIAL_SESSION" || event === "TOKEN_REFRESHED") return;
-      ++request; ++historyRequest.current; setUser(null); setLoading(true);
+      ++request; ++historyRequest.current; historyAbort.current?.abort(); setUser(null); setLoading(true);
       window.setTimeout(() => { if (!cancelled) void load(); },0);
     });
     void load();
-    return () => { cancelled = true; subscription.unsubscribe(); ++historyRequest.current; };
+    return () => { cancelled = true; subscription.unsubscribe(); ++historyRequest.current; historyAbort.current?.abort(); };
   }, [navigate,isStudio,reload]);
   useEffect(() => {
     if (!user || loading || isStudio) return;
     const timer = window.setTimeout(() => { void loadHistory(user.id, historyPage); }, 0);
-    return () => { window.clearTimeout(timer); ++historyRequest.current; };
+    return () => { window.clearTimeout(timer); ++historyRequest.current; historyAbort.current?.abort(); };
   }, [user,loading,isStudio,historyPage,loadHistory]);
 
   const handleSave = async () => {
@@ -261,422 +256,10 @@ const Settings = () => {
     entry: CareerHistory,
     setStage: (stage: PdfStage) => void
   ): Promise<void> => {
-    // Hoisted so the client-side print fallback can reach them from any stage.
-    let htmlContent = "";
-    let pdfFilename = "";
-
     setStage("preparing");
-    const recs = extractRecs(entry.all_recommendations);
-      const strengths = extractStrengths(entry) || `Your top career match is ${entry.top_recommendation || 'being analysed'} at ${entry.top_match_percent || 0}% fit.`;
-      const educationLevel = formatEducationLevel(entry.education_level);
-      const studentName = (profile as any).display_name || user?.email?.split('@')[0] || "Student";
-      const dateString = formatDate(entry.created_at);
-      // Use stored streams (new format) or compute from careers (old format)
-      const storedStreams = extractStreams(entry);
-      const computedStreams = storedStreams.length > 0 ? storedStreams : (entry.education_level === "after-10th" ? computeStreamsFromCareers(recs) : []);
-
-      let faviconBase64 = '';
-      try {
-        const favResp = await fetch('/favicon.png');
-        if (favResp.ok) {
-          const favBlob = await favResp.blob();
-          faviconBase64 = await new Promise<string>((resolve) => {
-            const reader = new FileReader();
-            reader.onloadend = () => resolve(reader.result as string);
-            reader.readAsDataURL(favBlob);
-          });
-        }
-      } catch (e) {
-        console.warn('Failed to load favicon', e);
-      }
-
-      htmlContent = `
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <meta charset="utf-8">
-          <meta name="author" content="Zertainity">
-          <meta name="description" content="Career Assessment Report - ${studentName}">
-          <meta name="keywords" content="career, assessment, guidance, zertainity, student, ${educationLevel}">
-          <meta name="generator" content="Zertainity Assessment Engine">
-          <title>Zertainity Career Assessment Report</title>
-          <style>
-            @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&display=swap');
-            
-            :root {
-              --brand: #0ea5a4;
-              --muted: #6b7280;
-            }
-            @page {
-              size: A4;
-              margin: 20mm;
-            }
-            body {
-              font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
-              color: #111827;
-              margin: 0;
-              padding: 0;
-              position: relative;
-            }
-            
-            /* Watermark CSS styling */
-            .watermark {
-              position: fixed;
-              top: 50%;
-              left: 50%;
-              transform: translate(-50%, -50%) rotate(-30deg);
-              font-size: 72px;
-              font-weight: 900;
-              color: rgba(14, 165, 164, 0.05); /* Brand color at 5% opacity */
-              z-index: -1000;
-              pointer-events: none;
-              white-space: nowrap;
-              user-select: none;
-              letter-spacing: 4px;
-            }
-
-            header {
-              border-bottom: 2px solid var(--brand);
-              padding-bottom: 12px;
-              margin-bottom: 20px;
-            }
-            
-            /* Using table for header layout to ensure 100% WeasyPrint compatibility */
-            .header-table {
-              width: 100%;
-              border-collapse: collapse;
-              border: none;
-            }
-            .header-table td {
-              border: none;
-              padding: 0;
-              vertical-align: middle;
-            }
-            
-            .logo-container {
-              display: inline-block;
-            }
-            .logo-img {
-              width: 40px;
-              height: 40px;
-              border-radius: 8px;
-              display: inline-block;
-              vertical-align: middle;
-              margin-right: 12px;
-            }
-            .logo-text-wrapper {
-              display: inline-block;
-              vertical-align: middle;
-            }
-            .logo-title {
-              font-size: 24px;
-              color: var(--brand);
-              font-weight: 700;
-              margin: 0;
-              line-height: 1.2;
-            }
-            .logo-sub {
-              color: var(--muted);
-              font-size: 12px;
-              margin: 0;
-            }
-            
-            .header-right {
-              text-align: right;
-            }
-            .header-right h1 {
-              margin: 0;
-              font-size: 18px;
-              color: #374151;
-            }
-            .header-right .meta {
-              color: var(--muted);
-              font-size: 12px;
-              margin-top: 4px;
-            }
-
-            .section {
-              margin-top: 24px;
-            }
-            .section-title {
-              font-weight: bold;
-              font-size: 14px;
-              color: #111827;
-              text-transform: uppercase;
-              letter-spacing: 0.5px;
-              margin-bottom: 10px;
-            }
-            
-            .student-info {
-              font-size: 14px;
-              margin-bottom: 16px;
-            }
-            
-            /* Cards layout using table for reliability in PDF engines */
-            .cards-table {
-              width: 100%;
-              border-collapse: collapse;
-              border: none;
-              margin-top: 12px;
-            }
-            .cards-table td {
-              border: none;
-              padding: 0;
-              width: 50%;
-            }
-            .card {
-              border: 1px solid #e5e7eb;
-              padding: 16px;
-              border-radius: 8px;
-              min-height: 90px;
-              background: #ffffff;
-            }
-            .card-left {
-              margin-right: 10px;
-            }
-            .card-right {
-              margin-left: 10px;
-            }
-            .card strong {
-              font-size: 13px;
-              color: #374151;
-            }
-            .card-score {
-              font-size: 28px;
-              font-weight: bold;
-              margin-top: 8px;
-              color: var(--brand);
-            }
-            .card-meta {
-              color: var(--muted);
-              font-size: 12px;
-              margin-top: 6px;
-            }
-
-            /* Score Table styling */
-            .scores-table {
-              width: 100%;
-              border-collapse: collapse;
-              margin-top: 8px;
-            }
-            .scores-table th {
-              text-align: left;
-              padding: 8px 12px;
-              border-bottom: 2px solid #e5e7eb;
-              color: #4b5563;
-              font-size: 12px;
-              font-weight: bold;
-              text-transform: uppercase;
-              background: #f9fafb;
-            }
-            .scores-table td {
-              text-align: left;
-              padding: 10px 12px;
-              border-bottom: 1px solid #e5e7eb;
-              font-size: 13px;
-            }
-
-            /* Recommendation list styling */
-            .recommendations-wrapper {
-              margin-top: 12px;
-            }
-            .rec {
-              background: #f8fafc;
-              border-left: 4px solid var(--brand);
-              padding: 14px;
-              border-radius: 6px;
-              margin-bottom: 12px;
-              font-size: 13.5px;
-              line-height: 1.5;
-              page-break-inside: avoid;
-            }
-            .rec-title {
-              font-weight: bold;
-              color: #111827;
-              margin-bottom: 4px;
-            }
-            .rec-match {
-              color: var(--brand);
-              font-weight: bold;
-              float: right;
-            }
-            .rec-category {
-              color: var(--muted);
-              font-size: 12px;
-              margin-bottom: 6px;
-            }
-            .rec ul {
-              margin: 8px 0;
-              padding-left: 18px;
-            }
-            .rec li {
-              margin: 4px 0;
-              font-size: 12.5px;
-              color: #374151;
-            }
-            
-            footer {
-              margin-top: 40px;
-              font-size: 11px;
-              color: var(--muted);
-              border-top: 1px solid #e5e7eb;
-              padding-top: 12px;
-              line-height: 1.4;
-            }
-          </style>
-        </head>
-        <body>
-          <div class="watermark">zertainity.in</div>
-
-          <header>
-            <table class="header-table">
-              <tr>
-                <td>
-                  <div class="logo-container">
-                    ${faviconBase64 ? `<img src="${faviconBase64}" class="logo-img" alt="Logo" />` : '<div class="logo-img" style="background:#0ea5a4;"></div>'}
-                    <div class="logo-text-wrapper">
-                      <h1 class="logo-title">Zertainity</h1>
-                      <p class="logo-sub">zertainity.in</p>
-                    </div>
-                  </div>
-                </td>
-                <td class="header-right">
-                  <h1>Assessment Report</h1>
-                  <div class="meta">Generated: ${dateString}</div>
-                </td>
-              </tr>
-            </table>
-          </header>
-
-          <div class="student-info">
-            <strong>Student:</strong> ${studentName} &nbsp; | &nbsp; <strong>Level:</strong> ${educationLevel}
-          </div>
-
-          <div class="section">
-            <table class="cards-table">
-              <tr>
-                <td>
-                  <div class="card card-left">
-                    <strong>Overall Match</strong>
-                    <div class="card-score">${entry.top_match_percent || recs[0]?.match || 0}%</div>
-                    <div class="card-meta">Top suggested career: ${entry.top_recommendation || recs[0]?.stream || 'N/A'}</div>
-                  </div>
-                </td>
-                <td>
-                  <div class="card card-right">
-                    <strong>${entry.education_level === 'after-10th' ? 'Recommended Streams' : 'Top Career Paths'}</strong>
-                    <ul style="margin: 8px 0 0 16px; padding: 0; color: #4b5563; font-size: 12.5px; line-height: 1.4;">
-                      ${entry.education_level === 'after-10th'
-                        ? computedStreams.slice(0, 2).map(s => `<li>${s.streamName} (${s.matchScore}% Match)</li>`).join('')
-                        : recs.slice(0, 2).map((r: any) => `<li>${r.stream} (${r.match}% Match)</li>`).join('')
-                      }
-                    </ul>
-                  </div>
-                </td>
-              </tr>
-            </table>
-          </div>
-
-          <div class="section">
-            <div class="section-title">Your Strengths</div>
-            <p style="font-size: 13.5px; line-height: 1.5; margin: 6px 0;">${strengths}</p>
-          </div>
-
-          ${entry.education_level === "after-10th" && computedStreams.length > 0 ? `
-          <div class="section">
-            <div class="section-title">Recommended High School Streams (Class 11 & 12)</div>
-            <div class="recommendations-wrapper">
-              ${computedStreams.map((stream, idx) => `
-                <div class="rec" style="${idx === 0 ? 'border-left-color: #0ea5a4; background: #f0fdfa;' : 'border-left-color: #6b7280;'}">
-                  <div class="rec-title">
-                    ${stream.streamName}
-                    <span class="rec-match">${stream.matchScore}% Match (${stream.matchLevel})</span>
-                  </div>
-                  <div class="rec-category">Core Subjects: ${stream.subjects.join(' • ')}</div>
-                  <p style="margin: 6px 0;">${stream.suitabilityAnalysis}</p>
-                  <div style="margin-top: 6px; font-size: 12.5px;"><strong>Why this fits:</strong></div>
-                  <ul style="margin: 4px 0; padding-left: 18px;">
-                    ${stream.reasons.map(r => `<li>${r}</li>`).join('')}
-                  </ul>
-                  <div style="margin-top: 6px; font-size: 12.5px;"><strong>Potential Careers:</strong> ${stream.careers.join(', ')}</div>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-          ` : ''}
-
-          <div class="section">
-            <div class="section-title">Recommended Career Paths</div>
-            <div class="recommendations-wrapper">
-              ${recs.map((rec: any, index: number) => `
-                <div class="rec" style="${index === 0 ? 'border-left-color: #0ea5a4; background: #f8fafc;' : 'border-left-color: #6b7280;'}">
-                  <div class="rec-title">
-                    ${index + 1}. ${rec.stream}
-                    <span class="rec-match">${rec.match}% Match</span>
-                  </div>
-                  <div class="rec-category">${rec.category || ''}</div>
-                  ${rec.description ? `<p style="margin: 6px 0;">${rec.description}</p>` : ''}
-                  ${rec.reasons && rec.reasons.length > 0 ? `
-                  <div style="margin-top: 6px; font-size: 12.5px;"><strong>Why this fits:</strong></div>
-                  <ul style="margin: 4px 0; padding-left: 18px;">
-                    ${rec.reasons.map((r: string) => `<li>${r}</li>`).join('')}
-                  </ul>
-                  ` : ''}
-                  ${rec.careers && rec.careers.length > 0 ? `<div style="margin-top: 6px; font-size: 12.5px;"><strong>Career options:</strong> ${rec.careers.join(', ')}</div>` : ''}
-                </div>
-              `).join('')}
-            </div>
-          </div>
-
-          <div class="section">
-            <div class="section-title">Important Note</div>
-            <p style="font-size: 13px; line-height: 1.5; color: #4b5563; margin: 6px 0;">This report is guidance-oriented and should be used alongside discussions with parents, teachers, counsellors, and official admission or exam sources.</p>
-          </div>
-
-          <footer>
-            This report is generated by Zertainity's assessment engine. Use it as guidance alongside counselling and academic advice.
-          </footer>
-        </body>
-        </html>
-      `;
-
-      // Include the time so same-day assessments don't collide in the downloads folder.
-      const timePart = entry.created_at.split('T')[1]?.replace(':', '').slice(0, 4) ?? '';
-      pdfFilename = `zertainity-assessment-${entry.created_at.split('T')[0]}${timePart ? `-${timePart}` : ''}.pdf`;
-
-      setStage("rendering");
-      try {
-        const { data: blob, error: functionError } = await supabase.functions.invoke('generate-pdf', {
-          body: {
-            html: htmlContent,
-            author: 'Zertainity',
-            subject: `Career Assessment Report - ${studentName}`,
-            keywords: `career, assessment, guidance, zertainity, student, ${educationLevel}`,
-            producer: 'Zertainity PDF Engine v1.0',
-            filename: pdfFilename,
-          }
-        });
-
-        if (functionError || !(blob instanceof Blob)) {
-          throw new Error(functionError?.message || 'PDF generation service failed');
-        }
-
-        setStage("saving");
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = pdfFilename;
-        document.body.appendChild(a);
-        a.click();
-        // Defer revocation so the browser has time to start the download.
-        setTimeout(() => window.URL.revokeObjectURL(url), 10000);
-        document.body.removeChild(a);
-      } catch (serviceError) {
-        // No client-side print fallback — surface the failure so the UI can
-        // offer a clean retry instead of interrupting with a browser dialog.
-        console.error("PDF generation failed:", serviceError);
-        throw serviceError instanceof Error ? serviceError : new Error(String(serviceError));
-      }
+    const studentName = profile.display_name || user?.email?.split("@")[0] || "Student";
+    const { report, filename } = prepareHistoryReport(entry, studentName, computeStreamsFromCareers);
+    await downloadHistoryReportPdf(report, filename, setStage);
   };
 
   const handleDownloadPdf = (entry: CareerHistory) => {
@@ -1160,8 +743,9 @@ const Settings = () => {
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground"><span>Page {historyPage+1} · up to 50 results</span><div className="flex gap-2"><Button size="sm" variant="outline" disabled={historyLoading || historyPage === 0} onClick={()=>{exitCompareMode();setHistoryLoading(true);setHistory([]);setHistoryPage(p=>p-1);}}>Previous</Button><Button size="sm" variant="outline" disabled={historyLoading || historyCount == null || (historyPage+1)*50 >= historyCount} onClick={()=>{exitCompareMode();setHistoryLoading(true);setHistory([]);setHistoryPage(p=>p+1);}}>Next</Button></div></div>{historyError ? <p role="alert" className="text-destructive text-sm">History unavailable. <button className="underline" onClick={()=>void loadHistory(user.id,historyPage)}>Retry</button></p> : historyLoading ? (
-                  <div className="flex justify-center py-12"><div className="h-6 w-6 border-2 border-primary border-t-transparent rounded-full animate-spin" /></div>
+                {pdfDownload.isBusy && <p role="status" className="text-sm text-muted-foreground">{pdfDownload.stageLabel}</p>}
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground"><span>Page {historyPage+1} · up to 50 results</span><div className="flex gap-2"><Button size="sm" variant="outline" disabled={historyLoading || historyPage === 0} onClick={()=>{exitCompareMode();setHistoryLoading(true);setHistory([]);setHistoryPage(p=>p-1);}}>Previous</Button><Button size="sm" variant="outline" disabled={historyLoading || historyCount == null || (historyPage+1)*50 >= historyCount} onClick={()=>{exitCompareMode();setHistoryLoading(true);setHistory([]);setHistoryPage(p=>p+1);}}>Next</Button></div></div>{historyError ? <p role="alert" className="text-destructive text-sm">Could not load history. Check your connection and try again. <button className="underline" onClick={()=>void loadHistory(user.id,historyPage)}>Retry</button></p> : historyLoading ? (
+                  <div role="status" className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"><div className="h-6 w-6 border-2 border-primary border-t-transparent rounded-full animate-spin" aria-hidden="true" />Loading saved assessments…</div>
                 ) : history.length === 0 ? (
                   <Card className="border-border/40 border-dashed">
                     <CardContent className="py-16 text-center space-y-4">
@@ -1384,3 +968,4 @@ const Settings = () => {
 };
 
 export default Settings;
+
