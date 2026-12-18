@@ -8,7 +8,7 @@ export async function readMaintenanceStatus(signal?: AbortSignal): Promise<Maint
   else signal?.addEventListener("abort", abort, { once: true });
   const timer = window.setTimeout(abort, 8000);
   try {
-    const { data, error } = await supabase.from("site_maintenance").select("id,enabled,revision,updated_at").eq("id", 1).single().abortSignal(controller.signal);
+    const { data, error } = await supabase.from("site_maintenance").select("id,enabled,revision,updated_at").eq("id", 1).abortSignal(controller.signal).single();
     if (error) throw error;
     return parseMaintenanceStatus(data);
   } finally {
@@ -21,3 +21,4 @@ export async function setMaintenanceStatus(enabled: boolean, expectedRevision: n
   if (error) throw error;
   return parseMaintenanceStatus(data);
 }
+

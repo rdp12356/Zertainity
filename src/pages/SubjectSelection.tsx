@@ -8,8 +8,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Info,
-  CheckSquare,
-  Square,
   Atom,
   BarChart,
   BookOpen,
@@ -28,22 +26,16 @@ import {
   Zap,
   Languages,
   Plus,
-  GraduationCap,
   Sparkles,
   Search,
   Check,
-  ChevronsUpDown,
-  Filter,
   X,
-  Star,
-  Layers,
 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { SEO } from "@/components/SEO";
 
 // ─────────────────────────────────────────────────────────────
@@ -922,12 +914,6 @@ const ibDpStreamCombos: StreamCombo[] = [
 // ─────────────────────────────────────────────────────────────
 // STAGE HELPERS
 // ─────────────────────────────────────────────────────────────
-const GRADE_STAGES = [
-  { stageId: "preparatory", stageLabel: "Preparatory / Primary", ageRange: "Classes 1–5", grades: [1, 2, 3, 4, 5] },
-  { stageId: "middle", stageLabel: "Middle School", ageRange: "Classes 6–8", grades: [6, 7, 8] },
-  { stageId: "secondary", stageLabel: "Secondary", ageRange: "Classes 9–10", grades: [9, 10] },
-  { stageId: "senior", stageLabel: "Senior Secondary", ageRange: "Classes 11–12", grades: [11, 12] },
-];
 
 function getStageInfo(gradeNum: number): GradeStageInfo {
   if (gradeNum <= 5) return { stageId: "preparatory", stageLabel: "Preparatory (Classes 1–5)", ageRange: "Age 6–11", gradeNum };
@@ -968,7 +954,7 @@ export const SubjectSelection = () => {
   const initialGradeStr = state?.grade || "Grade 10";
   const initialGradeNum = parseInt(initialGradeStr.replace(/\D/g, "")) || 10;
 
-  const [selectedGradeNum, setSelectedGradeNum] = useState<number>(initialGradeNum);
+  const [selectedGradeNum] = useState<number>(initialGradeNum);
   const [board, setBoard] = useState<BoardType>(state?.board || "cbse");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [searchQuery, setSearchQuery] = useState("");
@@ -1074,7 +1060,6 @@ export const SubjectSelection = () => {
       .filter((g) => g.subjects.length > 0);
   }, [groups, searchQuery]);
 
-  const allSubjects = groups.flatMap((g) => g.subjects);
   const gradingData = board === "ib" ? IB_GRADES : board === "cbse" ? CBSE_GRADES : ICSE_GRADES;
 
   return (
@@ -1513,3 +1498,4 @@ export const SubjectSelection = () => {
 };
 
 export default SubjectSelection;
+

@@ -1,9 +1,4 @@
-import type {
-  CareerMatch,
-  CollegeProfile,
-  CollegeRecommendation,
-  CourseRecommendation,
-} from "./types";
+import type { CareerMatch, CollegeProfile, CollegeRecommendation, CourseRecommendation } from "./types";
 import { VERIFIED_COLLEGES } from "./config";
 
 export function deriveCourseRecommendations(
@@ -34,11 +29,9 @@ export function deriveCourseRecommendations(
 
 export function matchVerifiedColleges(
   courses: CourseRecommendation[],
-  topCareers: CareerMatch[],
+  _topCareers: CareerMatch[],
   colleges: CollegeProfile[] = VERIFIED_COLLEGES
 ): CollegeRecommendation[] {
-  const recommendedCourseNames = new Set(courses.map((c) => c.course.toLowerCase()));
-  const topCategories = new Set(topCareers.map((c) => c.category.toLowerCase()));
 
   const matched: CollegeRecommendation[] = [];
 
@@ -85,3 +78,4 @@ export function matchVerifiedColleges(
 
   return matched;
 }
+

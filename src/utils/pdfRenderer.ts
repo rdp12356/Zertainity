@@ -87,7 +87,7 @@ function neededFonts(definition: TDocumentDefinitions): Set<string> {
 
 async function logoData(): Promise<string | undefined> {
   try {
-    const bytes = await asset(new URL("/favicon.png", globalThis.location.href).href);
+    const bytes = await asset(new URL("/report-mark.png", globalThis.location.href).href);
     let binary = "";
     for (const byte of bytes) binary += String.fromCharCode(byte);
     return "data:image/png;base64," + btoa(binary);
@@ -99,7 +99,7 @@ async function logoData(): Promise<string | undefined> {
 
 export async function renderPdf(request: PdfRequest): Promise<ArrayBuffer> {
   const definition = request.kind === "assessment"
-    ? buildAssessmentDocument(request.analysis, request.meta)
+    ? buildAssessmentDocument(request.analysis, request.meta, await logoData())
     : request.kind === "history"
       ? buildHistoryDocument(request.report, await logoData())
       : buildAptitudeDocument(request.report, await logoData());

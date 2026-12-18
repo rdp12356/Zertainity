@@ -7,12 +7,36 @@ import { useState, useMemo, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
 
-import { ArrowLeft, ArrowRight, Check, GraduationCap, Sparkles, Star, Layers, Calculator, Zap, FlaskConical, Dna, Landmark, Globe, Scale, LineChart, BookOpen, Languages, Activity, Microscope, Users, Palette, Frown, Meh, Smile, ThumbsUp, Flame, Download, Brain, Compass, HelpCircle, Target, Trophy, FileText } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  GraduationCap,
+  Sparkles,
+  Star,
+  Layers,
+  Calculator,
+  Zap,
+  FlaskConical,
+  Dna,
+  Landmark,
+  Globe,
+  Scale,
+  LineChart,
+  BookOpen,
+  Languages,
+  Activity,
+  Microscope,
+  Users,
+  Palette,
+  Frown,
+  Meh,
+  Smile,
+  ThumbsUp,
+  Flame,
+  Download,
+} from "lucide-react";
 import { SEO } from "@/components/SEO";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
 import { useSetCurves } from "@/components/CurvesContext";
 import { usePdfDownload } from "@/hooks/usePdfDownload";
 import { downloadSubjectAptitudeReportPdf } from "@/utils/pdfGenerator";
@@ -64,7 +88,7 @@ const questionBank: Question[] = [
   { subject: "Accounts", grades: [11, 12], question: "Rate your comfort with double-entry bookkeeping, balance sheet reconciliation, and corporate taxation rules." },
   { subject: "Business Studies", grades: [11, 12], question: "Rate your ability to analyze organizational behavior, market dynamics, and strategic management principles." },
   { subject: "Commerce", grades: [9, 10, 11, 12], question: "How well do you understand commercial trade structures, global supply chains, and business law?" },
-  { id: "busman-q", subject: "Business Management", grades: [11, 12], question: "Rate your ability to evaluate leadership models, corporate operations, and international market expansion strategies." },
+  { subject: "Business Management", grades: [11, 12], question: "Rate your ability to evaluate leadership models, corporate operations, and international market expansion strategies." },
   { subject: "Economics", grades: [9, 10, 11, 12], question: "How effectively can you evaluate macroeconomic policies, inflation trends, and supply-demand elasticities?" },
   { subject: "Entrepreneurship", grades: [11, 12], question: "Rate your capacity to formulate comprehensive business plans, assess venture risks, and project financial growth." },
   { subject: "Financial Markets Management", grades: [9, 10, 11, 12], question: "How well do you understand capital market instruments, equity valuation, and algorithmic trading dynamics?" },
@@ -109,19 +133,6 @@ const questionBank: Question[] = [
 
 const TOTAL_QUESTIONS = 15;
 
-function pickQuestions(gradeNum: number): Question[] {
-  const pool = questionBank.filter((q) => q.grades.includes(gradeNum));
-  // Group by subject, pick 1 random per subject, then shuffle
-  const bySubject: Record<string, Question[]> = {};
-  pool.forEach((q) => {
-    if (!bySubject[q.subject]) bySubject[q.subject] = [];
-    bySubject[q.subject].push(q);
-  });
-  // Pick one random question per subject
-  const onePerSubject = Object.values(bySubject).map((qs) => qs[Math.floor(Math.random() * qs.length)]);
-  const shuffled = shuffle(onePerSubject);
-  return shuffled.slice(0, TOTAL_QUESTIONS);
-}
 
 // Picks questions, giving priority to subjects that match the student's selected subjects.
 // Preferred subjects fill first, padded with other subjects up to TOTAL_QUESTIONS.
@@ -151,13 +162,6 @@ function pickQuestionsWithPreference(gradeNum: number, preferredSubjectNames: st
 // -------------------------------------------------------------
 // Rating scale
 // -------------------------------------------------------------
-const ratings = [
-  { label: "Not at all", value: 1 },
-  { label: "A little", value: 2 },
-  { label: "Somewhat", value: 3 },
-  { label: "Very much", value: 4 },
-  { label: "Absolutely!", value: 5 },
-];
   
 const streams = {
   science_pcm: {
@@ -327,7 +331,6 @@ const SubjectQuiz = () => {
   const [current, setCurrent] = useState(0);
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [showResults, setShowResults] = useState(false);
-  const [showExitDialog, setShowExitDialog] = useState(false);
   const pdfDownload = usePdfDownload();
 
   // Keyboard navigation & shortcuts (1-5 to select, Enter/Right to next, Left to prev)
@@ -437,8 +440,6 @@ const SubjectQuiz = () => {
     .map(([name, score]) => ({ name, pct: Math.round(score * 20) }));
 
   const q = selectedQuestions[current];
-  const answeredCount = Object.keys(answers).length;
-  const progress = selectedQuestions.length > 0 ? (answeredCount / selectedQuestions.length) * 100 : 0;
 
   // -- Results view -------------------------------------------
   if (showResults) {
@@ -730,4 +731,5 @@ const SubjectQuiz = () => {
 };
 
 export default SubjectQuiz;
+
 

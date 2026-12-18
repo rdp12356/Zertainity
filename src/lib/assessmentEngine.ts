@@ -3,7 +3,6 @@ import {
   type AnalysisInput,
   type AnalysisResult as UnifiedAnalysisResult,
   type CareerMatch,
-  type RiasecProfile,
 } from "@/analysis_engine";
 import { SUBJECT_ALIASES, DOMAIN_KEYWORDS } from "@/analysis_engine/config";
 
@@ -51,9 +50,9 @@ export type AssessmentResult = {
   academicAverage: number;
   topInterestDomains: string[];
   riasecProfile?: {
-    primary: string;
-    secondary: string;
-    code: string;
+    primary: string | null;
+    secondary: string | null;
+    code: string | null;
     scores: Record<string, number>;
   };
   recommendedStreams?: RecommendedStream[];
@@ -277,3 +276,4 @@ export const assessCareer = (input: AssessmentInput): AssessmentResult => {
     rawAnalysis: rawResult,
   };
 };
+

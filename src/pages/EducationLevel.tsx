@@ -5,7 +5,7 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { GraduationCap, BookOpen, School, Star } from "lucide-react";
+import { BookOpen, School, Star } from "lucide-react";
 
 import { useSetCurves } from "@/components/CurvesContext";
 import { SEO } from "@/components/SEO";
@@ -165,3 +165,4 @@ const EducationLevel = () => {
 };
 
 export default EducationLevel;
+

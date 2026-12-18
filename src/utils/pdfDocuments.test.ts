@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { buildAssessmentDocument, buildAptitudeDocument } from "./pdfDocuments";
+import { buildAssessmentDocument, buildAptitudeDocument, buildHistoryDocument } from "./pdfDocuments";
 import type { AnalysisResult } from "@/analysis_engine/types";
 
 const analysis = {
@@ -58,3 +58,17 @@ test("browser PDF engine renders a selectable multi-page report with bundled fon
   expect((result.toString("latin1").match(/\/Type \/Page\b/g) || []).length).toBeGreaterThan(1);
   expect(result.length).toBeLessThan(200_000);
 }, 15000);
+
+
+test("all report headers use one truecolor transparent mark", () => {
+  const png = require("node:fs").readFileSync("public/report-mark.png") as Buffer;
+  // Indexed 4-bit PNGs can appear twice in the PDF decoder.
+  expect([png.readUInt32BE(16), png.readUInt32BE(20), png[24], png[25]]).toEqual([256, 256, 8, 6]);
+  const logo = "data:image/png;base64," + png.toString("base64");
+  const reports = [
+    buildAssessmentDocument(analysis, {}, logo),
+    buildAptitudeDocument({ grade: "Grade 10", strengths: [] }, logo),
+    buildHistoryDocument({ studentName: "Student", educationLevel: "After 12th", dateString: "Today", after10th: false, topRecommendation: "", topMatch: null, strengths: "", careers: [], streams: [] }, logo),
+  ];
+  for (const report of reports) expect(JSON.stringify(report.content).split(logo)).toHaveLength(2);
+});

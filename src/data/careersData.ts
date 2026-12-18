@@ -1,6 +1,6 @@
 
 
-import { Code2, HeartPulse, Layers, Landmark, IndianRupee, Scale, Palette, FlaskConical, Briefcase, GraduationCap, Building2, Clock, Trophy, ChevronRight, Star, BookOpen } from "lucide-react";
+import { Code2, HeartPulse, Landmark, IndianRupee } from "lucide-react";
 
 export interface CareerDetail {
   title: string;
@@ -157,3 +157,4 @@ export const CAREER_DETAILS: Record<string, CareerDetail> = {
     proTip: "Completing your articleship from a 'Big 4' firm (PwC, Deloitte, EY, KPMG) significantly boosts your starting salary and global prospects."
   }
 };
+
