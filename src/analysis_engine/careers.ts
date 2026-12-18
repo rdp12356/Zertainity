@@ -1,11 +1,4 @@
-import type {
-  AnalysisConfig,
-  CareerMatch,
-  CareerProfile,
-  RecommendedStream,
-  RiasecProfile,
-  ScoreMap,
-} from "./types";
+import type { AnalysisConfig, CareerMatch, RecommendedStream, RiasecProfile, ScoreMap } from "./types";
 import type { NormalizedSubject } from "./normalization";
 import { clamp, round } from "./normalization";
 import { DEFAULT_ANALYSIS_CONFIG, RIASEC_FULL_NAMES, RIASEC_MAP } from "./config";
@@ -481,7 +474,7 @@ export function evaluateCareerCompatibility(
 
 export function calculateRecommendedStreamsForGrade10(
   subjects: NormalizedSubject[],
-  interests: ScoreMap = {},
+  _interests: ScoreMap = {},
   careerMatches: CareerMatch[] = []
 ): RecommendedStream[] {
   const subjectMap: Record<string, number> = {};
@@ -604,4 +597,5 @@ export function calculateRecommendedStreamsForGrade10(
     };
   });
 }
+
 

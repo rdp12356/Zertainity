@@ -1,3 +1,4 @@
+import type { Json } from "@/integrations/supabase/types";
 import { useLocation, useNavigate, Navigate } from "react-router-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSetCurves } from "@/components/CurvesContext";
@@ -45,10 +46,7 @@ import {
   type AnalysisInput,
   type AnalysisResult,
 } from "@/analysis_engine";
-import {
-  buildInterestsFromQuizAnswers,
-  buildInterestsFromSubjectRows,
-} from "@/lib/assessmentEngine";
+import { buildInterestsFromQuizAnswers, buildInterestsFromSubjectRows } from "@/lib/assessmentEngine";
 
 const generateSlug = (len = 12) => {
   const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -72,6 +70,14 @@ type ResultsLocationState = {
 };
 
 const Results = () => {
+  const { state } = useLocation() as { state: ResultsLocationState | null };
+  const hasSubjects = [state?.class9Marks, state?.class10Marks, state?.class11Subjects, state?.class12Subjects]
+    .some(rows => Array.isArray(rows) && rows.length > 0);
+  const hasScore = typeof state?.marks === "number" && state.marks >= 0 && state.marks <= 100;
+  return hasSubjects || hasScore ? <AssessmentResults /> : <Navigate to="/education-level" replace />;
+};
+
+const AssessmentResults = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const state = (location.state || {}) as ResultsLocationState;
@@ -149,11 +155,7 @@ const Results = () => {
     }));
 
     if (mappedSubjects.length === 0 && typeof marks === "number") {
-      mappedSubjects.push(
-        { name: "Mathematics", marks, max_marks: 100, interest: "high" },
-        { name: "English", marks, max_marks: 100, interest: "mid" },
-        { name: "Science", marks, max_marks: 100, interest: "high" }
-      );
+      mappedSubjects.push({ name: "Overall percentage", marks, max_marks: 100, interest: undefined });
     }
 
     const previous_examinations = previousSubjectRows.length > 0
@@ -212,7 +214,7 @@ const Results = () => {
             description: r.description, reasons: r.positive_factors,
             careers: [r.career, ...r.suggested_subjects], eligibility: r.eligibility,
           })),
-        },
+        } as unknown as Json,
       });
       if (historyError) captureAppError(historyError, "results.history");
     });

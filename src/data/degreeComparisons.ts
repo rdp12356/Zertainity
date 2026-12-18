@@ -8,7 +8,7 @@ export interface DegreeOption {
   approximateFees: string;
   careerOptions: string[];
   higherStudies: string[];
-  mathematicalIntensity: "High" | "Medium" | "Low";
+  mathematicalIntensity: "High" | "Medium" | "Low" | `${"High" | "Medium" | "Low" | "Low to Medium"} (${string})`;
   practicalLabWeight: string;
   whoItSuits: string;
   whoMayNotEnjoy: string;
@@ -334,3 +334,4 @@ export const DEGREE_COMPARISONS: DegreeComparisonGroup[] = [
       "If you are finishing Class 12, the 5-year integrated NLU route (CLAT) saves 1 year and offers superior corporate placements. If you already have a degree or want affordable litigation training, Delhi University or GLC Mumbai's 3-year LL.B is legendary.",
   },
 ];
+

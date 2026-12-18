@@ -30,7 +30,7 @@ const Quiz = () => {
   const progress = questions.length > 0 ? (answeredCount / questions.length) * 100 : 0;
 
   const handleAnswer = (value: string) => {
-    const score = parseInt(value);
+    const score = value === "not-applicable" ? value : Number(value);
     setAnswers({ ...answers, [currentQuestion]: score });
     // Clear custom answer if selecting a predefined option
     if (score !== 6) {
@@ -57,8 +57,9 @@ const Quiz = () => {
     }
   };
 
+  const validMarks = marks.trim() !== "" && Number(marks) >= 0 && Number(marks) <= 100;
   const handleSubmit = () => {
-    if (Object.keys(answers).length === questions.length && marks) {
+    if (Object.keys(answers).length === questions.length && validMarks) {
       const filteredAnswers = Object.fromEntries(
         Object.entries(answers).filter(([, value]) => value !== "not-applicable")
       );
@@ -285,7 +286,7 @@ const Quiz = () => {
             {currentQuestion === questions.length - 1 && (
               <div className="mt-6 p-4 border border-primary/20 rounded-xl bg-primary/5 space-y-2">
                 <Label htmlFor="marks" className="text-sm font-semibold text-foreground block">
-                  Enter your academic marks (percentage or CGPA)
+                  Enter your overall percentage (0–100)
                 </Label>
                 <p className="text-xs text-muted-foreground">This helps calculate matching career pathways and eligibility.</p>
                 <input
@@ -296,7 +297,7 @@ const Quiz = () => {
                   max="100"
                   value={marks}
                   onChange={(e) => setMarks(e.target.value)}
-                  placeholder="e.g., 85 or 8.5"
+                  placeholder="e.g., 85.5"
                   className="w-full px-4 py-2 border border-input rounded-md bg-background focus:ring-2 focus:ring-ring focus:border-ring transition-smooth text-sm text-foreground"
                 />
               </div>
@@ -329,7 +330,7 @@ const Quiz = () => {
             <Button
               variant="hero"
               onClick={handleSubmit}
-              disabled={!allAnswered || !marks}
+              disabled={!allAnswered || !validMarks}
               size="lg"
             >
               Get Results

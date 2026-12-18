@@ -3,12 +3,34 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { User } from "@supabase/supabase-js";
 import {
-  Building2, School, Users, Shield, ShieldCheck, Activity,
-  FileText, LayoutDashboard, Briefcase, ClipboardList,
-  Database, BarChart3, LogOut, CheckCircle2, RefreshCw,
-  Sparkles, ArrowLeft, Plus, Trash2, Edit3, UserPlus,
-  Ban, Check, X, Search, ShieldAlert, Download, Share2,
-  Lock, Eye, History, AlertTriangle, TrendingUp, Award, Crown, Settings as SettingsIcon
+  Building2,
+  School,
+  Users,
+  Shield,
+  ShieldCheck,
+  Activity,
+  FileText,
+  LayoutDashboard,
+  Briefcase,
+  ClipboardList,
+  BarChart3,
+  LogOut,
+  RefreshCw,
+  ArrowLeft,
+  Trash2,
+  Edit3,
+  UserPlus,
+  Ban,
+  Check,
+  Search,
+  ShieldAlert,
+  Download,
+  Share2,
+  Lock,
+  TrendingUp,
+  Award,
+  Crown,
+  Settings as SettingsIcon,
 } from "lucide-react";
 
 import { SEO } from "@/components/SEO";
@@ -36,23 +58,23 @@ type UserWithRoles = {
 };
 type CollegeItem = {
   id: string; name: string; location: string; courses: string[];
-  description?: string; cutoffs?: string; latitude?: number; longitude?: number; created_at?: string;
+  description?: string | null; cutoffs?: string | null; latitude?: number | null; longitude?: number | null; created_at?: string;
 };
 type SchoolItem = {
-  id: string; name: string; location: string; board?: string;
-  description?: string; grade_11_cutoff?: number; latitude?: number; longitude?: number; created_at?: string;
+  id: string; name: string; location: string; board?: string | null;
+  description?: string | null; grade_11_cutoff?: number | null; latitude?: number | null; longitude?: number | null; created_at?: string;
 };
 type CareerItem = {
   id: string; title: string; category: string; salary: string; demand: string; education: string;
 };
 type ActivityLogEntry = {
   id: string; user_id: string; action: string; details: any;
-  ip_address?: string; user_agent?: string; created_at: string;
+  ip_address?: string | null; user_agent?: string | null; created_at: string;
 };
 type AuditLogEntry = {
   id: string; user_id: string | null; target_user_id: string | null;
   action: string; before_snapshot: any; after_snapshot: any;
-  ip_address?: string; user_agent?: string; created_at: string;
+  ip_address?: string | null; user_agent?: string | null; created_at: string;
 };
 type CareerHistoryEntry = {
   id: string; user_id: string; education_level: string;
@@ -1144,3 +1166,4 @@ const Admin = () => {
 };
 
 export default Admin;
+
