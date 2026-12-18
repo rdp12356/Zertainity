@@ -90,7 +90,7 @@ export default function Dashboard() {
 
   return (
     <div className="min-h-screen relative overflow-hidden bg-[color:var(--z-canvas)] text-[color:var(--z-ink)] pt-24 pb-20">
-      <SEO title="Dashboard | Zertainity" description="Your Zertainity dashboard." canonical="/dashboard" noindex />
+      <SEO title="Dashboard" description="Your Zertainity dashboard." canonical="/dashboard" noindex />
       
       <div className="max-w-[1080px] mx-auto px-6 relative z-10">
         <motion.div
@@ -234,7 +234,7 @@ export default function Dashboard() {
                   {recentAssessments.map((hist) => (
                     <div 
                       key={hist.id} 
-                      onClick={() => navigate(`/settings`)} 
+                      onClick={() => navigate("/settings?section=history")} 
                       className="p-4 rounded-xl border border-[color:var(--z-border)]/50 bg-background/60 backdrop-blur-sm hover:bg-[color:var(--z-surface-muted)] cursor-pointer transition-colors"
                     >
                       <div className="flex justify-between items-start mb-2">
@@ -249,7 +249,7 @@ export default function Dashboard() {
                         <div className="text-[11px] uppercase tracking-wider text-[color:var(--z-ink-muted)]">Top Match</div>
                         <div className="text-[15px] font-medium text-[color:var(--z-ink)] flex items-center gap-2 mt-0.5">
                           {hist.top_recommendation || "Pending"}
-                          {hist.top_match_percent && (
+                          {hist.top_match_percent != null && (
                             <span className="text-[13px] text-[color:var(--z-primary)]">
                               ({hist.top_match_percent}%)
                             </span>
@@ -259,7 +259,7 @@ export default function Dashboard() {
                     </div>
                   ))}
                   <button 
-                    onClick={() => navigate("/settings")}
+                    onClick={() => navigate("/settings?section=history")}
                     className="w-full text-center py-2 text-[13px] text-[color:var(--z-ink-muted)] hover:text-[color:var(--z-primary)] transition-colors flex items-center justify-center gap-1"
                   >
                     View all history in Settings <ArrowRight className="w-3.5 h-3.5" />

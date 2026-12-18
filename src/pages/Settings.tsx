@@ -92,7 +92,7 @@ const Settings = () => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [activeSection, setActiveSection] = useState<SettingsSection>("profile");
+  const [activeSection, setActiveSection] = useState<SettingsSection>(() => !isStudio && new URLSearchParams(window.location.search).get("section") === "history" ? "history" : "profile");
   const [accountError, setAccountError] = useState("");
   const [profileError, setProfileError] = useState(false);
   const [historyError, setHistoryError] = useState(false);
