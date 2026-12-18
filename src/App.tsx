@@ -12,6 +12,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 
 // ─── App-level components ─────────────────────────────────────────────────────
+import { PublicMaintenanceGate } from "@/components/PublicMaintenanceGate";
 import { Footer } from "@/components/Footer";
 import { CookieConsent } from "@/components/CookieConsent";
 import { SupportChatProvider } from "@/contexts/SupportChatContext";
@@ -358,7 +359,7 @@ const App = () => (
             <Sonner />
             <BrowserRouter basename={routerBasename}>
               <CurvesProvider>
-                <AppShell />
+                <PublicMaintenanceGate><AppShell /></PublicMaintenanceGate>
               </CurvesProvider>
             </BrowserRouter>
           </TooltipProvider>

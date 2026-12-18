@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { Activity, ArrowUpRight, Building2, ClipboardList, Database, RefreshCw, School, ShieldCheck, Users, Briefcase, Share2, Shield, Settings, AlertCircle, Clock, Lock, Download } from "lucide-react";
+import { MaintenanceControl } from "@/components/studio/MaintenanceControl";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -61,6 +62,7 @@ export function StudioOverview({ user,isOwner,openTab,onSettings }: {user:User;i
         <div className="rounded-2xl border border-border/50 bg-muted/30 p-4"><Clock className="mb-2 h-5 w-5 text-primary"/><p className="text-xs text-muted-foreground">Last checked</p><p className="font-semibold">{checked?checked.toLocaleTimeString():"—"}</p><p className="mt-1 text-xs text-muted-foreground">Point-in-time, not uptime monitoring</p></div>
       </div>
     </section>
+    <MaintenanceControl />
     {!loading&&reachable!==sources&&<div role="alert" className="flex gap-2 rounded-xl border border-amber-500/30 p-3 text-sm"><AlertCircle className="h-5 w-5 shrink-0 text-amber-500"/>Some sources could not be read. Refresh to retry; unavailable data is not counted as zero.</div>}
     <section aria-label="Platform metrics"><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-semibold">Platform records</h2><p className="text-xs text-muted-foreground">Estimates for larger tables · RLS-scoped</p></div><div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
       {metrics.map(m=><button type="button" key={m.table} onClick={()=>openTab(m.tab)} className="group rounded-2xl border border-border/60 bg-card p-4 text-left shadow-sm transition hover:border-primary/40 focus-visible:ring-2 focus-visible:ring-primary"><div className="flex justify-between"><m.icon className="h-5 w-5 text-primary"/><ArrowUpRight className="h-4 w-4 text-muted-foreground group-hover:text-primary"/></div><p className="mt-4 text-2xl font-semibold tabular-nums">{snapshot[m.table]==null?"—":snapshot[m.table]?.toLocaleString("en-IN")}</p><p className="mt-1 text-xs font-medium text-muted-foreground">{m.label}</p></button>)}

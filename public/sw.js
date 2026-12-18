@@ -1,5 +1,5 @@
 // Only cache versioned public assets. Never persist authenticated routes or API data.
-const CACHE_NAME = "zertainity-public-static-v6";
+const CACHE_NAME = "zertainity-public-static-v7";
 const SHELL = ["/index.html", "/favicon.svg", "/favicon.png"];
 const MAX_CACHED_ENTRIES = 90;
 
