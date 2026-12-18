@@ -1,6 +1,6 @@
 import pdfMake from "pdfmake/build/pdfmake";
 import type { TDocumentDefinitions, TFontDictionary, TVirtualFileSystem } from "pdfmake/interfaces";
-import { buildAssessmentDocument, buildAptitudeDocument, type PdfRequest } from "./pdfDocuments";
+import { buildAssessmentDocument, buildAptitudeDocument, buildHistoryDocument, type PdfRequest } from "./pdfDocuments";
 
 import InterRegular from "@fontsource/inter/files/inter-latin-400-normal.woff?url";
 import InterBold from "@fontsource/inter/files/inter-latin-700-normal.woff?url";
@@ -100,7 +100,9 @@ async function logoData(): Promise<string | undefined> {
 export async function renderPdf(request: PdfRequest): Promise<ArrayBuffer> {
   const definition = request.kind === "assessment"
     ? buildAssessmentDocument(request.analysis, request.meta)
-    : buildAptitudeDocument(request.report, await logoData());
+    : request.kind === "history"
+      ? buildHistoryDocument(request.report, await logoData())
+      : buildAptitudeDocument(request.report, await logoData());
   const fonts: TFontDictionary = {};
   const vfs: TVirtualFileSystem = {};
   await Promise.all([...neededFonts(definition)].map(async family => {
@@ -120,3 +122,4 @@ export async function renderPdf(request: PdfRequest): Promise<ArrayBuffer> {
   // Copy into a transferable ArrayBuffer independent of the library's Buffer.
   return Uint8Array.from(result).buffer;
 }
+

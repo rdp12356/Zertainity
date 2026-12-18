@@ -1,6 +1,6 @@
 import type { PdfStage } from "@/hooks/usePdfDownload";
 import type { AnalysisResult } from "@/analysis_engine/types";
-import type { AptitudeReport, PdfRequest, ReportMetadata } from "./pdfDocuments";
+import type { AptitudeReport, HistoryReport, PdfRequest, ReportMetadata } from "./pdfDocuments";
 export type { ReportMetadata } from "./pdfDocuments";
 
 // Start a dedicated worker only when a report is requested. Its own heap is
@@ -56,4 +56,9 @@ export function downloadAssessmentReportPdf(analysis: AnalysisResult, meta: Repo
 
 export function downloadSubjectAptitudeReportPdf(report: AptitudeReport, onStage?: (stage: PdfStage) => void): Promise<void> {
   return download({ kind: "aptitude", report }, "Subject_Aptitude_Report.pdf", onStage);
+}
+
+
+export function downloadHistoryReportPdf(report: HistoryReport, filename: string, onStage?: (stage: PdfStage) => void): Promise<void> {
+  return download({ kind: "history", report }, filename, onStage);
 }

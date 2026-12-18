@@ -8,7 +8,7 @@ self.addEventListener("message", async (event: MessageEvent<PdfRequest>) => {
   if (event.origin && event.origin !== self.location.origin) return;
   const request = event.data;
   if (!request || typeof request !== "object" ||
-      (request.kind !== "assessment" && request.kind !== "aptitude")) {
+      (request.kind !== "assessment" && request.kind !== "aptitude" && request.kind !== "history")) {
     self.postMessage({ error: "Invalid report request." });
     return;
   }
@@ -19,3 +19,4 @@ self.addEventListener("message", async (event: MessageEvent<PdfRequest>) => {
     self.postMessage({ error: "Unable to create the PDF. Please try again." });
   }
 });
+

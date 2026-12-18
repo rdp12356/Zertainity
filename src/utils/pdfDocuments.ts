@@ -18,9 +18,41 @@ export interface AptitudeReport {
   year?: number;
 }
 
+export interface HistoryCareer {
+  stream: string;
+  match: number | null;
+  category: string;
+  description: string;
+  reasons: string[];
+  careers: string[];
+}
+
+export interface HistoryStream {
+  streamName: string;
+  matchScore: number | null;
+  matchLevel: string;
+  subjects: string[];
+  careers: string[];
+  reasons: string[];
+  suitabilityAnalysis: string;
+}
+
+export interface HistoryReport {
+  studentName: string;
+  educationLevel: string;
+  dateString: string;
+  after10th: boolean;
+  topRecommendation: string;
+  topMatch: number | null;
+  strengths: string;
+  careers: HistoryCareer[];
+  streams: HistoryStream[];
+}
+
 export type PdfRequest =
   | { kind: "assessment"; analysis: AnalysisResult; meta: ReportMetadata }
-  | { kind: "aptitude"; report: AptitudeReport };
+  | { kind: "aptitude"; report: AptitudeReport }
+  | { kind: "history"; report: HistoryReport };
 
 const teal = "#0ea5a4";
 const dark = "#0f172a";
@@ -197,4 +229,65 @@ export function buildAptitudeDocument(report: AptitudeReport, logo?: string): TD
   else content.push(heading("Domain Affinities"), ...(report.domains || []).map(d => card(d.name, d.pct + "% Affinity", [])));
   content.push(line(`© ${report.year ?? new Date().getFullYear()} Zertainity. All rights reserved. Generated on ${date}.`, { color: muted, fontSize: 8.5, margin: [0, 16, 0, 0] }));
   return base("Outfit", { title: "Subject Aptitude Report - Zertainity", author: "Zertainity", subject: "Cognitive Profile & Subject Aptitude" }, date, content);
+}
+
+
+/** A saved assessment is rendered from its persisted snapshot, not a new analysis. */
+export function buildHistoryDocument(report: HistoryReport, logo?: string): TDocumentDefinitions {
+  const score = (value: number | null) => value == null ? "Not recorded" : `${value}% Match`;
+  const reasons = (items: string[]): Content[] => items.length
+    ? [line("Why this fits:", { bold: true, fontSize: 9.5, margin: [0, 4, 0, 2] }), { ul: items.map(item => line(item)), fontSize: 9.5 }]
+    : [];
+  const suggestions = report.after10th
+    ? report.streams.slice(0, 2).map(s => `${s.streamName} · ${score(s.matchScore)}`)
+    : report.careers.slice(0, 2).map(c => `${c.stream} · ${score(c.match)}`);
+  const content: Content[] = [
+    { columns: [
+      ...(logo ? [{ image: logo, width: 34, margin: [0, 0, 9, 0] } as Content] : []),
+      { width: "*", stack: [
+        line("Zertainity", { fontSize: 24, bold: true, color: teal }),
+        line("zertainity.in", { fontSize: 10, color: muted }),
+      ] },
+      { width: 190, stack: [
+        line("Assessment Report", { fontSize: 15, bold: true }),
+        detail("Generated", report.dateString),
+      ], alignment: "right" },
+    ], columnGap: 8, margin: [0, 0, 0, 10] },
+    { canvas: [{ type: "line", x1: 0, y1: 0, x2: pageWidth, y2: 0, lineWidth: 2.4, lineColor: teal }], margin: [0, 0, 0, 12] },
+    { columns: [detail("Student", report.studentName), detail("Level", report.educationLevel)], columnGap: 12, margin: [0, 0, 0, 12] },
+    { table: { widths: ["*", "*"], dontBreakRows: true, body: [[
+      { stack: [
+        line("Overall Match", { bold: true, color: muted, fontSize: 10 }),
+        line(report.topMatch == null ? "Not recorded" : `${report.topMatch}%`, { bold: true, color: tealDark, fontSize: 23, margin: [0, 4, 0, 4] }),
+        detail("Top suggested career", report.topRecommendation || "Not recorded"),
+      ], fillColor: pale },
+      { stack: [
+        line(report.after10th ? "Recommended Streams" : "Top Career Paths", { bold: true, fontSize: 10, color: muted }),
+        ...(suggestions.length ? suggestions.map(s => line(s, { bold: true, margin: [0, 6, 0, 0] })) : [line("No recommendations saved", { color: muted })]),
+      ], fillColor: pale },
+    ]] }, layout: { hLineWidth: () => 0.6, vLineWidth: () => 0.6, hLineColor: () => border, vLineColor: () => border, paddingLeft: () => 10, paddingRight: () => 10, paddingTop: () => 10, paddingBottom: () => 10 } },
+    heading("Your Strengths"),
+    line(report.strengths),
+  ];
+  if (report.after10th && report.streams.length) {
+    content.push(heading("Recommended High School Streams (Class 11 & 12)"), ...report.streams.map((s, i) =>
+      card(s.streamName, [score(s.matchScore), s.matchLevel].filter(Boolean).join(" · "), [
+        ...(s.subjects.length ? [detail("Core Subjects", s.subjects.join(" · "))] : []),
+        ...(s.suitabilityAnalysis ? [line(s.suitabilityAnalysis, { margin: [0, 4, 0, 0] })] : []),
+        ...reasons(s.reasons),
+        ...(s.careers.length ? [detail("Potential Careers", s.careers.join(", "), tealDark)] : []),
+      ], i > 0)));
+  }
+  content.push(heading("Recommended Career Paths"), ...(report.careers.length
+    ? report.careers.map((c, i) => card(`${i + 1}. ${c.stream}`, score(c.match), [
+      ...(c.category ? [line(c.category, { color: muted, fontSize: 9 })] : []),
+      ...(c.description ? [line(c.description, { margin: [0, 4, 0, 0] })] : []),
+      ...reasons(c.reasons),
+      ...(c.careers.length ? [detail("Career options", c.careers.join(", "))] : []),
+    ], i > 0))
+    : [line("No career recommendations were saved with this assessment.", { color: muted })]));
+  content.push(heading("Important Note"),
+    line("This report is guidance-oriented and should be used alongside discussions with parents, teachers, counsellors, and official admission or exam sources.", { color: "#475569" }),
+    line("This report is generated from your saved Zertainity assessment. Use it as guidance alongside counselling and academic advice.", { color: muted, fontSize: 8.5, margin: [0, 15, 0, 0] }));
+  return base("Inter", { title: "Zertainity Career Assessment Report", author: "Zertainity", subject: "Saved Career Assessment" }, report.dateString, content);
 }
