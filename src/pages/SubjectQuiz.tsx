@@ -268,6 +268,8 @@ const SUBJECT_NAME_BOOST_MAP: Record<string, string[]> = {
   "Science": ["Physics", "Chemistry", "Biology"], "Social Science": ["History", "Geography"],
 };
 
+const EMPTY_SELECTED_SUBJECTS: string[] = [];
+
 const SubjectQuiz = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -278,8 +280,8 @@ const SubjectQuiz = () => {
   }) || {};
 
   const grade = stateObj.grade || "Grade 10";
-  const stage = stateObj.stage || "classes";
-  const selectedSubjects = stateObj.selectedSubjects || [];
+  // A stable empty selection prevents reshuffling whenever quiz state changes.
+  const selectedSubjects = stateObj.selectedSubjects || EMPTY_SELECTED_SUBJECTS;
 
   const gradeNum = parseInt(grade.replace(/\D/g, "")) || 10;
   const isHigherGrade = gradeNum >= 9;
@@ -307,7 +309,7 @@ const SubjectQuiz = () => {
   }, [selectedSubjectNames]);
 
   // Pick questions, preferring subjects matching selectedSubjectNames
-  const [sessionSeed] = useState(() => Math.random());
+  const [sessionSeed, setSessionSeed] = useState(0);
   const selectedQuestions = useMemo(() => {
     void sessionSeed;
     return pickQuestionsWithPreference(gradeNum, selectedSubjectNames);
@@ -358,8 +360,8 @@ const SubjectQuiz = () => {
     setShowResults(false);
     setCurrent(0);
     setAnswers({});
-    // force new questions next render by navigating with same state
-    navigate("/subject-quiz", { state: { grade, stage, selectedSubjects }, replace: true });
+    // Reshuffle only for an explicit retake, not when answering or downloading.
+    setSessionSeed(seed => seed + 1);
   };
 
   const handleDownload = () => {
