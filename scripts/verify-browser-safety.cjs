@@ -10,7 +10,7 @@ test("hosting policies block inline script execution", () => {
     assert.doesNotMatch(policy, /unsafe-inline|unsafe-eval|blob:/);
     assert.match(read(path), /object-src 'none'/);
   }
-  assert.doesNotMatch(read("index.html"), /<script\s*>|fonts\.googleapis\.com/);
+  assert.doesNotMatch(read("index.html"), /<script\s*>|fonts\.googleapis\.com/i);
 });
 
 test("analytics requires consent and a public landing route", () => {
