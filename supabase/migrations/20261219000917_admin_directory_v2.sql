@@ -3,10 +3,15 @@ create schema if not exists private;
 revoke all on schema private from public, anon, authenticated;
 grant usage on schema private to service_role;
 
-create index if not exists idx_directory_users_created_id on auth.users (created_at desc, id desc);
-create index if not exists idx_directory_users_email_trgm on auth.users using gin (email extensions.gin_trgm_ops);
+-- Hosted Supabase owns auth.users; do not request elevated ownership just for optional indexes.
+do $$ begin
+  if pg_has_role(current_user,(select relowner from pg_class where oid='auth.users'::regclass),'USAGE') then
+    create index if not exists idx_directory_users_created_id on auth.users (created_at desc, id desc);
+    create index if not exists idx_directory_users_email_trgm on auth.users using gin (email extensions.gin_trgm_ops);
+    create index if not exists idx_directory_auth_name_trgm on auth.users using gin ((coalesce(raw_user_meta_data->>'full_name',raw_user_meta_data->>'name','')) extensions.gin_trgm_ops);
+  end if;
+end $$;
 create index if not exists idx_directory_profiles_name_trgm on public.user_profiles using gin (display_name extensions.gin_trgm_ops);
-create index if not exists idx_directory_auth_name_trgm on auth.users using gin ((coalesce(raw_user_meta_data->>'full_name',raw_user_meta_data->>'name','')) extensions.gin_trgm_ops);
 create index if not exists idx_directory_roles_role_user on public.user_roles (role,user_id);
 
 create or replace function private.admin_directory_page(
