@@ -50,12 +50,8 @@ import { STUDIO_SECTIONS, isStudioSection, studioPath } from "@/lib/studioRoutes
 import { StudioOverview } from "@/components/studio/StudioOverview";
 import { useSetCurves } from "@/components/CurvesContext";
 
-// ─── TYPES ───────────────────────────────────────────────────────────────────
+import { directoryRole, directoryStatusLabels, roleLabel, directoryDate, directoryCSV, mayManageDirectoryUser, type DirectoryCursor, type UserWithRoles } from "@/lib/userDirectory";
 
-type UserWithRoles = {
-  id: string; email: string; display_name: string; created_at: string;
-  last_sign_in_at: string | null; roles: string[]; is_suspended?: boolean; is_pending_invite?: boolean; bio?: string; phone_number?: string; location?: string;
-};
 type CollegeItem = {
   id: string; name: string; location: string; courses: string[];
   description?: string | null; cutoffs?: string | null; latitude?: number | null; longitude?: number | null; created_at?: string;
@@ -141,7 +137,12 @@ const Admin = () => {
   const [users, setUsers] = useState<UserWithRoles[]>([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [searchUser, setSearchUser] = useState("");
-  const [userPage,setUserPage]=useState(1);
+  const [directoryQuery,setDirectoryQuery]=useState("");
+  const [roleFilter,setRoleFilter]=useState("all");
+  const [statusFilter,setStatusFilter]=useState("all");
+  const [cursorTrail,setCursorTrail]=useState<Array<DirectoryCursor|null>>([null]);
+  const userPage=cursorTrail.length;
+  const [userAction,setUserAction]=useState<string|null>(null);
   const [userNext,setUserNext]=useState(false);
   const [userListError,setUserListError]=useState(false);
   const userRequest=useRef(0);
@@ -249,16 +250,24 @@ const Admin = () => {
     const request=++userRequest.current;
     setLoadingUsers(true);setUserListError(false);
     try {
-      const {data,error}=await supabase.functions.invoke("list-users",{body:{page:userPage}});
+      const {data,error}=await supabase.functions.invoke("list-users-v2",{body:{search:directoryQuery,role:roleFilter,status:statusFilter,cursor:cursorTrail[cursorTrail.length-1]}});
       if(error || !Array.isArray(data?.users))throw error || new Error("Directory unavailable");
       if(request!==userRequest.current)return;
-      setUsers(data.users.map((u: {id:string; email?:string; created_at:string; last_sign_in_at:string|null; roles?:string[]; profile?:{display_name?:string;bio?:string;phone_number?:string;location?:string};is_suspended?:boolean;is_pending_invite?:boolean})=>({
-        id:u.id,email:u.email||u.id,display_name:u.profile?.display_name||"",created_at:u.created_at,last_sign_in_at:u.last_sign_in_at,roles:u.roles||[],is_suspended:Boolean(u.is_suspended),is_pending_invite:Boolean(u.is_pending_invite),bio:u.profile?.bio,phone_number:u.profile?.phone_number,location:u.profile?.location
+      setUsers(data.users.map((u: UserWithRoles)=>({
+        ...u, email:u.email||"",display_name:u.display_name||"",roles:u.roles||[],providers:u.providers||[],
+        is_suspended:Boolean(u.is_suspended),auth_banned:Boolean(u.auth_banned),has_profile:Boolean(u.has_profile)
       })));
       setUserNext(data.has_next===true);
     } catch {if(request===userRequest.current){setUsers([]);setUserNext(false);setUserListError(true);}}
     finally {if(request===userRequest.current)setLoadingUsers(false);}
-  }, [userPage,setLoadingUsers,setUserListError,setUsers,setUserNext]);
+  }, [directoryQuery,roleFilter,statusFilter,cursorTrail]);
+
+  const resetDirectoryPage = () => {
+    ++userRequest.current;
+    setUsers([]);setUserNext(false);setLoadingUsers(true);setCursorTrail([null]);
+  };
+  const canManageUser = (target: UserWithRoles) => mayManageDirectoryUser(user?.id,isOwner,target);
+
 
   const fetchColleges = useCallback(async () => {
     try {
@@ -379,41 +388,54 @@ const Admin = () => {
 
   const handleCreateUser = async () => {
     const email = newUserEmail.trim();
-    if (!email) { toast({ title: "Email required", variant: "destructive" }); return; }
+    if (userAction) return;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast({ title: "Valid email required", variant: "destructive" }); return; }
+    setUserAction("invite");
     try {
-      await invokeAdminAction("invite-user", { email, role: newUserRole === "student" ? "user" : newUserRole });
+      const result=await invokeAdminAction("invite-user", { email, role: newUserRole === "student" ? "user" : newUserRole });
       await fetchUsers();
-      toast({ title: "Invitation sent", description: email });
+      toast(result?.role_assigned===false?{title:"Invitation sent; role not assigned",description:"The account has default student access. Review its role after verification.",variant:"destructive"}:{ title: "Invitation sent", description: email });
       setNewUserEmail(""); setShowAddUserModal(false);
-    } catch (error) { onAdminError("Invite user", error); }
+    } catch (error) { onAdminError("Invite user", error); } finally {setUserAction(null);}
   };
 
   const handleUpdateRole = async (uid: string, email: string, role: string) => {
+    const target=users.find(u=>u.id===uid);
+    if(userAction || !target || !canManageUser(target) || !isOwner || !["admin","manager","editor","student"].includes(role)) return;
+    if(!window.confirm(`Change the role for ${email} to ${role}?`)) return;
+    setUserAction(uid);
     try {
-      if (!isOwner) throw new Error("Only owners can change user roles");
-      const currentRoles = users.find((u) => u.id === uid)?.roles || [];
+      const currentRoles = target.roles;
       const oldRole = currentRoles.find((r) => r !== "user" && r !== "student");
       await invokeAdminAction("update-user-role", { userId: uid, oldRole, newRole: role === "student" ? "user" : role });
       await fetchUsers();
       toast({ title: "Role updated", description: email });
-    } catch (error) { onAdminError("Update role", error); }
+    } catch (error) { onAdminError("Update role", error); } finally {setUserAction(null);}
   };
 
   const handleToggleSuspend = async (uid: string, email: string, suspended?: boolean) => {
+    const target=users.find(u=>u.id===uid);
+    if(userAction || !target || !canManageUser(target) || target.auth_banned) return;
+    if(!window.confirm(`${suspended?"Reactivate":"Suspend"} ${email}?`)) return;
+    setUserAction(uid);
     try {
       await invokeAdminAction(suspended ? "unsuspend-user" : "suspend-user", { userId: uid, reason: "Admin suspension" });
       await fetchUsers();
       toast({ title: suspended ? "Account reactivated" : "Account suspended", description: email });
-    } catch (error) { onAdminError("Change account status", error); }
+    } catch (error) { onAdminError("Change account status", error); } finally {setUserAction(null);}
   };
 
   const handleDeleteUser = async (uid: string, email: string) => {
+    const target=users.find(u=>u.id===uid);
+    if(userAction || !target || !isOwner || !canManageUser(target)) return;
+    if(!window.confirm(`Permanently delete ${email} and associated account data? This cannot be undone.`)) return;
+    setUserAction(uid);
     try {
       if (!isOwner) throw new Error("Only owners can delete accounts");
       await invokeAdminAction("delete-user", { userId: uid });
       await fetchUsers();
       toast({ title: "Account deleted", description: email });
-    } catch (error) { onAdminError("Delete account", error); }
+    } catch (error) { onAdminError("Delete account", error); } finally {setUserAction(null);}
   };
 
   // ─── COLLEGE CRUD ──────────────────────────────────────────────────────────
@@ -482,7 +504,9 @@ const Admin = () => {
   // ─── USER PROFILE CRUD ─────────────────────────────────────────────────────
 
   const handleSaveUserProfile = async () => {
-    if (!editingUserId) return;
+    const target=users.find(u=>u.id===editingUserId);
+    if (!editingUserId || userAction || !target || !canManageUser(target) || !target.has_profile) return;
+    setUserAction(editingUserId);
     try {
       const updates = {
         display_name: editUserDisplayName,
@@ -503,7 +527,7 @@ const Admin = () => {
       // Explicit refresh after update
     } catch (e: any) {
       toast({ title: "Error", description: e.message || "Failed to update profile.", variant: "destructive" });
-    }
+    } finally {setUserAction(null);}
   };
 
   // ─── CAREER CRUD ───────────────────────────────────────────────────────────
@@ -582,7 +606,7 @@ const Admin = () => {
   };
   const navTabs = STUDIO_SECTIONS.map(section => ({ ...section, icon: studioIcons[section.id] }));
 
-  const filteredUsers = users.filter(u => u.email.toLowerCase().includes(searchUser.toLowerCase()) || (u.display_name || "").toLowerCase().includes(searchUser.toLowerCase()));
+
 
   // ─── RENDER ────────────────────────────────────────────────────────────────
 
@@ -696,75 +720,109 @@ const Admin = () => {
 
         {/* ━━━ TAB: USERS ━━━ */}
         {activeTab === "users" && (
-          <div className="space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <section className="space-y-5 min-w-0">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h2 className="text-2xl font-bold">User Directory</h2>
-                <p className="text-xs text-muted-foreground">Paginated directory · 50 accounts per page</p>
+                <h2 className="text-2xl font-bold tracking-tight">User Directory</h2>
+                <p className="text-sm text-muted-foreground mt-1">Search and manage verified accounts, invitations and access.</p>
               </div>
-              <div className="flex gap-2">
-                <Button size="sm" onClick={() => setShowAddUserModal(true)} className="rounded-full text-xs gap-1.5"><UserPlus className="h-4 w-4" /> Add User</Button>
-                <Button size="sm" variant="outline" onClick={fetchUsers} disabled={loadingUsers} className="rounded-full text-xs gap-1.5">
-                  <RefreshCw className={`h-3.5 w-3.5 ${loadingUsers ? 'animate-spin' : ''}`} /> Refresh
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" onClick={() => {setNewUserRole("student");setShowAddUserModal(true);}} disabled={!!userAction} className="rounded-lg gap-2"><UserPlus className="h-4 w-4" /> Invite user</Button>
+                <Button size="sm" variant="outline" onClick={fetchUsers} disabled={loadingUsers || !!userAction} className="rounded-lg gap-2">
+                  <RefreshCw className={`h-4 w-4 ${loadingUsers ? 'animate-spin' : ''}`} /> Refresh
                 </Button>
-                <Button size="sm" variant="outline" onClick={() => downloadCSV(users.map(u => ({ id: u.id, name: u.display_name, email: u.email, roles: u.roles.join(";"), created_at: u.created_at, suspended: u.is_suspended ? "yes" : "no" })), "users")} className="rounded-full text-xs gap-1.5">
-                  <Download className="h-3.5 w-3.5" /> CSV
+                <Button size="sm" variant="outline" disabled={!users.length||loadingUsers||!!userAction} onClick={() => downloadCSV(directoryCSV(users), "users_page_"+userPage)} className="rounded-lg gap-2">
+                  <Download className="h-4 w-4" /> Export page
                 </Button>
               </div>
             </div>
-            <div className="relative max-w-md">
-              <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input value={searchUser} onChange={e => setSearchUser(e.target.value)} placeholder="Filter this page by name or email..." className="pl-9 text-xs rounded-full" />
+            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3" aria-label="Current page summary">
+              {[
+                {label:"Accounts on page",value:users.length,icon:Users},
+                {label:"Verified",value:users.filter(u=>u.status==="active").length,icon:ShieldCheck},
+                {label:"Awaiting verification",value:users.filter(u=>u.status==="unverified"||u.status==="invited").length,icon:Activity},
+                {label:"Suspended",value:users.filter(u=>u.status==="suspended").length,icon:Ban},
+              ].map(item=><Card key={item.label} className="rounded-xl border-border/50 p-4"><item.icon className="h-4 w-4 text-muted-foreground mb-2"/><p className="text-2xl font-semibold tabular-nums">{loadingUsers||userListError?"—":item.value}</p><p className="text-xs text-muted-foreground">{item.label}</p></Card>)}
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"><span>Page {userPage} · {users.length} accounts · Search filters this page</span><div className="flex gap-2"><Button size="sm" variant="outline" disabled={loadingUsers||userPage===1} onClick={()=>{setSearchUser("");setLoadingUsers(true);setUsers([]);setUserPage(v=>v-1);}}>Previous</Button><Button size="sm" variant="outline" disabled={loadingUsers||!userNext} onClick={()=>{setSearchUser("");setLoadingUsers(true);setUsers([]);setUserPage(v=>v+1);}}>Next</Button></div></div>{userListError&&<p role="alert" className="text-sm text-destructive">Directory unavailable. Refresh to retry.</p>}
-            <Card className="rounded-2xl border border-border/40 bg-card/80 overflow-hidden">
-              <Table>
+            <Card className="rounded-xl border-border/50 overflow-hidden">
+              <div className="p-4 border-b space-y-3">
+                <form onSubmit={e=>{e.preventDefault();const term=searchUser.trim();if(term.length>0&&term.length<3){toast({title:"Enter at least 3 characters"});return;}setDirectoryQuery(term);resetDirectoryPage();}} className="flex flex-wrap items-center gap-2">
+                  <div className="relative flex-1 min-w-[160px]">
+                    <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                    <Input aria-label="Search all users" value={searchUser} maxLength={120} onChange={e => setSearchUser(e.target.value)} placeholder="Search name, email or ID (3+ characters)" className="pl-9 rounded-lg" />
+                  </div>
+                  <Button type="submit" variant="secondary" disabled={loadingUsers||!!userAction}>Search</Button>
+                  <Select value={roleFilter} onValueChange={r=>{setRoleFilter(r);resetDirectoryPage();}} disabled={!!userAction}>
+                    <SelectTrigger aria-label="Filter by role" className="w-36 rounded-lg"><SelectValue /></SelectTrigger>
+                    <SelectContent><SelectItem value="all">All roles</SelectItem>{["owner","admin","manager","editor","user"].map(r=><SelectItem key={r} value={r}>{roleLabel(r)}</SelectItem>)}</SelectContent>
+                  </Select>
+                  <Select value={statusFilter} onValueChange={s=>{setStatusFilter(s);resetDirectoryPage();}} disabled={!!userAction}>
+                    <SelectTrigger aria-label="Filter by status" className="w-44 rounded-lg"><SelectValue /></SelectTrigger>
+                    <SelectContent><SelectItem value="all">All statuses</SelectItem>{Object.entries(directoryStatusLabels).map(([value,label])=><SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
+                  </Select>
+                  <Button type="button" variant="ghost" disabled={!!userAction} onClick={()=>{setSearchUser("");setDirectoryQuery("");setRoleFilter("all");setStatusFilter("all");resetDirectoryPage();}}>Clear filters</Button>
+                </form>
+                {directoryQuery && <p className="text-xs text-muted-foreground">Results for “{directoryQuery}”</p>}
+              </div>
+              {userListError&&<div role="alert" className="flex items-center justify-between gap-3 bg-destructive/5 p-4 text-sm text-destructive"><span>Directory unavailable. No account changes were made.</span><Button variant="outline" size="sm" onClick={fetchUsers}>Retry</Button></div>}
+              <Table className="min-w-[760px]">
                 <TableHeader>
-                  <TableRow className="border-b border-border/40">
-                    <TableHead className="text-xs font-semibold">Name</TableHead>
-                    <TableHead className="text-xs font-semibold">Email</TableHead>
+                  <TableRow className="bg-muted/30">
+                    <TableHead className="text-xs font-semibold min-w-[230px]">Account</TableHead>
                     <TableHead className="text-xs font-semibold">Role</TableHead>
                     <TableHead className="text-xs font-semibold">Status</TableHead>
+                    <TableHead className="text-xs font-semibold">Sign-in</TableHead>
+                    <TableHead className="text-xs font-semibold">Joined</TableHead>
                     <TableHead className="text-xs font-semibold text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredUsers.length === 0 ? (
-                    <TableRow><TableCell colSpan={5} className="text-center py-8 text-xs text-muted-foreground">{loadingUsers?"Loading accounts…":userListError?"Directory unavailable":"No accounts found on this page."}</TableCell></TableRow>
-                  ) : filteredUsers.map(u => (
-                    <TableRow key={u.id} className="border-b border-border/20">
-                      <TableCell className="text-xs font-semibold">{u.display_name || <span className="text-muted-foreground italic">No name</span>} {u.roles.includes("owner") && <Crown className="w-3 h-3 inline-block ml-1 text-amber-500" />}</TableCell>
-                      <TableCell className="text-xs font-mono text-muted-foreground">{u.email}</TableCell>
+                  {loadingUsers||userListError||!users.length ? (
+                    <TableRow><TableCell colSpan={6} className="text-center py-14 text-sm text-muted-foreground">{loadingUsers?"Loading accounts…":userListError?"Directory unavailable":"No accounts match these filters."}</TableCell></TableRow>
+                  ) : users.map(u => {
+                    const role=directoryRole(u.roles);
+                    const owner=role==="owner";
+                    const canManage=canManageUser(u);
+                    const multipleRoles=u.roles.filter(r=>r!=="user").length>1;
+                    return <TableRow key={u.id} className="border-b border-border/30">
                       <TableCell>
-                        <Select value={u.roles[0] === "user" ? "student" : u.roles[0] || "student"} disabled={u.id === user.id || (!isOwner && (u.roles.includes("owner") || u.roles.includes("admin")))} onValueChange={r => handleUpdateRole(u.id, u.email, r)}>
-                          <SelectTrigger className="h-7 w-28 text-[11px] rounded-full border-border/60"><SelectValue /></SelectTrigger>
-                          <SelectContent className="rounded-xl">
-                            {(isOwner ? ["owner","admin","manager","editor","student"] : ["manager","editor","student"]).map(r => <SelectItem key={r} value={r} className="text-xs">{r}</SelectItem>)}
-                          </SelectContent>
-                        </Select>
-                      </TableCell>
-                      <TableCell>{u.is_suspended ? <Badge variant="destructive" className="text-[10px]">Suspended</Badge> : u.is_pending_invite ? <Badge variant="outline">Unverified</Badge> : <Badge variant="secondary" className="text-[10px] bg-emerald-500/10 text-emerald-600 border-emerald-500/20">Active</Badge>}</TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex justify-end gap-1">
-                          <Button size="sm" variant="outline" onClick={() => {
-                            setEditingUserId(u.id);
-                            setEditUserDisplayName(u.display_name || "");
-                            setEditUserBio(u.bio || ""); setEditUserPhone(u.phone_number || ""); setEditUserLocation(u.location || "");
-                          }} className="h-7 rounded-full">
-                            <Edit3 className="h-3.5 w-3.5" />
-                          </Button>
-                          <Button size="sm" variant="ghost" onClick={() => handleToggleSuspend(u.id, u.email, u.is_suspended)} className="h-7 rounded-full">
-                            {u.is_suspended ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Ban className="h-3.5 w-3.5 text-amber-500" />}
-                          </Button>
-                          <Button size="sm" variant="ghost" onClick={() => handleDeleteUser(u.id, u.email)} className="h-7 rounded-full text-red-500 hover:bg-red-500/10">
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
+                        <div className="flex items-center gap-3">
+                          <span className="flex shrink-0 h-9 w-9 items-center justify-center rounded-full bg-primary/10 text-primary text-sm font-semibold">{(u.display_name||u.email||"U").slice(0,2).toUpperCase()}</span>
+                          <div className="min-w-0">
+                            <p className="font-medium text-sm break-words">{u.display_name||u.email.split("@")[0]||"Unnamed account"}{u.id===user.id&&<span className="ml-2 text-xs text-muted-foreground">(You)</span>}{owner&&<Crown className="w-3.5 h-3.5 inline-block ml-1 text-amber-500"/>}</p>
+                            <p className="text-xs text-muted-foreground break-all">{u.email||"No email address"}</p>
+                            {!u.has_profile&&<p className="text-[11px] text-muted-foreground">Profile not created</p>}
+                          </div>
                         </div>
                       </TableCell>
+                      <TableCell>
+                        {canManage&&isOwner&&!multipleRoles ? (
+                          <Select value={role==="user"?"student":role} disabled={!!userAction} onValueChange={r=>handleUpdateRole(u.id,u.email,r)}>
+                            <SelectTrigger aria-label={`Role for ${u.email}`} className="h-8 w-28 text-xs rounded-lg"><SelectValue/></SelectTrigger>
+                            <SelectContent>{["admin","manager","editor","student"].map(r=><SelectItem key={r} value={r}>{r==="student"?"Student":roleLabel(r)}</SelectItem>)}</SelectContent>
+                          </Select>
+                        ) : <div className="flex flex-wrap gap-1">{(u.roles.length?u.roles:["user"]).map(r=><Badge key={r} variant="outline">{roleLabel(r)}</Badge>)}</div>}
+                      </TableCell>
+                      <TableCell><Badge variant={u.status==="suspended"?"destructive":"outline"} className={u.status==="active"?"text-emerald-600 dark:text-emerald-400 border-emerald-500/30 bg-emerald-500/10":u.status==="invited"||u.status==="unverified"?"text-amber-600 dark:text-amber-400 border-amber-500/30":""}>{directoryStatusLabels[u.status]}</Badge>{u.auth_banned&&<p className="mt-1 text-[11px] text-muted-foreground">Auth restriction</p>}</TableCell>
+                      <TableCell><p className="text-xs">{u.providers.length?u.providers.map(r=>r==="github"?"GitHub":roleLabel(r)).join(", "):"Unknown"}</p><p className="text-[11px] text-muted-foreground">{directoryDate(u.last_sign_in_at)}</p></TableCell>
+                      <TableCell className="text-xs tabular-nums text-muted-foreground whitespace-nowrap">{directoryDate(u.created_at)}</TableCell>
+                      <TableCell className="text-right">
+                        {canManage ? <div className="flex justify-end gap-1">
+                          <Button size="icon" variant="ghost" aria-label={`Edit profile for ${u.email}`} title="Edit profile" disabled={!!userAction||!u.has_profile} onClick={()=>{
+                            setEditingUserId(u.id);setEditUserDisplayName(u.profile_name||"");setEditUserBio(u.bio||"");setEditUserPhone(u.phone_number||"");setEditUserLocation(u.location||"");
+                          }}><Edit3 className="h-4 w-4"/></Button>
+                          <Button size="icon" variant="ghost" aria-label={`${u.is_suspended?"Reactivate":"Suspend"} ${u.email}`} title={u.auth_banned?"Auth restriction must be managed in Supabase":u.is_suspended?"Reactivate":"Suspend"} disabled={!!userAction||u.auth_banned} onClick={()=>handleToggleSuspend(u.id,u.email,u.is_suspended)}>{u.is_suspended?<Check className="h-4 w-4 text-emerald-500"/>:<Ban className="h-4 w-4 text-amber-500"/>}</Button>
+                          {isOwner&&<Button size="icon" variant="ghost" aria-label={`Delete ${u.email}`} title="Delete account" disabled={!!userAction} onClick={()=>handleDeleteUser(u.id,u.email)} className="text-destructive"><Trash2 className="h-4 w-4"/></Button>}
+                        </div>:<span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Lock className="h-3 w-3"/>Protected</span>}
+                      </TableCell>
                     </TableRow>
-                  ))}
+                  })}
                 </TableBody>
               </Table>
+              <div className="flex flex-wrap items-center justify-between gap-3 p-4 border-t text-xs text-muted-foreground">
+                <span>Page {userPage} · {users.length} accounts displayed · up to 50 per page</span>
+                <div className="flex gap-2"><Button size="sm" variant="outline" disabled={loadingUsers||!!userAction||userPage===1} onClick={()=>{++userRequest.current;setLoadingUsers(true);setUsers([]);setCursorTrail(v=>v.slice(0,-1));}}>Previous</Button><Button size="sm" variant="outline" disabled={loadingUsers||!!userAction||!userNext||!users.length} onClick={()=>{const last=users[users.length-1];++userRequest.current;setLoadingUsers(true);setUsers([]);setCursorTrail(v=>[...v,{id:last.id,created_at:last.created_at}]);}}>Next</Button></div>
+              </div>
             </Card>
             
             {/* EDIT USER MODAL */}
@@ -781,7 +839,7 @@ const Admin = () => {
                 </div>
                 <DialogFooter>
                   <Button variant="outline" onClick={() => setEditingUserId(null)} className="rounded-full text-xs">Cancel</Button>
-                  <Button onClick={handleSaveUserProfile} className="rounded-full text-xs">Save Changes</Button>
+                  <Button onClick={handleSaveUserProfile} disabled={!!userAction} className="rounded-full text-xs">Save Changes</Button>
                 </DialogFooter>
               </DialogContent>
             </Dialog>
@@ -790,24 +848,24 @@ const Admin = () => {
             <Dialog open={showAddUserModal} onOpenChange={setShowAddUserModal}>
               <DialogContent className="rounded-3xl sm:max-w-md">
                 <DialogHeader>
-                  <DialogTitle className="text-lg font-bold">Add New User</DialogTitle>
-                  <DialogDescription className="text-xs text-muted-foreground">Creates profile & role in Supabase.</DialogDescription>
+                  <DialogTitle className="text-lg font-bold">Invite a user</DialogTitle>
+                  <DialogDescription className="text-xs text-muted-foreground">Sends an invitation to the email address. The recipient must verify their account.</DialogDescription>
                 </DialogHeader>
                 <div className="space-y-3 py-2">
                   <div className="space-y-1"><Label className="text-xs font-semibold">Email</Label><Input value={newUserEmail} onChange={e => setNewUserEmail(e.target.value)} placeholder="user@example.com" className="rounded-xl text-xs" /></div>
                   <div className="space-y-1"><Label className="text-xs font-semibold">Role</Label>
                     <Select value={newUserRole} onValueChange={setNewUserRole}><SelectTrigger className="rounded-xl text-xs"><SelectValue /></SelectTrigger>
-                      <SelectContent className="rounded-xl">{(isOwner ? ["owner","admin","manager","editor","student"] : ["manager","editor","student"]).map(r => <SelectItem key={r} value={r} className="text-xs">{r}</SelectItem>)}</SelectContent>
+                      <SelectContent className="rounded-xl">{(isOwner ? ["admin","manager","editor","student"] : ["manager","editor","student"]).map(r => <SelectItem key={r} value={r} className="text-xs">{r}</SelectItem>)}</SelectContent>
                     </Select>
                   </div>
                 </div>
                 <DialogFooter className="gap-2">
                   <Button variant="outline" onClick={() => setShowAddUserModal(false)} className="rounded-full text-xs">Cancel</Button>
-                  <Button onClick={handleCreateUser} className="rounded-full text-xs">Create</Button>
+                  <Button onClick={handleCreateUser} disabled={!!userAction} className="rounded-full text-xs">Send invitation</Button>
                 </DialogFooter>
               </DialogContent>
             </Dialog>
-          </div>
+          </section>
         )}
 
         {/* ━━━ TAB: COLLEGES ━━━ */}
@@ -1135,7 +1193,7 @@ const Admin = () => {
             <p className="text-xs text-muted-foreground">Download the currently loaded records as CSV. User exports include the selected directory page; activity and assessments are bounded snapshots, not complete database backups.</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
               {[
-                { label: "Users Directory", count: users.length, icon: Users, color: "text-blue-500", fn: () => downloadCSV(users.map(u => ({ id: u.id, email: u.email, roles: u.roles.join(";"), created_at: u.created_at, suspended: u.is_suspended ? "yes" : "no" })), "users") },
+                { label: "Users Directory (loaded page)", count: users.length, icon: Users, color: "text-blue-500", fn: () => downloadCSV(directoryCSV(users), "users_page_"+userPage) },
                 { label: "Colleges Registry", count: colleges.length, icon: Building2, color: "text-emerald-500", fn: () => downloadCSV(colleges.map(c => ({ id: c.id, name: c.name, location: c.location, courses: c.courses.join(";"), description: c.description, cutoffs: c.cutoffs })), "colleges") },
                 { label: "Schools Registry", count: schools.length, icon: School, color: "text-amber-500", fn: () => downloadCSV(schools.map(s => ({ id: s.id, name: s.name, location: s.location, board: s.board, description: s.description, grade_11_cutoff: s.grade_11_cutoff })), "schools") },
                 { label: "Assessment History", count: careerHistory.length, icon: ClipboardList, color: "text-purple-500", fn: () => downloadCSV(careerHistory.map(h => ({ id: h.id, user: getUserName(h.user_id), education_level: h.education_level, top_recommendation: h.top_recommendation, top_match_percent: h.top_match_percent, created_at: h.created_at })), "assessments") },

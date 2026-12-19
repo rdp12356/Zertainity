@@ -1,5 +1,4 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3'
-import { buildInviteEmail } from '../_shared/email-templates.ts'
 import { corsHeadersFor } from '../_shared/cors.ts';
 
 
@@ -29,7 +28,7 @@ Deno.serve(async (req) => {
     const token = authHeader.replace('Bearer ', '');
     const { data: { user }, error: userError } = await supabaseAdmin.auth.getUser(token);
     
-    if (userError || !user) {
+    if (userError || !user || !user.email_confirmed_at) {
       console.error('Authentication failed:', userError);
       return new Response(
         JSON.stringify({ error: 'Invalid authentication token' }),
@@ -56,7 +55,7 @@ Deno.serve(async (req) => {
     const { email, role = 'user', profileData } = await req.json();
     const normalizedEmail = String(email || '').trim().toLowerCase();
 
-    if (!normalizedEmail) {
+    if (normalizedEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       return new Response(
         JSON.stringify({ error: 'Email is required' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
@@ -64,7 +63,7 @@ Deno.serve(async (req) => {
     }
 
     // Validate role
-    const validRoles = ['user', 'editor', 'manager', 'admin', 'owner'];
+    const validRoles = ['user', 'editor', 'manager', 'admin'];
     if (!validRoles.includes(role)) {
       return new Response(
         JSON.stringify({ error: 'Invalid role' }),
@@ -72,42 +71,19 @@ Deno.serve(async (req) => {
       );
     }
 
-    // Only owners may create a privileged admin/owner account.
-    if (['admin', 'owner'].includes(role) && !userRoles.some((row) => row.role === 'owner')) {
+    // Only verified owners may invite administrators; owner accounts cannot be created here.
+    if (['admin'].includes(role) && !userRoles.some((row) => row.role === 'owner')) {
       return new Response(JSON.stringify({ error: 'Only owners can invite privileged roles' }), {
         status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
     console.log('Admin/Owner inviting user:', normalizedEmail, 'with role:', role);
 
-    const existingUsersResult = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 });
-    if (existingUsersResult.error) {
-      console.error('Error checking existing users:', existingUsersResult.error);
-      return new Response(
-        JSON.stringify({ error: 'Failed to verify existing users' }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
-      );
-    }
-
-    const existingUser = existingUsersResult.data.users.find((authUser: any) =>
-      String(authUser.email || '').trim().toLowerCase() === normalizedEmail
-    );
-
-    if (existingUser) {
-      const isPendingInvite = !existingUser.confirmed_at;
-
-      return new Response(
-        JSON.stringify({
-          success: false,
-          error: isPendingInvite
-            ? 'An invitation is already pending for this email'
-            : 'A user with this email already exists',
-          code: isPendingInvite ? 'PENDING_INVITE_EXISTS' : 'USER_EXISTS',
-        }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 409 }
-      );
-    }
-
+    // Exact lookup via the verified admin-only directory RPC; no unbounded auth-user scan.
+    const existing = await supabaseAdmin.rpc('admin_directory_email_status', { p_actor:user.id,p_email:normalizedEmail });
+    if (existing.error) return new Response(JSON.stringify({error:'Unable to verify invitation eligibility'}),{headers:{...corsHeaders,'Content-Type':'application/json'},status:existing.error.code==='42501'?403:500});
+    if (existing.data) return new Response(JSON.stringify({error:existing.data==='invited'?'An invitation is already pending for this email':'An account with this email already exists'}),{headers:{...corsHeaders,'Content-Type':'application/json'},status:409});
+    // Auth also enforces uniqueness during invite creation.
     const redirectTo = 'https://zertainity.in/auth';
 
     // Invite user using admin client
@@ -121,11 +97,12 @@ Deno.serve(async (req) => {
     if (inviteError) {
       console.error('Error inviting user:', inviteError);
       return new Response(
-        JSON.stringify({ error: inviteError.message || 'Failed to invite user' }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
+        JSON.stringify({ error: 'Invitation could not be sent. The address may already have an account.' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: inviteError.status === 422 ? 409 : 500 }
       );
     }
 
+    let roleAssigned = role === 'user';
     // Assign role to the invited user if it's not 'user'
     if (role !== 'user' && inviteData.user) {
       const { error: roleError } = await supabaseAdmin
@@ -134,8 +111,7 @@ Deno.serve(async (req) => {
 
       if (roleError) {
         console.error('Error assigning role:', roleError);
-        // Don't fail the invitation, just log the error
-      }
+      } else { roleAssigned = true; }
     }
 
     // Create user profile if profile data is provided
@@ -188,7 +164,8 @@ Deno.serve(async (req) => {
       JSON.stringify({ 
         success: true, 
         message: 'Invitation sent successfully',
-        user: inviteData.user
+        role_assigned: roleAssigned,
+        user: { id: inviteData.user?.id, email: inviteData.user?.email }
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
     );
