@@ -73,7 +73,7 @@ subject = "Reset your password | Zertainity"
 content_path = "./supabase/templates/auth/recovery.html"
 
 [auth.email.template.magic_link]
-subject = "Your sign-in link | Zertainity"
+subject = "Your Zertainity sign-in code"
 content_path = "./supabase/templates/auth/magic_link.html"
 
 [auth.email.template.email_change]
