@@ -10,9 +10,8 @@ export default defineConfig(({ mode }) => {
   return {
     base: basePath,
     server: {
-      host: true,
+      host: "127.0.0.1",
       port: 8080,
-      allowedHosts: true,
       watch: {
         ignored: ["**/*.exe", "**/cloudflared*"],
       },

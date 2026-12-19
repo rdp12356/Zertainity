@@ -33,7 +33,13 @@ const Disclaimer = lazy(() => import("./pages/Disclaimer"));
 const EducationLevel = lazy(() => import("./pages/EducationLevel"));
 const Exams = lazy(() => import("./pages/Exams"));
 const GradeSelection = lazy(() => import("./pages/GradeSelection"));
-const Index = lazy(() => import("./pages/Index"));
+const loadHome = () => import("./pages/Index");
+// Fetch the public homepage in parallel with the maintenance check.
+// Rendering remains gated, and failures are retried by React.lazy.
+if (window.location.hostname !== "admin.zertainity.in" && window.location.pathname === import.meta.env.BASE_URL) {
+  void loadHome().catch(() => undefined);
+}
+const Index = lazy(loadHome);
 const MarksEntry = lazy(() => import("./pages/MarksEntry"));
 const Methodology = lazy(() => import("./pages/Methodology"));
 const NotFound = lazy(() => import("./pages/NotFound"));
@@ -370,4 +376,3 @@ const App = () => (
 );
 
 export default App;
-

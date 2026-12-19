@@ -1,5 +1,5 @@
 // Only cache versioned public assets. Never persist authenticated routes or API data.
-const CACHE_NAME = "zertainity-public-static-v7";
+const CACHE_NAME = "zertainity-public-static-v8";
 const SHELL = ["/index.html", "/favicon.svg", "/favicon.png"];
 const MAX_CACHED_ENTRIES = 90;
 
@@ -33,17 +33,24 @@ self.addEventListener("fetch", (event) => {
     /-[a-zA-Z0-9_-]{8,}\.(?:js|css|woff2?|png|webp|svg)$/.test(url.pathname);
   const isShippedFont = url.pathname.startsWith("/fonts/") &&
     (url.pathname.endsWith(".woff2") || url.pathname.endsWith(".woff"));
-  if (!isVersionedChunk && !isShippedFont) return;
-  event.respondWith((async () => {
-    const cache = await caches.open(CACHE_NAME);
-    const hit = await cache.match(req);
-    if (hit) return hit;
+  if ((!isVersionedChunk && !isShippedFont) || url.search || req.headers.has("authorization") || req.headers.has("range")) return;
+  // Storage can be unavailable or full. Never discard a valid network response.
+  const asset = (async () => {
+    const cache = await caches.open(CACHE_NAME).catch(() => null);
+    const hit = await cache?.match(req).catch(() => undefined);
+    if (hit) return { response: hit };
     const response = await fetch(req);
-    if (response.ok && response.type === "basic") {
-      await cache.put(req, response.clone());
+    if (!cache || response.status !== 200 || response.type !== "basic" || response.redirected ||
+        /no-store|private/i.test(response.headers.get("cache-control") || "") ||
+        /text\/html/i.test(response.headers.get("content-type") || "")) return { response };
+    const copy = response.clone();
+    const saved = (async () => {
+      await cache.put(req, copy);
       const keys = await cache.keys();
-      if (keys.length > MAX_CACHED_ENTRIES) await cache.delete(keys[0]);
-    }
-    return response;
-  })());
+      await Promise.all(keys.slice(0, Math.max(0, keys.length - MAX_CACHED_ENTRIES)).map(key => cache.delete(key)));
+    })().catch(() => undefined);
+    return { response, saved };
+  })();
+  event.respondWith(asset.then(({ response }) => response));
+  event.waitUntil(asset.then(({ saved }) => saved).catch(() => undefined));
 });

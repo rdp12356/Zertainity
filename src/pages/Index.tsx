@@ -1,6 +1,6 @@
 import { Logo } from "@/components/Logo";
 import { useEffect, useState, useRef, memo } from "react";
-import { motion } from "framer-motion";
+
 import { useNavigate } from "react-router-dom";
 
 import { Menu, X } from "lucide-react";
@@ -15,6 +15,10 @@ const Reveal = memo(function Reveal({ children, delay = 0, className = "" }: { c
   const [isInView, setIsInView] = useState(false);
 
   useEffect(() => {
+    if (!("IntersectionObserver" in window) || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      ref.current?.classList.remove("opacity-0", "translate-y-6");
+      return;
+    }
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
@@ -29,15 +33,13 @@ const Reveal = memo(function Reveal({ children, delay = 0, className = "" }: { c
   }, []);
 
   return (
-    <motion.div
+    <div
       ref={ref}
-      className={className}
-      initial={{ opacity: 0, y: 24 }}
-      animate={isInView ? { opacity: 1, y: 0 } : {}}
-      transition={{ duration: 0.7, delay }}
+      className={`${className} motion-safe:transition-[opacity,transform] motion-safe:duration-700 ${isInView ? "" : "opacity-0 translate-y-6"}`}
+      style={{ transitionDelay: isInView ? `${delay}s` : "0s" }}
     >
       {children}
-    </motion.div>
+    </div>
   );
 });
 
@@ -46,7 +48,7 @@ export default function Index() {
   const [scrolled, setScrolled] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [scrollY, setScrollY] = useState(0);
+  const mesh = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (mobileMenuOpen) {
@@ -79,19 +81,23 @@ export default function Index() {
       setIsAuthenticated(!!session);
     });
     
-    let ticking = false;
+    let frame = 0;
+    let previous = -1;
     const handleScroll = () => {
-      if (!ticking) {
-        window.requestAnimationFrame(() => {
-          setScrolled(window.scrollY > 20);
-          setScrollY(window.scrollY);
-          ticking = false;
-        });
-        ticking = true;
-      }
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        const y = Math.min(Math.max(window.scrollY, 0), 250);
+        if (previous === y) return;
+        previous = y;
+        setScrolled(y > 20);
+        if (mesh.current) mesh.current.style.transform = `translateY(${y * 0.1}%)`;
+      });
     };
+    handleScroll();
     window.addEventListener("scroll", handleScroll, { passive: true });
     return () => {
+      window.cancelAnimationFrame(frame);
       subscription.unsubscribe();
       window.removeEventListener("scroll", handleScroll);
     };
@@ -103,7 +109,6 @@ export default function Index() {
     return () => setCurves([]);
   }, [setCurves]);
 
-  const meshY = `${Math.min(scrollY * 0.1, 25)}%`;
 
   return (
     <div className="min-h-screen relative overflow-x-hidden bg-[color:var(--z-canvas)] text-[color:var(--z-ink)]">
@@ -260,7 +265,7 @@ export default function Index() {
       <section className="relative min-h-[100vh] flex items-center justify-center overflow-hidden">
         <div
           className="absolute inset-0 z-hero-mesh"
-          style={{ transform: `translateY(${meshY})` }}
+          ref={mesh}
         />
         {/* Cyber grid overlay */}
         <div className="absolute inset-0 cyber-grid-mesh opacity-[0.05] dark:opacity-[0.12] pointer-events-none" />
@@ -268,7 +273,7 @@ export default function Index() {
         {/* Animated floating orb for dark mode depth */}
         <div className="absolute w-[500px] h-[500px] rounded-full pointer-events-none z-hero-orb animate-pulse" />
 
-        <Reveal delay={0}>
+        <div>
           <div className="relative z-10 text-center max-w-[820px] mx-auto px-6 pt-24">
             <h1 className="font-serif text-[42px] sm:text-[52px] lg:text-[60px] font-light leading-[1.05] tracking-[-1.4px] mb-8 text-[color:var(--z-ink)]">
               Your academic track,{" "}
@@ -280,25 +285,21 @@ export default function Index() {
             </p>
 
             <div className="flex justify-center gap-4 flex-wrap">
-              <motion.button
+              <button
                 onClick={() => navigate("/education-level")}
-                whileHover={{ scale: 1.03, y: -3 }}
-                whileTap={{ scale: 0.98 }}
-                className="z-hero-cta-primary text-[16px] font-normal px-5 py-2.5 rounded-full transition-all duration-200"
+                className="motion-safe:hover:scale-[1.03] motion-safe:hover:-translate-y-[3px] motion-safe:active:scale-[0.98] z-hero-cta-primary text-[16px] font-normal px-5 py-2.5 rounded-full transition-all duration-200"
               >
                 Start the Assessment
-              </motion.button>
-              <motion.button
+              </button>
+              <button
                 onClick={() => navigate("/careers")}
-                whileHover={{ scale: 1.03, y: -3 }}
-                whileTap={{ scale: 0.98 }}
-                className="z-hero-cta-secondary text-[16px] font-normal px-5 py-2.5 rounded-full transition-all duration-200"
+                className="motion-safe:hover:scale-[1.03] motion-safe:hover:-translate-y-[3px] motion-safe:active:scale-[0.98] z-hero-cta-secondary text-[16px] font-normal px-5 py-2.5 rounded-full transition-all duration-200"
               >
                 Browse Careers
-              </motion.button>
+              </button>
             </div>
           </div>
-        </Reveal>
+        </div>
 
         <div className="absolute bottom-0 left-0 right-0 h-32 z-20 pointer-events-none z-hero-fade-bottom" />
       </section>
@@ -510,7 +511,7 @@ export default function Index() {
                 <div className="relative z-10 mt-auto pt-6">
                   <button
                     onClick={() => navigate("/education-level")}
-                    className="z-hero-cta-primary text-[16px] font-normal px-5 py-2.5 rounded-full transition-all duration-200 active:scale-[0.96]"
+                    className="motion-safe:hover:scale-[1.03] motion-safe:hover:-translate-y-[3px] motion-safe:active:scale-[0.98] z-hero-cta-primary text-[16px] font-normal px-5 py-2.5 rounded-full transition-all duration-200 active:scale-[0.96]"
                   >
                     Start the Assessment
                   </button>
