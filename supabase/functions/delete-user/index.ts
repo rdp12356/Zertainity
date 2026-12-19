@@ -29,7 +29,7 @@ Deno.serve(async (req) => {
     // Verify the user is authenticated and get their info
     const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(token);
     
-    if (authError || !user) {
+    if (authError || !user || !user.email_confirmed_at) {
       console.error('Auth error:', authError);
       throw new Error('Unauthorized');
     }
@@ -46,6 +46,8 @@ Deno.serve(async (req) => {
       throw new Error('Only owners can delete users');
     }
 
+    const actorSuspension = await supabaseAdmin.from('suspended_users').select('user_id').eq('user_id',user.id).maybeSingle();
+    if (actorSuspension.error || actorSuspension.data) return new Response(JSON.stringify({error:'Access denied'}),{status:403,headers:{...corsHeaders,'Content-Type':'application/json'}});
     // Get the request body
     const { userId } = await req.json();
 
@@ -61,13 +63,13 @@ Deno.serve(async (req) => {
     }
 
     // Check if the user being deleted is an owner
-    const { data: targetUserRoles } = await supabaseAdmin
+    const { data: targetUserRoles, error: targetRoleError } = await supabaseAdmin
       .from('user_roles')
       .select('role')
       .eq('user_id', userId)
       .eq('role', 'owner');
 
-    if (targetUserRoles && targetUserRoles.length > 0) {
+    if (targetRoleError || (targetUserRoles && targetUserRoles.length > 0)) {
       throw new Error('Cannot delete another owner account');
     }
 

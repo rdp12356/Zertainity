@@ -12,7 +12,7 @@ Deno.serve(async (req) => {
     const { data: { user }, error: authError } = await admin.auth.getUser(authorization.slice(7));
     if (authError || !user || !user.email_confirmed_at) return new Response(JSON.stringify({ error: "Verified admin session required" }), { status: 401, headers });
     const { data: roles, error: roleError } = await admin.from("user_roles").select("role")
-      .eq("user_id", user.id).in("role", ["admin", "owner"]).limit(1);
+      .eq("user_id", user.id).in("role", ["admin", "owner"]);
     if (roleError || !roles?.length) return new Response(JSON.stringify({ error: "Administrator access required" }), { status: 403, headers });
     if (Number(req.headers.get("content-length") || 0) > 4096) {
       return new Response(JSON.stringify({ error: "Request too large" }), { status: 413, headers });
@@ -22,6 +22,14 @@ Deno.serve(async (req) => {
     if (typeof targetUserId !== "string" || !/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(targetUserId)) {
       return new Response(JSON.stringify({ error: "Invalid target ID" }), { status: 400, headers });
     }
+    const [suspension,targetRoles] = await Promise.all([
+      admin.from("suspended_users").select("user_id").eq("user_id",user.id).maybeSingle(),
+      admin.from("user_roles").select("role").eq("user_id",targetUserId)
+    ]);
+    if (suspension.error || suspension.data || targetRoles.error || targetUserId===user.id ||
+        targetRoles.data?.some(r=>r.role==="owner") ||
+        (targetRoles.data?.some(r=>r.role==="admin") && !roles.some(r=>r.role==="owner")))
+      return new Response(JSON.stringify({error:"Protected account"}),{status:403,headers});
     const fields = { display_name, phone_number, location, bio };
     for (const [key, value] of Object.entries(fields)) {
       if (value !== null && value !== undefined && (typeof value !== "string" || value.length > (key === "bio" ? 2000 : 200))) {

@@ -25,7 +25,7 @@ Deno.serve(async (req) => {
     const token = authHeader.replace('Bearer ', '');
     const { data: { user }, error: userError } = await supabaseAdmin.auth.getUser(token);
     
-    if (userError || !user) {
+    if (userError || !user || !user.email_confirmed_at) {
       return new Response(
         JSON.stringify({ error: 'Invalid authentication token' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
@@ -47,6 +47,8 @@ Deno.serve(async (req) => {
       );
     }
 
+    const actorSuspension = await supabaseAdmin.from('suspended_users').select('user_id').eq('user_id',user.id).maybeSingle();
+    if (actorSuspension.error || actorSuspension.data) return new Response(JSON.stringify({error:'Access denied'}),{status:403,headers:{...corsHeaders,'Content-Type':'application/json'}});
     const isOwner = requestorRoles.some(r => r.role === 'owner');
 
     const { userId, reason } = await req.json();
@@ -67,11 +69,12 @@ Deno.serve(async (req) => {
     }
 
     // Check if the target user is an owner (only owners can suspend other admins, no one can suspend owners)
-    const { data: targetUserRoles } = await supabaseAdmin
+    const { data: targetUserRoles, error: targetRolesError } = await supabaseAdmin
       .from('user_roles')
       .select('role')
       .eq('user_id', userId);
 
+    if (targetRolesError) return new Response(JSON.stringify({error:"Unable to verify target role"}),{status:500,headers:{...corsHeaders,"Content-Type":"application/json"}});
     const targetIsOwner = targetUserRoles?.some(r => r.role === 'owner');
     const targetIsAdmin = targetUserRoles?.some(r => r.role === 'admin');
 

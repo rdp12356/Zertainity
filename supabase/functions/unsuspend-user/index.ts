@@ -25,7 +25,7 @@ Deno.serve(async (req) => {
     const token = authHeader.replace('Bearer ', '');
     const { data: { user }, error: userError } = await supabaseAdmin.auth.getUser(token);
     
-    if (userError || !user) {
+    if (userError || !user || !user.email_confirmed_at) {
       return new Response(
         JSON.stringify({ error: 'Invalid authentication token' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
@@ -47,6 +47,8 @@ Deno.serve(async (req) => {
       );
     }
 
+    const actorSuspension = await supabaseAdmin.from('suspended_users').select('user_id').eq('user_id',user.id).maybeSingle();
+    if (actorSuspension.error || actorSuspension.data) return new Response(JSON.stringify({error:'Access denied'}),{status:403,headers:{...corsHeaders,'Content-Type':'application/json'}});
     const { userId } = await req.json();
 
     if (!userId) {
@@ -56,7 +58,11 @@ Deno.serve(async (req) => {
       );
     }
 
-    console.log(`Unsuspending user ${userId} by ${user.id}`);
+    const targetRoles = await supabaseAdmin.from('user_roles').select('role').eq('user_id',userId);
+    if (targetRoles.error || userId === user.id || targetRoles.data?.some(r=>r.role==='owner') ||
+        (targetRoles.data?.some(r=>r.role==='admin') && !requestorRoles.some(r=>r.role==='owner')))
+      return new Response(JSON.stringify({error:'Protected account'}),{status:403,headers:{...corsHeaders,'Content-Type':'application/json'}});
+
 
     // Delete suspension record
     const { error: unsuspendError } = await supabaseAdmin
