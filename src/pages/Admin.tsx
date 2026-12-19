@@ -260,7 +260,7 @@ const Admin = () => {
       setUserNext(data.has_next===true);
     } catch {if(request===userRequest.current){setUsers([]);setUserNext(false);setUserListError(true);}}
     finally {if(request===userRequest.current)setLoadingUsers(false);}
-  }, [directoryQuery,roleFilter,statusFilter,cursorTrail]);
+  }, [directoryQuery,roleFilter,statusFilter,cursorTrail,setLoadingUsers,setUserListError,setUsers,setUserNext]);
 
   const resetDirectoryPage = () => {
     ++userRequest.current;
