@@ -10,6 +10,11 @@ import { initializeErrorTelemetry } from "./lib/errorTelemetry";
 import App from "./App.tsx";
 
 import "@fontsource/dm-sans";
+import "@fontsource/dm-sans/latin-300.css";
+import "@fontsource/dm-sans/latin-500.css";
+import "@fontsource/dm-sans/latin-600.css";
+import "@fontsource/dm-sans/latin-700.css";
+import "@fontsource/playfair-display/latin-400-italic.css";
 import "@fontsource/playfair-display";
 import "./index.css";
 
