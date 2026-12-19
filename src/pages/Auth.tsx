@@ -7,7 +7,7 @@ import { useState, useEffect } from "react";
 import { useNavigate, Link } from "react-router-dom";
 
 import { User } from "@supabase/supabase-js";
-import { Eye, EyeOff, ArrowLeft, ShieldCheck, Brain, GraduationCap, Loader2 } from "lucide-react";
+import { Eye, EyeOff, ArrowLeft, ShieldCheck, Mail, Brain, GraduationCap, Loader2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
 import { Input } from "@/components/ui/input";
@@ -16,7 +16,8 @@ import { useToast } from "@/hooks/use-toast";
 import { SEO } from "@/components/SEO";
 import { supabase } from "@/integrations/supabase/client";
 
-type AuthView = "login" | "signup" | "forgot";
+import { EmailCodeLogin } from "@/components/EmailCodeLogin";
+type AuthView = "login" | "signup" | "forgot" | "otp";
 
 /** Maps raw Supabase auth errors to clear, actionable copy. */
 const friendlyAuthError = (raw: string): string => {
@@ -314,6 +315,7 @@ const Auth = () => {
             <h2 className="text-[28px] font-light tracking-[-0.4px]" style={{ fontFamily: 'var(--font-serif)', color: 'var(--z-ink)' }}>
               {view === "forgot"
                 ? "Reset password"
+                : view === "otp" ? "Sign in with a code"
                 : view === "login"
                 ? isAdminPortal ? "Welcome to Zertainity Studio" : "Welcome back"
                 : "Create account"}
@@ -321,6 +323,7 @@ const Auth = () => {
             <p className="text-[16px] font-light leading-relaxed" style={{ color: 'var(--z-ink-muted)' }}>
               {view === "forgot"
                 ? "Enter your email to receive a reset link"
+                : view === "otp" ? "Use the email linked to your existing account."
                 : view === "login"
                 ? isAdminPortal ? "Use your verified administrator account to continue." : "Sign in to continue your journey"
                 : "Start your personalised career discovery"}
@@ -328,7 +331,7 @@ const Auth = () => {
           </motion.div>
 
           {/* Tab switcher (login / signup) */}
-          {view !== "forgot" && !isAdminPortal && (
+          {view !== "forgot" && view !== "otp" && !isAdminPortal && (
             <div className="flex bg-muted/30 backdrop-blur-md rounded-xl p-1.5 border border-border/50 shadow-inner">
               {(["login", "signup"] as const).map((v) => (
                 <button
@@ -393,7 +396,10 @@ const Auth = () => {
                 )}
 
                 {/* -- Login / Sign Up Form -- */}
-                {view !== "forgot" && (
+                {view === "otp" && (
+                  <EmailCodeLogin initialEmail={email} onBack={(address) => { setEmail(address); switchView("login"); }} />
+                )}
+                {(view === "login" || view === "signup") && (
                   <div className="space-y-4">
                     {/* OAuth buttons */}
                     <div className="grid grid-cols-2 gap-4">
@@ -428,6 +434,12 @@ const Auth = () => {
                       </button>
                     </div>
 
+                    {view === "login" && (
+                      <button type="button" disabled={loading} onClick={() => switchView("otp")}
+                        className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-border bg-background/50 text-sm font-medium hover:bg-muted/50 disabled:opacity-60">
+                        <Mail className="h-4 w-4" aria-hidden="true" /> Sign in with an email code
+                      </button>
+                    )}
                     {/* Divider */}
                     <div className="relative flex items-center gap-3">
                       <div className="flex-1 border-t border-border/40" />
