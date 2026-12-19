@@ -1,3 +1,4 @@
+import { DeviceSessions } from "@/components/DeviceSessions";
 
 
 
@@ -92,7 +93,10 @@ const Settings = () => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [activeSection, setActiveSection] = useState<SettingsSection>(() => !isStudio && new URLSearchParams(window.location.search).get("section") === "history" ? "history" : "profile");
+  const [activeSection, setActiveSection] = useState<SettingsSection>(() => {
+    const section = new URLSearchParams(window.location.search).get("section");
+    return section === "security" ? "security" : !isStudio && section === "history" ? "history" : "profile";
+  });
   const [accountError, setAccountError] = useState("");
   const [profileError, setProfileError] = useState(false);
   const [historyError, setHistoryError] = useState(false);
@@ -397,7 +401,7 @@ const Settings = () => {
 
   const NAV_ITEMS: { key: SettingsSection; label: string; icon: React.ReactNode; desc: string }[] = [
     { key: "profile", label: "Profile", icon: <UserIcon className="h-4 w-4" />, desc: "Personal information" },
-    { key: "security", label: "Security", icon: <Shield className="h-4 w-4" />, desc: "Password & sessions" },
+    { key: "security", label: "Security & Devices", icon: <Shield className="h-4 w-4" />, desc: "Password & sessions" },
     { key: "appearance", label: "Appearance", icon: <Palette className="h-4 w-4" />, desc: "Theme preferences" },
     { key: "notifications", label: "Privacy preferences", icon: <Bell className="h-4 w-4" />, desc: "Browser consent" },
     { key: "data", label: "Data & Privacy", icon: <FileText className="h-4 w-4" />, desc: "Export & manage data" },
@@ -568,6 +572,7 @@ const Settings = () => {
             {/* -- SECURITY -- */}
             {activeSection === "security" && (
               <>
+                <DeviceSessions key={user.id} />
                 <Card className="border-border/40">
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2 text-lg"><KeyRound className="h-5 w-5" />Change Password</CardTitle>
@@ -622,11 +627,11 @@ const Settings = () => {
 
                 <Card className="border-border/40">
                   <CardHeader>
-                    <CardTitle className="text-lg text-destructive">Danger Zone</CardTitle>
-                    <CardDescription>Irreversible account actions.</CardDescription>
+                    <CardTitle className="text-lg text-destructive">Sign out everywhere</CardTitle>
+                    <CardDescription>This includes your current session.</CardDescription>
                   </CardHeader>
                   <CardContent>
-                    <div className="flex items-center justify-between rounded-lg border border-destructive/20 bg-destructive/5 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/20 bg-destructive/5 p-4">
                       <div>
                         <p className="text-sm font-medium">Sign out of all devices</p>
                         <p className="text-xs text-muted-foreground mt-0.5">Revokes refresh sessions on all devices. Existing access tokens expire according to the configured lifetime.</p>
