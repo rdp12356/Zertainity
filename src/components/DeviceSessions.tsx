@@ -37,8 +37,9 @@ export function DeviceSessions() {
     }
   }, []);
   useEffect(() => {
-    void refresh();
-    return () => { request.current?.abort(); request.current = null; };
+    let active = true;
+    queueMicrotask(() => { if (active) void refresh(); });
+    return () => { active = false; request.current?.abort(); request.current = null; };
   }, [refresh]);
 
   async function revokeOthers() {
