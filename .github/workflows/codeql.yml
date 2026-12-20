@@ -13,9 +13,9 @@ name: "CodeQL Advanced"
 
 on:
   push:
-    branches: [ "ui-revamp", "main" ]
+    branches: [ "main" ]
   pull_request:
-    branches: [ "ui-revamp", "main" ]
+    branches: [ "main" ]
   schedule:
     - cron: '22 22 * * 6'
 
