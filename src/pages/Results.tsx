@@ -46,7 +46,7 @@ import {
   type AnalysisInput,
   type AnalysisResult,
 } from "@/analysis_engine";
-import { buildInterestsFromQuizAnswers, buildInterestsFromSubjectRows } from "@/lib/assessmentEngine";
+import { buildInterestsFromQuizAnswers, buildInterestsFromSubjectRows, toAnalysisSubjects } from "@/lib/assessmentEngine";
 
 const generateSlug = (len = 12) => {
   const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -72,7 +72,7 @@ type ResultsLocationState = {
 const Results = () => {
   const { state } = useLocation() as { state: ResultsLocationState | null };
   const hasSubjects = [state?.class9Marks, state?.class10Marks, state?.class11Subjects, state?.class12Subjects]
-    .some(rows => Array.isArray(rows) && rows.length > 0);
+    .some(rows => toAnalysisSubjects(rows).length > 0);
   const hasScore = typeof state?.marks === "number" && state.marks >= 0 && state.marks <= 100;
   return hasSubjects || hasScore ? <AssessmentResults /> : <Navigate to="/education-level" replace />;
 };
@@ -127,52 +127,36 @@ const AssessmentResults = () => {
   const { currentSubjectRows, previousSubjectRows } = useMemo(() => {
     if (effectiveEducationLevel === "after-10th") {
       return {
-        currentSubjectRows: Array.isArray(class10Marks) ? (class10Marks as any[]) : [],
-        previousSubjectRows: Array.isArray(class9Marks) ? (class9Marks as any[]) : [],
+        currentSubjectRows: toAnalysisSubjects(class10Marks),
+        previousSubjectRows: toAnalysisSubjects(class9Marks),
       };
     } else {
       return {
-        currentSubjectRows: Array.isArray(class12Subjects) ? (class12Subjects as any[]) : [],
-        previousSubjectRows: Array.isArray(class11Subjects) ? (class11Subjects as any[]) : [],
+        currentSubjectRows: toAnalysisSubjects(class12Subjects),
+        previousSubjectRows: toAnalysisSubjects(class11Subjects),
       };
     }
   }, [class10Marks, class11Subjects, class12Subjects, class9Marks, effectiveEducationLevel]);
 
   // Execute Authoritative Analysis Engine
   const analysis: AnalysisResult = useMemo(() => {
-    const activeSubjects = currentSubjectRows.length > 0
-      ? currentSubjectRows
-      : Array.isArray(class9Marks) && class9Marks.length > 0
-        ? (class9Marks as any[])
-        : Array.isArray(class11Subjects) && class11Subjects.length > 0
-          ? (class11Subjects as any[])
-          : [];
-
-    const mappedSubjects = activeSubjects.map((r) => ({
-      name: r.subject || "Subject",
-      marks: typeof r.marks === "number" ? r.marks : parseFloat(String(r.marks || 0)),
-      max_marks: typeof r.max_marks === "number" ? r.max_marks : 100,
-      interest: r.interest,
-    }));
+    const activeSubjects = currentSubjectRows.length > 0 ? currentSubjectRows : previousSubjectRows;
+    const mappedSubjects = [...activeSubjects];
 
     if (mappedSubjects.length === 0 && typeof marks === "number") {
-      mappedSubjects.push({ name: "Overall percentage", marks, max_marks: 100, interest: undefined });
+      mappedSubjects.push({ name: "Overall percentage", marks, max_marks: 100 });
     }
 
-    const previous_examinations = previousSubjectRows.length > 0
+    const previous_examinations = currentSubjectRows.length > 0 && previousSubjectRows.length > 0
       ? [{
           label: effectiveEducationLevel === "after-10th" ? "Class 9" : "Class 11",
           grade: effectiveEducationLevel === "after-10th" ? 9 : 11,
-          subjects: previousSubjectRows.map((r) => ({
-            name: r.subject || "Subject",
-            marks: typeof r.marks === "number" ? r.marks : parseFloat(String(r.marks || 0)),
-            max_marks: typeof r.max_marks === "number" ? r.max_marks : 100,
-          })),
+          subjects: previousSubjectRows,
         }]
       : undefined;
 
     const interestRatings = {
-      ...buildInterestsFromSubjectRows(activeSubjects, typeof interests === "string" ? interests : undefined),
+      ...buildInterestsFromSubjectRows(activeSubjects.map(subject => ({ ...subject, subject: subject.name })), typeof interests === "string" ? interests : undefined),
       ...buildInterestsFromQuizAnswers(answers, questions, customAnswers),
     };
 
@@ -190,7 +174,7 @@ const AssessmentResults = () => {
     };
 
     return analyzeStudentProfile(payload);
-  }, [currentSubjectRows, previousSubjectRows, class9Marks, class11Subjects, effectiveEducationLevel, board, interests, answers, questions, customAnswers, marks]);
+  }, [currentSubjectRows, previousSubjectRows, effectiveEducationLevel, board, interests, answers, questions, customAnswers, marks]);
 
   // A private history entry is saved for a signed-in student.
   // Public share links are NEVER generated automatically.

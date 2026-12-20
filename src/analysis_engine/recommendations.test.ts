@@ -1,3 +1,4 @@
+import { assessCareer, toAnalysisSubjects } from "@/lib/assessmentEngine";
 import { deriveCourseRecommendations, matchVerifiedColleges } from "./recommendations";
 import { normalizeSubject } from "./normalization";
 import { VERIFIED_COLLEGES } from "./config";
@@ -69,4 +70,19 @@ test("analysis rejects prototype keys and non-finite marks", () => {
   }
   expect(validateAnalysisInput({ schema_version: "1.0", student: { grade: 12 }, subjects: [{ name: "English", marks: 85, max_marks: Infinity }] }).valid).toBe(false);
   expect(validateAnalysisInput({ schema_version: "1.0", student: { grade: 12 }, subjects: [{ name: "English", marks: 85, max_marks: 100 }], interests: JSON.parse('{"__proto__":80}') }).valid).toBe(false);
+});
+
+test("empty optional rows never lower the current or historical academic average", () => {
+  const subjects = [
+    { subject: "English", marks: 89 }, { subject: "Economics", marks: 87 },
+    { subject: "Accountancy", marks: 94 }, { subject: "Business Studies", marks: 91 },
+    { subject: "Informatics Practices", marks: 96 }, { subject: "", marks: "" },
+  ];
+  const report = assessCareer({
+    grade: 12, subjectRows: subjects, previousSubjectRows: subjects.map((s, i) => i < 5 ? { ...s, marks: Number(s.marks) - 5 } : s),
+  }).rawAnalysis!;
+  expect(report.academic_analysis?.overall_percentage).toBe(91.4);
+  expect(report.subject_analysis).toHaveLength(5);
+  expect(report.trend_analysis.overall_change).toBe(5);
+  expect(toAnalysisSubjects([{ subject: "English", marks: 0 }, { subject: "Physics", marks: "" }, { subject: "", marks: 0 }])).toEqual([{ name: "English", marks: 0, max_marks: 100, interest: undefined }]);
 });

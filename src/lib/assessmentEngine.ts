@@ -3,6 +3,7 @@ import {
   type AnalysisInput,
   type AnalysisResult as UnifiedAnalysisResult,
   type CareerMatch,
+  type SubjectInput,
 } from "@/analysis_engine";
 import { SUBJECT_ALIASES, DOMAIN_KEYWORDS } from "@/analysis_engine/config";
 
@@ -12,6 +13,22 @@ export type SubjectMarksInput = {
   max_marks?: string | number;
   interest?: "high" | "mid" | "low" | string;
 };
+
+// Empty optional UI rows are not subjects. Preserve genuine zero marks and
+// leave invalid nonblank values for the authoritative validator to reject.
+export function toAnalysisSubjects(rows: unknown): SubjectInput[] {
+  if (!Array.isArray(rows)) return [];
+  return rows.flatMap(row => {
+    if (!row || typeof row !== "object") return [];
+    const item = row as Partial<SubjectMarksInput>;
+    const name = typeof item.subject === "string" ? item.subject.trim() : "";
+    if (!name || item.marks == null || (typeof item.marks === "string" && !item.marks.trim())) return [];
+    const marks = typeof item.marks === "number" ? item.marks : Number(item.marks);
+    const max = item.max_marks;
+    const max_marks = max == null || (typeof max === "string" && !max.trim()) ? 100 : Number(max);
+    return [{ name, marks, max_marks, interest: typeof item.interest === "string" ? item.interest : undefined }];
+  });
+}
 
 export type QuizQuestionInput = {
   subject?: string;
@@ -86,16 +103,17 @@ export const buildMarksFromSubjectRows = (
   rows: unknown[],
   _board?: "cbse" | "icse" | "ib" | string
 ): Record<string, number> => {
-  const marks: Record<string, number> = {};
+  const marks: Record<string, number> = Object.create(null);
   if (!Array.isArray(rows)) return marks;
 
   rows.forEach((row) => {
+    if (!row || typeof row !== "object") return;
     const item = row as Partial<SubjectMarksInput>;
     const subject = typeof item.subject === "string" ? item.subject.trim() : "";
     const score = typeof item.marks === "number" ? item.marks : parseFloat(String(item.marks ?? ""));
-    if (!subject || Number.isNaN(score)) return;
+    if (!subject || !Number.isFinite(score)) return;
 
-    const mappedSubjects = SUBJECT_ALIASES[subject] ?? [subject];
+    const mappedSubjects = Object.prototype.hasOwnProperty.call(SUBJECT_ALIASES, subject) ? SUBJECT_ALIASES[subject] : [subject];
     mappedSubjects.forEach((mappedSubject) => {
       marks[mappedSubject] = marks[mappedSubject] === undefined
         ? clamp(score, 0, 100)
@@ -110,7 +128,7 @@ export const buildInterestsFromSubjectRows = (
   rows: unknown[],
   freeText?: string
 ): Record<string, number> => {
-  const interests: Record<string, number> = {};
+  const interests: Record<string, number> = Object.create(null);
   if (!Array.isArray(rows)) return interests;
 
   const addInterest = (domain: string, rating: number) => {
@@ -118,12 +136,13 @@ export const buildInterestsFromSubjectRows = (
   };
 
   rows.forEach((row) => {
+    if (!row || typeof row !== "object") return;
     const item = row as Partial<SubjectMarksInput>;
     const subject = typeof item.subject === "string" ? item.subject.trim() : "";
     const rating = item.interest === "high" ? 90 : item.interest === "mid" || item.interest === "medium" ? 60 : item.interest === "low" ? 30 : undefined;
     if (!subject || !rating) return;
 
-    const mappedSubjects = SUBJECT_ALIASES[subject] ?? [subject];
+    const mappedSubjects = Object.prototype.hasOwnProperty.call(SUBJECT_ALIASES, subject) ? SUBJECT_ALIASES[subject] : [subject];
     mappedSubjects.forEach((mappedSubject) => {
       interests[mappedSubject] = Math.max(interests[mappedSubject] ?? 0, rating);
     });
@@ -144,7 +163,7 @@ export const buildInterestsFromQuizAnswers = (
   questions?: QuizQuestionInput[],
   customAnswers?: Record<number, string>
 ): Record<string, number> => {
-  const interests: Record<string, number> = {};
+  const interests: Record<string, number> = Object.create(null);
   if (!answers) return interests;
 
   const addInterest = (domain: string, rating: number) => {
@@ -188,28 +207,15 @@ export const buildInterestsFromQuizAnswers = (
  */
 export const assessCareer = (input: AssessmentInput): AssessmentResult => {
   // Convert marks record or subjectRows to AnalysisInput format
-  const subjects = input.subjectRows && input.subjectRows.length > 0
-    ? input.subjectRows.map((r) => ({
-        name: r.subject,
-        marks: typeof r.marks === "number" ? r.marks : parseFloat(String(r.marks || 0)),
-        max_marks: typeof r.max_marks === "number" ? r.max_marks : parseFloat(String(r.max_marks || 100)),
-        interest: r.interest,
-      }))
-    : Object.entries(input.marks || {}).map(([name, score]) => ({
-        name,
-        marks: score,
-        max_marks: 100,
-      }));
-
-  const previous_examinations = input.previousSubjectRows && input.previousSubjectRows.length > 0
-    ? [{
-        label: "Previous Grade",
-        subjects: input.previousSubjectRows.map((r) => ({
-          name: r.subject,
-          marks: typeof r.marks === "number" ? r.marks : parseFloat(String(r.marks || 0)),
-          max_marks: typeof r.max_marks === "number" ? r.max_marks : parseFloat(String(r.max_marks || 100)),
-        })),
-      }]
+  const completed = toAnalysisSubjects(input.subjectRows);
+  const subjects = completed.length > 0 ? completed : Object.entries(input.marks || {}).map(([name, score]) => ({
+    name,
+    marks: score,
+    max_marks: 100,
+  }));
+  const historical = toAnalysisSubjects(input.previousSubjectRows);
+  const previous_examinations = historical.length > 0
+    ? [{ label: "Previous Grade", subjects: historical }]
     : undefined;
 
   const analysisPayload: AnalysisInput = {
