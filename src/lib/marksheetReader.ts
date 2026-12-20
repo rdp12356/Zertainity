@@ -54,7 +54,7 @@ export async function readMarksheet(file: File, progress: (s: string) => void, s
       import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
     ]);
     GlobalWorkerOptions.workerSrc = workerUrl;
-    const task = getDocument({ data: await file.arrayBuffer(), isEvalSupported: false, enableXfa: false, useSystemFonts: false, maxImageSize: MAX_PIXELS });
+    const task = getDocument({ data: await file.arrayBuffer(), isEvalSupported: false, enableXfa: false, useWasm: false, useSystemFonts: false, maxImageSize: MAX_PIXELS });
     const cancel = () => { void task.destroy(); };
     signal.addEventListener('abort', cancel, { once: true });
     try {
