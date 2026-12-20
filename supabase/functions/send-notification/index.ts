@@ -1,6 +1,7 @@
 import { Resend } from 'https://esm.sh/resend@4.0.0';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
 import { corsHeadersFor } from '../_shared/cors.ts';
+import { readAdminJson, requestFailure } from '../_shared/admin-request.ts';
 import {
   buildInviteEmail,
   buildRoleChangeEmail,
@@ -69,7 +70,7 @@ Deno.serve(async (req) => {
 
   try {
     const authHeader = req.headers.get('Authorization');
-    if (!authHeader) {
+    if (!authHeader?.startsWith('Bearer ')) {
       return new Response(
         JSON.stringify({ error: 'Authorization required' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
@@ -119,7 +120,7 @@ Deno.serve(async (req) => {
     }
 
     const resend = new Resend(resendApiKey);
-    const input: NotificationRequest = await req.json();
+    const input: NotificationRequest = await readAdminJson<NotificationRequest>(req);
     const { to, type, data } = input;
     if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) || to.length > 254) {
       return new Response(JSON.stringify({ error: 'Valid recipient email required' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
@@ -139,7 +140,7 @@ Deno.serve(async (req) => {
       html: emailHtml,
     });
     if (emailResponse.error || !emailResponse.data?.id) {
-      console.error('Resend declined transactional email:', emailResponse.error);
+      console.error('Resend declined transactional email:');
       return new Response(JSON.stringify({ success: false, error: 'Email provider did not accept the message' }), {
         status: 502, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
@@ -152,14 +153,8 @@ Deno.serve(async (req) => {
         status: 200,
       }
     );
-  } catch (error: any) {
-    console.error('Error sending notification:', error);
-    return new Response(
-      JSON.stringify({ error: error.message }),
-      {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 500,
-      }
-    );
+  } catch (error) {
+    console.error('send-notification: request failed');
+    return requestFailure(error, corsHeaders);
   }
 });
