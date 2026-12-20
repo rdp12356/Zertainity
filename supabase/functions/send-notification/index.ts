@@ -86,7 +86,7 @@ Deno.serve(async (req) => {
     const token = authHeader.slice(7);
     const { data: { user }, error: userError } = await supabaseAdmin.auth.getUser(token);
 
-    if (userError || !user) {
+    if (userError || !user || !user.email_confirmed_at) {
       return new Response(
         JSON.stringify({ error: 'Invalid authentication token' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
@@ -106,6 +106,9 @@ Deno.serve(async (req) => {
       );
     }
 
+    const actorSuspension = await supabaseAdmin.from('suspended_users').select('user_id').eq('user_id', user.id).maybeSingle();
+    if (actorSuspension.error || actorSuspension.data) return new Response(JSON.stringify({ error: 'Access denied' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+
     const resendApiKey = Deno.env.get('RESEND_API_KEY');
     
     if (!resendApiKey) {
@@ -122,7 +125,7 @@ Deno.serve(async (req) => {
     const resend = new Resend(resendApiKey);
     const input: NotificationRequest = await readAdminJson<NotificationRequest>(req);
     const { to, type, data } = input;
-    if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) || to.length > 254) {
+    if (typeof to !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) || to.length > 254) {
       return new Response(JSON.stringify({ error: 'Valid recipient email required' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
     if (type !== 'generic' && !Object.prototype.hasOwnProperty.call(NOTIFICATION_SUBJECTS, type)) {
