@@ -13,6 +13,22 @@ test("hosting policies block inline script execution", () => {
   assert.doesNotMatch(read("index.html"), /<script\s*>|fonts\.googleapis\.com/i);
 });
 
+test("OCR WebAssembly permission is scoped to the dedicated same-origin worker", () => {
+  const cloud = read("public/_headers");
+  assert.match(cloud, /\/ocr-v6\/worker\.min\.js\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self';/);
+  const policies = JSON.parse(read("vercel.json")).headers.flatMap(rule => rule.headers.filter(header => header.key === "Content-Security-Policy").map(header => ({ source: rule.source, value: header.value })));
+  assert.equal(policies.length, 2);
+  for (const policy of policies) {
+    const actual = policy.value.match(/script-src [^;]+/)[0].split(/\s+/);
+    assert.ok(!actual.includes("'unsafe-eval'") && !actual.includes("'unsafe-inline'") && !actual.includes("blob:"));
+    assert.equal(actual.includes("'wasm-unsafe-eval'"), policy.source === "/ocr-v6/worker.min.js");
+  }
+  const site = policies.find(policy => policy.source !== "/ocr-v6/worker.min.js");
+  const matcher = new RegExp("^" + site.source + "$");
+  assert.ok(matcher.test("/marks-entry"));
+  assert.ok(!matcher.test("/ocr-v6/worker.min.js"));
+});
+
 test("analytics requires consent and a public landing route", () => {
   for (const [url, consent, expected] of [
     ["https://admin.zertainity.in/", "accepted", 0],
