@@ -96,7 +96,7 @@ const Auth = () => {
           return;
         }
         if (!verified.user.email_confirmed_at) {
-          if (!cancelled) toast({ title: "Email verification required", description: "Verify your email before opening Studio.", variant: "destructive" });
+          toast({ title: "Email verification required", description: "Verify your email before opening Studio.", variant: "destructive" });
           return;
         }
         try {
