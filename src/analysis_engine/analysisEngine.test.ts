@@ -6,7 +6,6 @@ import {
   analyzeHistoricalTrends,
   calculateRiasecProfile,
   evaluateCareerCompatibility,
-  generateDeterministicInsights,
   exportAnalysisToExcel,
   exportAnalysisToJson,
   AnalysisValidationError,

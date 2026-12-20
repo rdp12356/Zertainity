@@ -431,7 +431,6 @@ const Admin = () => {
     if(!window.confirm(`Permanently delete ${email} and associated account data? This cannot be undone.`)) return;
     setUserAction(uid);
     try {
-      if (!isOwner) throw new Error("Only owners can delete accounts");
       await invokeAdminAction("delete-user", { userId: uid });
       await fetchUsers();
       toast({ title: "Account deleted", description: email });
