@@ -38,12 +38,17 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: 'Only admins and owners can resend invites' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 403 });
     }
 
+    const actorSuspension = await supabaseAdmin.from('suspended_users').select('user_id').eq('user_id', user.id).maybeSingle();
+    if (actorSuspension.error || actorSuspension.data) return new Response(JSON.stringify({ error: 'Access denied' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+
     const { email } = await readAdminJson<{ email?: string }>(req);
     if (typeof email !== 'string' || !email.trim()) {
       return new Response(JSON.stringify({ error: 'Email is required' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 });
     }
 
     const normalizedEmail = String(email).trim().toLowerCase();
+
+    if (normalizedEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return new Response(JSON.stringify({ error: 'Valid email required' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 
     // Resend invite by calling Supabase admin invite endpoint
     const { data: inviteData, error: inviteError } = await supabaseAdmin.auth.admin.inviteUserByEmail(normalizedEmail, { redirectTo: 'https://zertainity.in/auth' });
