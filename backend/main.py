@@ -10,8 +10,9 @@ if sys.platform == "win32":
         if hasattr(os, "add_dll_directory"):
             try:
                 os.add_dll_directory(gtk_bin)
-            except Exception:
-                pass
+            except OSError:
+                import warnings
+                warnings.warn("Optional GTK DLL directory registration failed", RuntimeWarning)
 
 import io
 import logging
