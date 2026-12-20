@@ -1,5 +1,7 @@
 import type { AnalysisInput, ValidationIssue, ValidationResult } from "./types";
 
+const unsafeKey = (key: string) => Object.prototype.hasOwnProperty.call(Object.prototype, key.trim()) || key.trim() === "prototype";
+
 export function validateAnalysisInput(input: AnalysisInput): ValidationResult {
   const errors: ValidationIssue[] = [];
   const warnings: string[] = [];
@@ -17,7 +19,7 @@ export function validateAnalysisInput(input: AnalysisInput): ValidationResult {
     errors.push({ path: "student", code: "REQUIRED", message: "Student information is required." });
   } else {
     if (input.student.grade !== undefined) {
-      if (typeof input.student.grade !== "number" || isNaN(input.student.grade) || input.student.grade < 1 || input.student.grade > 12) {
+      if (typeof input.student.grade !== "number" || !Number.isInteger(input.student.grade) || input.student.grade < 1 || input.student.grade > 12) {
         errors.push({ path: "student.grade", code: "INVALID_RANGE", message: "Student grade must be an integer between 1 and 12." });
       }
     }
@@ -48,6 +50,8 @@ export function validateAnalysisInput(input: AnalysisInput): ValidationResult {
       const name = typeof subj.name === "string" ? subj.name.trim() : "";
       if (!name) {
         errors.push({ path: `${path}.name`, code: "EMPTY_NAME", message: "Subject name is required." });
+      } else if (unsafeKey(name)) {
+        errors.push({ path: `${path}.name`, code: "INVALID_TYPE", message: "Invalid subject name." });
       } else {
         const lower = name.toLowerCase();
         if (seenSubjects.has(lower)) {
@@ -59,15 +63,15 @@ export function validateAnalysisInput(input: AnalysisInput): ValidationResult {
       const rawMarks = typeof subj.marks === "number" ? subj.marks : parseFloat(String(subj.marks ?? ""));
       const rawMax = typeof subj.max_marks === "number" ? subj.max_marks : parseFloat(String(subj.max_marks ?? ""));
 
-      if (isNaN(rawMarks)) {
+      if (!Number.isFinite(rawMarks)) {
         errors.push({ path: `${path}.marks`, code: "INVALID_SCORE", message: `Marks for "${name || 'Subject'}" must be a valid number.` });
       } else if (rawMarks < 0) {
         errors.push({ path: `${path}.marks`, code: "NEGATIVE_SCORE", message: `Marks for "${name || 'Subject'}" cannot be negative.` });
       }
 
-      if (isNaN(rawMax) || rawMax <= 0) {
+      if (!Number.isFinite(rawMax) || rawMax <= 0) {
         errors.push({ path: `${path}.max_marks`, code: "INVALID_MAX", message: `Maximum marks for "${name || 'Subject'}" must be greater than 0.` });
-      } else if (!isNaN(rawMarks) && rawMarks > rawMax) {
+      } else if (Number.isFinite(rawMarks) && rawMarks > rawMax) {
         errors.push({ path: `${path}.marks`, code: "SCORE_EXCEEDS_MAX", message: `Marks (${rawMarks}) cannot exceed maximum marks (${rawMax}) for "${name}".` });
       }
 
@@ -80,18 +84,22 @@ export function validateAnalysisInput(input: AnalysisInput): ValidationResult {
   // Previous Examinations Validation
   if (input.previous_examinations && Array.isArray(input.previous_examinations)) {
     input.previous_examinations.forEach((exam, examIdx) => {
-      if (!exam.subjects || !Array.isArray(exam.subjects)) return;
+      if (!exam || !exam.subjects || !Array.isArray(exam.subjects)) return;
       exam.subjects.forEach((subj, subjIdx) => {
         const path = `previous_examinations[${examIdx}].subjects[${subjIdx}]`;
+        if (!subj || typeof subj.name !== "string" || unsafeKey(subj.name)) {
+          errors.push({ path: `${path}.name`, code: "INVALID_TYPE", message: "Invalid historical subject name." });
+          return;
+        }
         const rawMarks = typeof subj.marks === "number" ? subj.marks : parseFloat(String(subj.marks ?? ""));
         const rawMax = typeof subj.max_marks === "number" ? subj.max_marks : parseFloat(String(subj.max_marks ?? ""));
 
-        if (isNaN(rawMarks) || rawMarks < 0) {
+        if (!Number.isFinite(rawMarks) || rawMarks < 0) {
           errors.push({ path: `${path}.marks`, code: "INVALID_SCORE", message: `Historical marks for "${subj.name || 'Subject'}" must be a valid non-negative number.` });
         }
-        if (isNaN(rawMax) || rawMax <= 0) {
+        if (!Number.isFinite(rawMax) || rawMax <= 0) {
           errors.push({ path: `${path}.max_marks`, code: "INVALID_MAX", message: `Historical max marks for "${subj.name || 'Subject'}" must be greater than 0.` });
-        } else if (!isNaN(rawMarks) && rawMarks > rawMax) {
+        } else if (Number.isFinite(rawMarks) && rawMarks > rawMax) {
           errors.push({ path: `${path}.marks`, code: "SCORE_EXCEEDS_MAX", message: `Historical marks (${rawMarks}) exceed max marks (${rawMax}) for "${subj.name}".` });
         }
       });
@@ -102,7 +110,7 @@ export function validateAnalysisInput(input: AnalysisInput): ValidationResult {
   const validateScoreMap = (map: Record<string, number> | undefined, field: string) => {
     if (!map) return;
     Object.entries(map).forEach(([key, val]) => {
-      if (typeof val !== "number" || isNaN(val) || val < 0 || val > 100) {
+      if (unsafeKey(key) || typeof val !== "number" || !Number.isFinite(val) || val < 0 || val > 100) {
         errors.push({ path: `${field}.${key}`, code: "INVALID_SCORE", message: `Score for ${field} "${key}" must be between 0 and 100.` });
       }
     });

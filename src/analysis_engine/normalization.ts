@@ -43,7 +43,7 @@ export function normalizeSubject(
   };
 
   const rawInterest = (subj.interest || "").toLowerCase().trim();
-  const normalizedInterest = interestMap[rawInterest];
+  const normalizedInterest = Object.prototype.hasOwnProperty.call(interestMap, rawInterest) ? interestMap[rawInterest] : undefined;
 
   return {
     raw_name: name,
@@ -77,7 +77,7 @@ export function normalizeAnalysisInput(
   normalizedAptitude: Record<string, number>;
 } {
   // Normalize Subjects (deduplicating by averaging scores)
-  const subjectAccumulator: Record<string, { totalPct: number; count: number; lastObj: NormalizedSubject }> = {};
+  const subjectAccumulator: Record<string, { totalPct: number; count: number; lastObj: NormalizedSubject }> = Object.create(null);
 
   (input.subjects || []).forEach((subj) => {
     const norm = normalizeSubject(subj, config);
@@ -102,7 +102,7 @@ export function normalizeAnalysisInput(
   });
 
   // Normalize Interests
-  const normalizedInterests: Record<string, number> = {};
+  const normalizedInterests: Record<string, number> = Object.create(null);
   if (input.interests) {
     Object.entries(input.interests).forEach(([domain, score]) => {
       if (typeof score === "number" && !isNaN(score)) {
@@ -123,7 +123,7 @@ export function normalizeAnalysisInput(
   });
 
   // Normalize Skills
-  const normalizedSkills: Record<string, number> = {};
+  const normalizedSkills: Record<string, number> = Object.create(null);
   if (input.skills) {
     Object.entries(input.skills).forEach(([skill, score]) => {
       if (typeof score === "number" && !isNaN(score)) {
@@ -133,7 +133,7 @@ export function normalizeAnalysisInput(
   }
 
   // Normalize Aptitude
-  const normalizedAptitude: Record<string, number> = {};
+  const normalizedAptitude: Record<string, number> = Object.create(null);
   if (input.aptitude) {
     Object.entries(input.aptitude).forEach(([apt, score]) => {
       if (typeof score === "number" && !isNaN(score)) {

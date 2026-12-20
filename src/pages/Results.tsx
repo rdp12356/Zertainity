@@ -46,7 +46,7 @@ import {
   type AnalysisInput,
   type AnalysisResult,
 } from "@/analysis_engine";
-import { buildInterestsFromQuizAnswers, buildInterestsFromSubjectRows } from "@/lib/assessmentEngine";
+import { buildInterestsFromQuizAnswers, buildInterestsFromSubjectRows, toAnalysisSubjects } from "@/lib/assessmentEngine";
 
 const generateSlug = (len = 12) => {
   const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -72,7 +72,7 @@ type ResultsLocationState = {
 const Results = () => {
   const { state } = useLocation() as { state: ResultsLocationState | null };
   const hasSubjects = [state?.class9Marks, state?.class10Marks, state?.class11Subjects, state?.class12Subjects]
-    .some(rows => Array.isArray(rows) && rows.length > 0);
+    .some(rows => toAnalysisSubjects(rows).length > 0);
   const hasScore = typeof state?.marks === "number" && state.marks >= 0 && state.marks <= 100;
   return hasSubjects || hasScore ? <AssessmentResults /> : <Navigate to="/education-level" replace />;
 };
@@ -127,52 +127,36 @@ const AssessmentResults = () => {
   const { currentSubjectRows, previousSubjectRows } = useMemo(() => {
     if (effectiveEducationLevel === "after-10th") {
       return {
-        currentSubjectRows: Array.isArray(class10Marks) ? (class10Marks as any[]) : [],
-        previousSubjectRows: Array.isArray(class9Marks) ? (class9Marks as any[]) : [],
+        currentSubjectRows: toAnalysisSubjects(class10Marks),
+        previousSubjectRows: toAnalysisSubjects(class9Marks),
       };
     } else {
       return {
-        currentSubjectRows: Array.isArray(class12Subjects) ? (class12Subjects as any[]) : [],
-        previousSubjectRows: Array.isArray(class11Subjects) ? (class11Subjects as any[]) : [],
+        currentSubjectRows: toAnalysisSubjects(class12Subjects),
+        previousSubjectRows: toAnalysisSubjects(class11Subjects),
       };
     }
   }, [class10Marks, class11Subjects, class12Subjects, class9Marks, effectiveEducationLevel]);
 
   // Execute Authoritative Analysis Engine
   const analysis: AnalysisResult = useMemo(() => {
-    const activeSubjects = currentSubjectRows.length > 0
-      ? currentSubjectRows
-      : Array.isArray(class9Marks) && class9Marks.length > 0
-        ? (class9Marks as any[])
-        : Array.isArray(class11Subjects) && class11Subjects.length > 0
-          ? (class11Subjects as any[])
-          : [];
-
-    const mappedSubjects = activeSubjects.map((r) => ({
-      name: r.subject || "Subject",
-      marks: typeof r.marks === "number" ? r.marks : parseFloat(String(r.marks || 0)),
-      max_marks: typeof r.max_marks === "number" ? r.max_marks : 100,
-      interest: r.interest,
-    }));
+    const activeSubjects = currentSubjectRows.length > 0 ? currentSubjectRows : previousSubjectRows;
+    const mappedSubjects = [...activeSubjects];
 
     if (mappedSubjects.length === 0 && typeof marks === "number") {
-      mappedSubjects.push({ name: "Overall percentage", marks, max_marks: 100, interest: undefined });
+      mappedSubjects.push({ name: "Overall percentage", marks, max_marks: 100 });
     }
 
-    const previous_examinations = previousSubjectRows.length > 0
+    const previous_examinations = currentSubjectRows.length > 0 && previousSubjectRows.length > 0
       ? [{
           label: effectiveEducationLevel === "after-10th" ? "Class 9" : "Class 11",
           grade: effectiveEducationLevel === "after-10th" ? 9 : 11,
-          subjects: previousSubjectRows.map((r) => ({
-            name: r.subject || "Subject",
-            marks: typeof r.marks === "number" ? r.marks : parseFloat(String(r.marks || 0)),
-            max_marks: typeof r.max_marks === "number" ? r.max_marks : 100,
-          })),
+          subjects: previousSubjectRows,
         }]
       : undefined;
 
     const interestRatings = {
-      ...buildInterestsFromSubjectRows(activeSubjects, typeof interests === "string" ? interests : undefined),
+      ...buildInterestsFromSubjectRows(activeSubjects.map(subject => ({ ...subject, subject: subject.name })), typeof interests === "string" ? interests : undefined),
       ...buildInterestsFromQuizAnswers(answers, questions, customAnswers),
     };
 
@@ -190,7 +174,7 @@ const AssessmentResults = () => {
     };
 
     return analyzeStudentProfile(payload);
-  }, [currentSubjectRows, previousSubjectRows, class9Marks, class11Subjects, effectiveEducationLevel, board, interests, answers, questions, customAnswers, marks]);
+  }, [currentSubjectRows, previousSubjectRows, effectiveEducationLevel, board, interests, answers, questions, customAnswers, marks]);
 
   // A private history entry is saved for a signed-in student.
   // Public share links are NEVER generated automatically.
@@ -402,10 +386,14 @@ const AssessmentResults = () => {
               Derived through multi-criteria evaluation of academic scores, historical trajectories, stated interests, and subject screening criteria.
             </p>
 
+            {analysis.student_summary.board?.toLowerCase() === "cbse" && (
+              <p className="mt-2 text-xs text-muted-foreground">The academic average is calculated from your submitted subjects, not an official CBSE aggregate. <a className="underline" href="https://www.cbse.gov.in/cbsenew/documents/Calculation_Percentage_Class_X_XII_30112023.pdf" target="_blank" rel="noopener noreferrer">CBSE percentage notice</a></p>
+            )}
+
             {/* ── Metrics Grid ── */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6">
               <div className="rounded-2xl border border-border/60 bg-muted/20 p-4">
-                <span className="text-xs uppercase tracking-wider font-semibold text-muted-foreground">Overall Academic</span>
+                <span className="text-xs uppercase tracking-wider font-semibold text-muted-foreground">Academic Average</span>
                 <p className="text-2xl sm:text-3xl font-extrabold text-foreground mt-1">
                   {analysis.academic_analysis?.overall_percentage ?? 0}%
                 </p>
@@ -919,7 +907,7 @@ const AssessmentResults = () => {
                       <Compass className="h-5 w-5 text-primary" /> Recommended Degrees & Courses
                     </CardTitle>
                     <CardDescription>
-                      Degree programs derived from your top matching career pathways.
+                      Starting pathways derived from your top matching careers. Some pathways include subsequent qualifications.
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-3">
@@ -939,10 +927,10 @@ const AssessmentResults = () => {
                 <Card className="shadow-card border-border/60">
                   <CardHeader>
                     <CardTitle className="text-xl font-bold flex items-center gap-2">
-                      <Building2 className="h-5 w-5 text-primary" /> Verified Premier Institutions
+                      <Building2 className="h-5 w-5 text-primary" /> Matching Institutions
                     </CardTitle>
                     <CardDescription>
-                      Accredited national institutions offering matched course programs.
+                      Programme matches from the current catalogue, not offers or eligibility guarantees. Confirm requirements and cut-offs with each institution.
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-3">
@@ -951,12 +939,19 @@ const AssessmentResults = () => {
                       <div key={col.id} className="rounded-xl border border-border/60 bg-muted/20 p-3.5">
                         <div className="flex justify-between items-start">
                           <span className="font-bold text-foreground text-sm">{col.name}</span>
-                          {col.rank && <Badge variant="outline" className="text-xs">{col.rank}</Badge>}
                         </div>
                         <span className="text-xs text-muted-foreground block mt-0.5">{col.location}</span>
                         <div className="text-xs text-primary mt-1.5 font-medium">
-                          {col.matched_courses.slice(0, 2).join(" · ")}
+                          {col.matched_courses.join(" · ")}
                         </div>
+                        {(col.programme_evidence ?? []).map(programme => (
+                          <div key={programme.course} className="mt-2 text-xs text-muted-foreground">
+                            <p>{programme.admission_note}</p>
+                            {programme.source_url.startsWith("https://") && <a className="text-primary underline" href={programme.source_url} target="_blank" rel="noopener noreferrer">Official admission criteria</a>}
+                            <span className="block">Source checked: {programme.checked_on}</span>
+                          </div>
+                        ))}
+                        {col.website?.startsWith("https://") && <a className="block mt-2 text-xs text-primary underline" href={col.website} target="_blank" rel="noopener noreferrer">Institution website</a>}
                       </div>
                     ))}
                   </CardContent>

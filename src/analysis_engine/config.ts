@@ -345,6 +345,26 @@ export function buildCareerProfiles(): CareerProfile[] {
 }
 
 export const VERIFIED_COLLEGES: CollegeProfile[] = [
+  {
+    id: "rajagiri-rcss", name: "Rajagiri College of Social Sciences", location: "Kochi, Kerala",
+    website: "https://rajagiri.edu/admissions/",
+    courses: ["BCA (Hons)", "BBA (Hons) HRM", "B.Com (Hons) with Chartered Accountancy"],
+    programme_evidence: {
+      "BCA (Hons)": {
+        source_url: "https://rajagiri.edu/admission-process/bca-hons", checked_on: "2026-12-20",
+        admission_note: "Requires a passed Plus Two or equivalent qualification with at least one listed optional computing, mathematics, statistics or accountancy subject. Qualifying marks and institutional rules determine selection.",
+        required_any_subject: ["Computer Science", "CS", "Mathematics", "Maths", "Math", "Statistics", "Accountancy", "Accounts", "Accountancy with AFS", "Accountancy with Computer Accounting", "Accountancy with Computer Science", "Informatics Practices", "Informatics Practice", "IP"],
+      },
+      "BBA (Hons) HRM": {
+        source_url: "https://rajagiri.edu/admission-process/bba-hons-hrm-with-shrm-cp", checked_on: "2026-12-20",
+        admission_note: "Requires a passed Plus Two or recognized equivalent qualification. Selection is based on qualifying examination marks and the institution’s admission rules.",
+      },
+      "B.Com (Hons) with Chartered Accountancy": {
+        source_url: "https://rajagiri.edu/admission-process/b-com-hons-with-ca-cma-us", checked_on: "2026-12-20",
+        admission_note: "Eligibility depends on the qualifying subject combination or the institution’s alternate aggregate-mark criteria, including applicable relaxations. Consult the official admission page.",
+      },
+    },
+  },
   { id: "iit-m", name: "IIT Madras", location: "Chennai, Tamil Nadu", courses: ["B.Tech Computer Science", "B.Tech Mechanical Engineering", "B.Tech Electrical Engineering", "M.Tech Data Science"], rating: 4.9, rank: "NIRF #1 (Engineering)", website: "https://www.iitm.ac.in" },
   { id: "iit-d", name: "IIT Delhi", location: "New Delhi", courses: ["B.Tech Computer Science", "B.Tech AI & Data Science", "B.Tech Mechanical Engineering"], rating: 4.9, rank: "NIRF #2 (Engineering)", website: "https://home.iitd.ac.in" },
   { id: "iit-b", name: "IIT Bombay", location: "Mumbai, Maharashtra", courses: ["B.Tech Computer Science", "B.Tech Mechanical Engineering", "B.Des Design", "M.Des Interaction Design"], rating: 4.9, rank: "NIRF #3 (Engineering)", website: "https://www.iitb.ac.in" },
