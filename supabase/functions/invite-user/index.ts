@@ -54,9 +54,12 @@ Deno.serve(async (req) => {
       );
     }
 
+    const actorSuspension = await supabaseAdmin.from('suspended_users').select('user_id').eq('user_id', user.id).maybeSingle();
+    if (actorSuspension.error || actorSuspension.data) return new Response(JSON.stringify({ error: 'Access denied' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+
     // Get email and role from request body
     const { email, role = 'user', profileData } = await readAdminJson<{ email?: string; role?: string; profileData?: { full_name?: string; [key: string]: unknown } }>(req);
-    const normalizedEmail = String(email || '').trim().toLowerCase();
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
 
     if (normalizedEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       return new Response(
@@ -80,7 +83,6 @@ Deno.serve(async (req) => {
         status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
-    console.log('Admin/Owner inviting user:', normalizedEmail, 'with role:', role);
 
     // Exact lookup via the verified admin-only directory RPC; no unbounded auth-user scan.
     const existing = await supabaseAdmin.rpc('admin_directory_email_status', { p_actor:user.id,p_email:normalizedEmail });
