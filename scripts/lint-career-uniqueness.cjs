@@ -38,7 +38,6 @@ files.forEach((file) => {
     const intro = match[3];
     const subjectsRaw = match[4];
     const examsRaw = match[5];
-    const collegesRaw = match[6];
     const ncoCode = match[7];
 
     const subjects = subjectsRaw.split(",").map((s) => s.replace(/["\n\r]/g, "").trim()).filter(Boolean);
