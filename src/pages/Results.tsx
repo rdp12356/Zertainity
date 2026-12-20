@@ -64,7 +64,7 @@ type ResultsLocationState = {
   class12Subjects?: unknown;
   interests?: unknown;
   answers?: Record<string, number | string>;
-  questions?: unknown[];
+  questions?: import("@/lib/assessmentEngine").QuizQuestionInput[];
   marks?: number;
   customAnswers?: Record<number, string>;
 };
@@ -91,6 +91,7 @@ const AssessmentResults = () => {
     interests,
     answers,
     questions,
+    customAnswers,
     marks,
   } = state;
 
@@ -172,7 +173,7 @@ const AssessmentResults = () => {
 
     const interestRatings = {
       ...buildInterestsFromSubjectRows(activeSubjects, typeof interests === "string" ? interests : undefined),
-      ...buildInterestsFromQuizAnswers(answers),
+      ...buildInterestsFromQuizAnswers(answers, questions, customAnswers),
     };
 
     const payload: AnalysisInput = {
@@ -189,7 +190,7 @@ const AssessmentResults = () => {
     };
 
     return analyzeStudentProfile(payload);
-  }, [currentSubjectRows, previousSubjectRows, class9Marks, class11Subjects, effectiveEducationLevel, board, interests, answers, marks]);
+  }, [currentSubjectRows, previousSubjectRows, class9Marks, class11Subjects, effectiveEducationLevel, board, interests, answers, questions, customAnswers, marks]);
 
   // A private history entry is saved for a signed-in student.
   // Public share links are NEVER generated automatically.
@@ -398,7 +399,7 @@ const AssessmentResults = () => {
               </div>
             </div>
             <p className="text-muted-foreground max-w-3xl leading-relaxed">
-              Derived through multi-criteria evaluation of academic scores, historical trajectories, stated interests, and validated prerequisites.
+              Derived through multi-criteria evaluation of academic scores, historical trajectories, stated interests, and subject screening criteria.
             </p>
 
             {/* ── Metrics Grid ── */}
@@ -432,7 +433,7 @@ const AssessmentResults = () => {
                   {analysis.career_matches[0]?.career || "N/A"}
                 </p>
                 <span className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
-                  {analysis.career_matches[0]?.compatibility_score}% Match
+                  {analysis.career_matches.length ? `${analysis.career_matches[0].compatibility_score}% Match` : "More subject data needed"}
                 </span>
               </div>
             </div>
@@ -448,7 +449,7 @@ const AssessmentResults = () => {
                   <Badge variant="outline" className="text-[11px] font-mono border-primary/40 text-primary">v{analysis.algorithm_version}</Badge>
                 </div>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  Download your real, authoritative assessment report containing official subject marks verification, RIASEC psychometrics, career match scores, and verified university pathways.
+                  Download your assessment report with the marks you entered, interest indicators, career compatibility scores and suggested study pathways. Confirm admission requirements with each institution.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
@@ -594,7 +595,9 @@ const AssessmentResults = () => {
                     <div className="rounded-xl border border-border/60 bg-muted/20 p-3 space-y-1">
                       <span className="font-bold text-primary block">3. CAREER MATCH</span>
                       <p className="text-muted-foreground">
-                        MCDA weighting (40% Acad, 25% Int, 20% Skill, 10% Apt, 5% Pref).
+                        {effectiveEducationLevel === "after-12th" && currentSubjectRows.length > 0
+                          ? "We check for 50% in each listed prerequisite and marks covering at least half the subject weight, including a highest-weight subject. Similar ties are grouped. These are guidance criteria, not admission rules."
+                          : "Scores use the available assessment information. Check entry requirements with each institution."}
                       </p>
                     </div>
                     <div className="rounded-xl border border-border/60 bg-muted/20 p-3 space-y-1">
@@ -607,6 +610,7 @@ const AssessmentResults = () => {
                 </div>
 
                 <div className="space-y-4">
+                  {analysis.career_matches.length === 0 && <p role="status" className="rounded-xl border p-4 text-sm">There is not enough matching subject information to rank careers. Check your subjects and marks or browse the career catalogue.</p>}
                   {analysis.career_matches.map((c, idx) => {
                     const careerSaved = isSaved(c.career_slug || c.career);
                     return (
@@ -632,7 +636,7 @@ const AssessmentResults = () => {
                                     : "text-amber-600 dark:text-amber-400 border-amber-500/30"
                                 }`}
                               >
-                                Eligibility: {c.eligibility.status.toUpperCase()}
+                                {c.eligibility.status === "verified" ? "Subject screen passed" : "Check prerequisites"}
                               </Badge>
                             </div>
                           </div>
@@ -919,6 +923,7 @@ const AssessmentResults = () => {
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-3">
+                    {!analysis.course_recommendations.length && <p className="text-sm text-muted-foreground">No matched courses for this assessment.</p>}
                     {analysis.course_recommendations.map((cr) => (
                       <div key={cr.course} className="rounded-xl border border-border/60 bg-muted/20 p-3.5">
                         <span className="font-bold text-foreground block text-sm">{cr.course}</span>
@@ -941,6 +946,7 @@ const AssessmentResults = () => {
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-3">
+                    {!analysis.college_recommendations.length && <p className="text-sm text-muted-foreground">No matching institution found in the current catalogue. Check course availability directly with the institution.</p>}
                     {analysis.college_recommendations.map((col) => (
                       <div key={col.id} className="rounded-xl border border-border/60 bg-muted/20 p-3.5">
                         <div className="flex justify-between items-start">
@@ -1101,4 +1107,3 @@ const AssessmentResults = () => {
 };
 
 export default Results;
-

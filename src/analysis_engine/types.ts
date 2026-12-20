@@ -1,4 +1,4 @@
-export const ALGORITHM_VERSION = "1.0" as const;
+export const ALGORITHM_VERSION = "1.1" as const;
 
 export type ScoreMap = Record<string, number>;
 
@@ -240,7 +240,7 @@ export interface DataCompleteness {
 }
 
 export interface AnalysisResult {
-  algorithm_version: typeof ALGORITHM_VERSION;
+  algorithm_version: "1.0" | typeof ALGORITHM_VERSION;
   created_at: string;
   student_summary: {
     name: string | null;
@@ -299,4 +299,3 @@ export interface AnalysisResult {
     reason: string;
   };
 }
-
