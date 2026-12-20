@@ -2,7 +2,7 @@
 Updated: 2026-10-26. This file describes implementation as verified in code, not a guarantee of production uptime.
 
 ## Source of truth and runtime
-- GitHub: `rdp12356/Zertainity`, production branch `ui-revamp`, via reviewed PRs.
+- GitHub: `rdp12356/Zertainity`, production branch `main`, via reviewed PRs.
 - Hosting/DNS: Cloudflare Pages project `zertainity`, domains `www.zertainity.in` and `zertainity.in`.
 - Identity, data, RLS and Edge Functions: Supabase project `lsnhzyknfuufscnpixve`.
 - Frontend: React 19, Vite 6, TypeScript, React Router 7, Tailwind.
@@ -46,7 +46,7 @@ Students' saved careers use live `public.user_saved_careers.career_slug`, not th
 - Make a feature branch, open a PR, require green CI and review.
 - Apply reviewed SQL migrations *once* to the intended Supabase environment, then verify privileges with read-only SQL. Keep schema and production branch versions matched.
 - Deploy Edge Function entrypoint plus its relative dependencies and validate the deployed version and JWT requirement. Do not assume Git changes deploy functions.
-- Merge to `ui-revamp` only once gates pass. Cloudflare Pages deploys that branch. Confirm latest canonical deployment commit SHA.
+- Merge to `main` only once gates pass. Cloudflare Pages deploys that branch. Confirm latest canonical deployment commit SHA.
 - After deploy, smoke check `/`, `/careers`, `/exams`, `/robots.txt`, `/sitemap.xml`, `/auth`, `/admin`, and private-route `X-Robots-Tag` headers; test a real signed-in user journey.
 - For rollback, redeploy previous known-good Cloudflare Pages build; separately restore Edge Function versions and coordinate compatible database changes. Never assume rolling back frontend also undoes migrations. Avoid reversing permissions without review.
 
@@ -68,7 +68,7 @@ Students' saved careers use live `public.user_saved_careers.career_slug`, not th
 - Rendered HTML cannot load external HTTP(S), file, or local network resources in the hardened Python code. Verify document styling and use embedded `data:` assets as needed. Protect the renderer with network access controls and concurrency limits in its hosting service.
 - `support-chat` remains publicly accessible for static help. Paid AI responses require a verified signed-in account and a durable per-account quota in `api_request_limits`. Anonymous visitors receive static answers. Provider spending caps and network-layer abuse controls remain recommended.
 - `explain-analysis` uses gateway JWT verification plus server-side user verification and a durable user quota.
-- GitHub branch protection for `ui-revamp` and Supabase Auth leaked-password protection must be enabled in their respective service dashboards; no direct setting-control connector is available here.
+- GitHub's active default-branch ruleset protects `main`, including PRs, passing security checks, CodeQL, linear history and no force pushes. Supabase Auth leaked-password protection remains a separate hosting verification item.
 - Set Sentry alert notifications in the Sentry project. The current frontend reporter intentionally omits error messages and stacks for student privacy; the PDF renderer needs host-level logging/alerts.
 - Run a real two-user integration test (not just read-only SQL impersonation) and an independent penetration test before a security assurance claim. Never claim the site has zero unknown vulnerabilities.
 
@@ -82,7 +82,7 @@ Students' saved careers use live `public.user_saved_careers.career_slug`, not th
 7. Admin console must show an error, not success, for RLS-denied or zero-row delete operations. Audit-log deletion should stay restricted.
 
 ## Managed-service release gates (manual)
-- Configure GitHub branch rulesets/protection for `ui-revamp`: require PR review, passing security-quality and CodeQL status, block force pushes. Repository automation currently has no branch-protection write access.
+- Keep the active default-branch ruleset: require pull requests, resolved conversations, squash-only, up-to-date security-quality and CodeQL checks, and blocked force pushes/deletion. Owner-approved self-merges require all automated checks to pass.
 - Configure Sentry Issues alert recipients, then trigger a sanitized test event. Verify that an actual email or notification is delivered; accepted ingestion is not sufficient.
 - Verify the separate Python PDF renderer's `PDF_SERVICE_SECRET` matches the Supabase Edge secret. Verify authorized PDF download and rejection with absent/wrong secret; never commit or transmit the secret to Git.
 - Confirm Supabase Auth leaked-password protection is enabled in the project's dashboard (plan availability may vary).

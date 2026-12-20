@@ -29,7 +29,7 @@ assert(studio.includes('captureAppError(error, "studio.admin-action")'),
   'Admin failures must reach sanitized telemetry');
 assert(pdfOne.includes('captureAppError(error, "pdf.download")'));
 assert(pdfBatch.includes('captureAppError(error, "pdf.batch")'));
-assert(policy.includes('ui-revamp') && !policy.includes('Latest` (`main'),
+assert(policy.includes('`main` branch') && !policy.includes('Latest` (`main'),
   'Support policy must identify deployed branch');
 assert(require('node:fs').existsSync('docs/REPOSITORY_STRUCTURE.md'),
   'Provide a repository layout map for successor maintainers');
