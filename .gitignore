@@ -46,3 +46,6 @@ archive/
 
 # Local git backup bundles (large, machine-only)
 *.bundle
+
+# Generated local OCR runtime assets
+/public/ocr-v6/
