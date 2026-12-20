@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3'
 import { corsHeadersFor } from '../_shared/cors.ts';
+import { readAdminJson, requestFailure } from '../_shared/admin-request.ts';
 
 
 Deno.serve(async (req) => {
@@ -8,9 +9,11 @@ Deno.serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
+  if (req.method !== 'POST') return new Response(JSON.stringify({ error: 'Method not allowed' }), { status: 405, headers: { ...corsHeaders, 'Content-Type': 'application/json', Allow: 'POST, OPTIONS' } });
+
   try {
     const authHeader = req.headers.get('Authorization');
-    if (!authHeader) {
+    if (!authHeader?.startsWith('Bearer ')) {
       return new Response(JSON.stringify({ error: 'Authorization required' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 });
     }
 
@@ -21,7 +24,7 @@ Deno.serve(async (req) => {
 
     const token = authHeader.replace('Bearer ', '');
     const { data: { user }, error: userError } = await supabaseAdmin.auth.getUser(token);
-    if (userError || !user) {
+    if (userError || !user || !user.email_confirmed_at) {
       return new Response(JSON.stringify({ error: 'Invalid authentication token' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 });
     }
 
@@ -35,8 +38,8 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: 'Only admins and owners can resend invites' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 403 });
     }
 
-    const { email } = await req.json();
-    if (!email) {
+    const { email } = await readAdminJson<{ email?: string }>(req);
+    if (typeof email !== 'string' || !email.trim()) {
       return new Response(JSON.stringify({ error: 'Email is required' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 });
     }
 
@@ -46,8 +49,8 @@ Deno.serve(async (req) => {
     const { data: inviteData, error: inviteError } = await supabaseAdmin.auth.admin.inviteUserByEmail(normalizedEmail, { redirectTo: 'https://zertainity.in/auth' });
 
     if (inviteError) {
-      console.error('Error resending invite:', inviteError);
-      return new Response(JSON.stringify({ error: inviteError.message || 'Failed to resend invite' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 });
+      console.error('Error resending invite:');
+      return new Response(JSON.stringify({ error: 'Failed to resend invite' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 });
     }
 
     // Log audit
@@ -61,14 +64,14 @@ Deno.serve(async (req) => {
         user_agent: req.headers.get('user-agent'),
       });
     } catch (e) {
-      console.warn('Failed to write audit for resend:', e);
+      console.warn('Failed to write audit for resend:');
     }
 
     // Auth Admin has already sent the token-bearing invitation. Avoid duplicate mail.
 
     return new Response(JSON.stringify({ success: true, message: 'Invitation resent' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 });
   } catch (error) {
-    console.error('Unexpected error in resend-invite:', error);
-    return new Response(JSON.stringify({ error: 'Internal server error' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 });
+    console.error('resend-invite: request failed');
+    return requestFailure(error, corsHeaders);
   }
 });
