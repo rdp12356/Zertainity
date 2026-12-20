@@ -1,6 +1,6 @@
 import type { AnalysisConfig, CareerMatch, RecommendedStream, RiasecProfile, ScoreMap } from "./types";
 import type { NormalizedSubject } from "./normalization";
-import { clamp, round } from "./normalization";
+import { clamp, round, getCanonicalSubjectName } from "./normalization";
 import { DEFAULT_ANALYSIS_CONFIG, RIASEC_FULL_NAMES, RIASEC_MAP } from "./config";
 
 export function calculateRiasecProfile(
@@ -111,9 +111,10 @@ export function evaluateCareerCompatibility(
   aptitude: ScoreMap = {},
   careerPreferences: string[] = [],
   config: AnalysisConfig = DEFAULT_ANALYSIS_CONFIG,
-  topN = 10
+  topN = 10,
+  seniorSecondary = false
 ): CareerMatch[] {
-  const subjectMap: Record<string, number> = {};
+  const subjectMap: Record<string, number> = Object.create(null);
   subjects.forEach((s) => {
     subjectMap[s.canonical_name] = s.percentage;
   });
@@ -124,6 +125,11 @@ export function evaluateCareerCompatibility(
       : 70;
 
   const weights = config.career_weights;
+  const canonical = new Map<string, string>();
+  const scoreFor = (name: string) => {
+    if (!canonical.has(name)) canonical.set(name, getCanonicalSubjectName(name));
+    return subjectMap[canonical.get(name)!];
+  };
 
   const hasInterestsData = Object.keys(interests).length > 0;
   const hasSkillsData = Object.keys(skills).length > 0;
@@ -131,7 +137,48 @@ export function evaluateCareerCompatibility(
   const hasPreferencesData = Array.isArray(careerPreferences) && careerPreferences.length > 0;
   const hasAcademicsData = subjects.length > 0;
 
-  const matches: CareerMatch[] = config.career_profiles.map((profile) => {
+  // Apply the catalogue's prerequisite rules before top-N selection. A general
+  // percentage is not a transcript, and Class 10 students are exploring streams.
+  const hasTranscript = subjects.some(s => s.canonical_name.toLowerCase() !== "overall percentage");
+  // Only promote technical degree routes backed by the supplied marks.
+  // Keep alternative routes (for example BCA or B.Sc) on the same profile.
+  const screenTechnicalRoutes = seniorSecondary && hasTranscript &&
+    !(scoreFor("Physics") >= 50 && scoreFor("Mathematics") >= 50);
+  const technicalDegree = /\b(?:B|M)\.?\s*Tech\b|\bB\.E\b/i;
+  const candidates = config.career_profiles.map(profile => {
+    if (!screenTechnicalRoutes || !profile.courses?.some(course => technicalDegree.test(course))) return profile;
+    return {
+      ...profile,
+      courses: profile.courses.filter(course => !technicalDegree.test(course)),
+      screenedRoutes: true,
+      top_colleges: [],
+      official_pathways: profile.official_pathways?.filter(route => !technicalDegree.test(route) && !/\bJEE\b/i.test(route)),
+    };
+  }).filter(profile => {
+    if (!seniorSecondary) return true;
+    if ("screenedRoutes" in profile && !profile.courses?.length) return false;
+    const required = profile.required_subjects ?? [];
+    if (!required.every(name => scoreFor(name) >= 50)) return false;
+    if (!hasTranscript) return true;
+    // A lone shared subject must not acquire the weight of an entire domain.
+    // Require at least half the configured academic weight in observed marks.
+    let available = 0;
+    let possible = 0;
+    let strongest = 0;
+    let strongestObserved = 0;
+    for (const [name, weight] of Object.entries(profile.subject_weights)) {
+      if (weight <= 0) continue;
+      possible += weight;
+      strongest = Math.max(strongest, weight);
+      if (scoreFor(name) !== undefined) {
+        available += weight;
+        strongestObserved = Math.max(strongestObserved, weight);
+      }
+    }
+    return possible > 0 && strongestObserved === strongest && available * 2 + 1e-9 >= possible;
+  });
+
+  const matches: CareerMatch[] = candidates.map((profile) => {
     const positiveFactors: string[] = [];
     const developmentFactors: string[] = [];
     const relationshipEvidence: string[] = [];
@@ -141,7 +188,7 @@ export function evaluateCareerCompatibility(
     let totalWeight = 0;
 
     Object.entries(profile.subject_weights).forEach(([subj, weight]) => {
-      const studentScore = subjectMap[subj];
+      const studentScore = scoreFor(subj);
       if (studentScore !== undefined) {
         academicScore += studentScore * weight;
         totalWeight += weight;
@@ -281,7 +328,7 @@ export function evaluateCareerCompatibility(
     const verifiedPrereqs: string[] = [];
 
     (profile.required_subjects || []).forEach((req) => {
-      const mark = subjectMap[req];
+      const mark = scoreFor(req);
       if (mark === undefined) {
         missingPrereqs.push(req);
       } else if (mark >= 50) {
@@ -315,7 +362,7 @@ export function evaluateCareerCompatibility(
 
     // Individual Subject Contributions
     Object.entries(profile.subject_weights).forEach(([subj, weight]) => {
-      const studentScore = subjectMap[subj];
+      const studentScore = scoreFor(subj);
       if (studentScore !== undefined) {
         const contributionScore = studentScore * weight;
         let status: import("./types").CareerFactorExplanation["status"] = "Neutral";
@@ -468,8 +515,24 @@ export function evaluateCareerCompatibility(
     };
   });
 
-  // Sort descending by compatibility score
-  return matches.sort((a, b) => b.compatibility_score - a.compatibility_score).slice(0, topN);
+  const ranked = matches.sort((a, b) => b.compatibility_score - a.compatibility_score);
+  if (!seniorSecondary || !hasTranscript) return ranked.slice(0, topN);
+
+  // Category defaults can give dozens of careers identical evidence and scores.
+  // Show one representative per tied evidence group before filling spare places.
+  const seen = new Set<string>();
+  const distinct: CareerMatch[] = [];
+  const alternatives: CareerMatch[] = [];
+  for (const match of ranked) {
+    const key = JSON.stringify([match.compatibility_score, match.relationship_evidence]);
+    if (seen.has(key)) alternatives.push(match);
+    else {
+      seen.add(key);
+      distinct.push(match);
+    }
+  }
+  return distinct.concat(alternatives).slice(0, topN)
+    .sort((a, b) => b.compatibility_score - a.compatibility_score);
 }
 
 export function calculateRecommendedStreamsForGrade10(
@@ -477,7 +540,7 @@ export function calculateRecommendedStreamsForGrade10(
   _interests: ScoreMap = {},
   careerMatches: CareerMatch[] = []
 ): RecommendedStream[] {
-  const subjectMap: Record<string, number> = {};
+  const subjectMap: Record<string, number> = Object.create(null);
   subjects.forEach((s) => {
     subjectMap[s.canonical_name] = s.percentage;
   });
@@ -597,5 +660,3 @@ export function calculateRecommendedStreamsForGrade10(
     };
   });
 }
-
-

@@ -77,6 +77,11 @@ export function analyzeStudentProfile(
   );
 
   // 6. Career Compatibility & Prerequisites Evaluation (Dynamic re-normalization)
+  const isSeniorSecondary =
+    input.student?.grade === 11 ||
+    input.student?.grade === 12 ||
+    input.student?.education_level === "after-12th";
+
   const career_matches = evaluateCareerCompatibility(
     normalizedSubjects,
     normalizedInterests,
@@ -84,7 +89,8 @@ export function analyzeStudentProfile(
     normalizedAptitude,
     input.career_preferences,
     config,
-    8
+    8,
+    isSeniorSecondary
   );
 
   // 7. Recommended Streams (For 10th Grade / After-10th students only)
@@ -92,11 +98,6 @@ export function analyzeStudentProfile(
     input.student?.grade === 10 ||
     input.student?.education_level === "after-10th" ||
     (input.student?.grade !== undefined && input.student.grade <= 10);
-
-  const isSeniorSecondary =
-    input.student?.grade === 11 ||
-    input.student?.grade === 12 ||
-    input.student?.education_level === "after-12th";
 
   const recommended_streams = is10thGrade && !isSeniorSecondary
     ? calculateRecommendedStreamsForGrade10(
@@ -217,4 +218,3 @@ export function analyzeStudentProfile(
     },
   };
 }
-

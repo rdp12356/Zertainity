@@ -292,6 +292,8 @@ export function buildCareerProfiles(): CareerProfile[] {
     const categoryWeights: Record<string, Record<string, number>> = {
       Technology: { "Computer Science": 0.40, Mathematics: 0.35, Physics: 0.15, English: 0.10 },
       Engineering: { Mathematics: 0.40, Physics: 0.35, Chemistry: 0.15, English: 0.10 },
+      Aviation: { Physics: 0.40, Mathematics: 0.40, English: 0.20 },
+      Maritime: { Physics: 0.35, Mathematics: 0.35, Chemistry: 0.20, English: 0.10 },
       Medical: { Biology: 0.45, Chemistry: 0.30, Physics: 0.15, English: 0.10 },
       Healthcare: { Biology: 0.35, Psychology: 0.30, Chemistry: 0.20, English: 0.15 },
       Finance: { Accountancy: 0.35, Mathematics: 0.25, Economics: 0.25, "Business Studies": 0.15 },
@@ -325,7 +327,7 @@ export function buildCareerProfiles(): CareerProfile[] {
       education: entry.education,
       required_subjects: custom.required_subjects || (
         entry.category === "Medical" ? ["Biology", "Physics", "Chemistry"] :
-        entry.category === "Engineering" ? ["Mathematics", "Physics"] : []
+        ["Engineering", "Aviation", "Maritime"].includes(entry.category) ? ["Mathematics", "Physics"] : []
       ),
       subject_weights: custom.subject_weights || fallbackWeights,
       required_skills: custom.required_skills || detail?.skills || ["Critical Thinking", "Communication", "Domain Knowledge"],

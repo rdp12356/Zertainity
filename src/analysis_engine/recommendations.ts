@@ -62,20 +62,5 @@ export function matchVerifiedColleges(
     }
   });
 
-  // If no direct course match found, provide verified category leaders
-  if (matched.length === 0 && colleges.length > 0) {
-    return colleges.slice(0, 4).map((c) => ({
-      id: c.id,
-      name: c.name,
-      location: c.location,
-      rating: c.rating,
-      rank: c.rank,
-      website: c.website,
-      matched_courses: c.courses.slice(0, 2),
-      match_reasons: ["Top national accredited institution"],
-    }));
-  }
-
   return matched;
 }
-
