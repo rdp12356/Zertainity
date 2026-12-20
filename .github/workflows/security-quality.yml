@@ -2,9 +2,9 @@ name: Security and quality checks
 
 on:
   pull_request:
-    branches: [ui-revamp]
+    branches: [ui-revamp, main]
   push:
-    branches: [ui-revamp]
+    branches: [ui-revamp, main]
   workflow_dispatch:
 
 permissions:
