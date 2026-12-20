@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.75.1';
 import { corsHeadersFor } from '../_shared/cors.ts';
+import { readAdminJson, requestFailure, RequestError, validUserId } from '../_shared/admin-request.ts';
 
 
 Deno.serve(async (req) => {
@@ -9,10 +10,12 @@ Deno.serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
+  if (req.method !== 'POST') return new Response(JSON.stringify({ error: 'Method not allowed' }), { status: 405, headers: { ...corsHeaders, 'Content-Type': 'application/json', Allow: 'POST, OPTIONS' } });
+
   try {
     const authHeader = req.headers.get('Authorization');
-    if (!authHeader) {
-      throw new Error('No authorization header');
+    if (!authHeader?.startsWith('Bearer ')) {
+      throw new RequestError(401, 'No authorization header');
     }
 
     const token = authHeader.replace('Bearer ', '');
@@ -30,8 +33,8 @@ Deno.serve(async (req) => {
     const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(token);
     
     if (authError || !user || !user.email_confirmed_at) {
-      console.error('Auth error:', authError);
-      throw new Error('Unauthorized');
+      console.error('Auth error:');
+      throw new RequestError(401, 'Unauthorized');
     }
 
     // Check if the requesting user is an owner
@@ -43,27 +46,30 @@ Deno.serve(async (req) => {
 
     if (roleCheckError || !requestorRoles || requestorRoles.length === 0) {
       console.error('Permission denied: User is not an owner');
-      throw new Error('Only owners can update user roles');
+      throw new RequestError(403, 'Only owners can update user roles');
     }
 
+    const actorSuspension = await supabaseAdmin.from('suspended_users').select('user_id').eq('user_id', user.id).maybeSingle();
+    if (actorSuspension.error || actorSuspension.data) throw new RequestError(403, 'Access denied');
+
     // Get the request body
-    const { userId, newRole, oldRole } = await req.json();
+    const { userId, newRole, oldRole } = await readAdminJson<{ userId: unknown; newRole: string; oldRole?: string }>(req);
 
     // Never log student IDs or account-change request payloads.
 
-    if (!userId || !newRole) {
-      throw new Error('User ID and new role are required');
+    if (!validUserId(userId) || typeof newRole !== 'string' || (oldRole !== undefined && oldRole !== null && typeof oldRole !== 'string')) {
+      throw new RequestError(400, 'User ID and new role are required');
     }
 
     // Validate the role
     const validRoles = ['user', 'editor', 'manager', 'admin', 'owner'];
     if (!validRoles.includes(newRole) || (oldRole && !validRoles.includes(oldRole))) {
-      throw new Error('Invalid role specified');
+      throw new RequestError(400, 'Invalid role specified');
     }
 
     // Prevent users from demoting themselves
     if (userId === user.id) {
-      throw new Error('You cannot change your own role');
+      throw new RequestError(400, 'You cannot change your own role');
     }
 
     // Get target user email for notification
@@ -78,8 +84,8 @@ Deno.serve(async (req) => {
       p_next_role: newRole,
     });
     if (changeError || roleUpdated !== true) {
-      console.error('Atomic role update failed', changeError);
-      throw new Error('Unable to update role; refresh account roles and retry');
+      console.error('Atomic role update failed');
+      throw new RequestError(409, 'Unable to update role; refresh account roles and retry');
     }
 
     // A failed email is reported separately and never undoes a committed role change.
@@ -102,7 +108,7 @@ Deno.serve(async (req) => {
         notificationSent = notificationResponse.ok;
         if (!notificationSent) console.error('Role update notification failed:', notificationResponse.status);
       } catch (notifError) {
-        console.error('Error sending notification:', notifError);
+        console.error('Error sending notification:');
         // Don't fail the role update if notification fails
       }
     }
@@ -117,14 +123,7 @@ Deno.serve(async (req) => {
       }
     );
   } catch (error) {
-    console.error('Error in update-user-role function:', error);
-    const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
-    return new Response(
-      JSON.stringify({ error: errorMessage }),
-      {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 400,
-      }
-    );
+    console.error('update-user-role: request failed');
+    return requestFailure(error, corsHeaders);
   }
 });
