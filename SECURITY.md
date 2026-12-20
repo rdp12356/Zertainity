@@ -11,7 +11,7 @@ We actively provide security updates and maintenance patches for the following v
 
 | Version | Supported |
 | :--- | :---: |
-| **Production** (`ui-revamp` branch) | ✅ |
+| **Production** (`main` branch) | ✅ |
 | **Older releases / tags** | ❌ |
 
 ---
