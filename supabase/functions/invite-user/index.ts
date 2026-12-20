@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3'
 import { corsHeadersFor } from '../_shared/cors.ts';
+import { readAdminJson, requestFailure } from '../_shared/admin-request.ts';
 
 
 Deno.serve(async (req) => {
@@ -8,10 +9,12 @@ Deno.serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
+  if (req.method !== 'POST') return new Response(JSON.stringify({ error: 'Method not allowed' }), { status: 405, headers: { ...corsHeaders, 'Content-Type': 'application/json', Allow: 'POST, OPTIONS' } });
+
   try {
     // Get the authorization header
     const authHeader = req.headers.get('Authorization');
-    if (!authHeader) {
+    if (!authHeader?.startsWith('Bearer ')) {
       return new Response(
         JSON.stringify({ error: 'Authorization required' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
@@ -29,7 +32,7 @@ Deno.serve(async (req) => {
     const { data: { user }, error: userError } = await supabaseAdmin.auth.getUser(token);
     
     if (userError || !user || !user.email_confirmed_at) {
-      console.error('Authentication failed:', userError);
+      console.error('Authentication failed:');
       return new Response(
         JSON.stringify({ error: 'Invalid authentication token' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
@@ -44,7 +47,7 @@ Deno.serve(async (req) => {
       .in('role', ['admin', 'owner']);
 
     if (roleError || !userRoles || userRoles.length === 0) {
-      console.error('Admin/Owner check failed:', roleError);
+      console.error('Admin/Owner check failed:');
       return new Response(
         JSON.stringify({ error: 'Admin or Owner access required' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 403 }
@@ -52,7 +55,7 @@ Deno.serve(async (req) => {
     }
 
     // Get email and role from request body
-    const { email, role = 'user', profileData } = await req.json();
+    const { email, role = 'user', profileData } = await readAdminJson<{ email?: string; role?: string; profileData?: { full_name?: string; [key: string]: unknown } }>(req);
     const normalizedEmail = String(email || '').trim().toLowerCase();
 
     if (normalizedEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
@@ -95,7 +98,7 @@ Deno.serve(async (req) => {
     );
 
     if (inviteError) {
-      console.error('Error inviting user:', inviteError);
+      console.error('Error inviting user:');
       return new Response(
         JSON.stringify({ error: 'Invitation could not be sent. The address may already have an account.' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: inviteError.status === 422 ? 409 : 500 }
@@ -110,7 +113,7 @@ Deno.serve(async (req) => {
         .insert({ user_id: inviteData.user.id, role: role });
 
       if (roleError) {
-        console.error('Error assigning role:', roleError);
+        console.error('Error assigning role:');
       } else { roleAssigned = true; }
     }
 
@@ -130,7 +133,7 @@ Deno.serve(async (req) => {
         .insert(profileInsert);
 
       if (profileError) {
-        console.error('Error creating user profile:', profileError);
+        console.error('Error creating user profile:');
         // Don't fail the invitation, just log the error
       }
     }
@@ -152,13 +155,12 @@ Deno.serve(async (req) => {
       });
 
     if (auditError) {
-      console.error('Error logging audit trail:', auditError);
+      console.error('Error logging audit trail:');
     }
 
     // inviteUserByEmail already sends the real, token-bearing Auth invitation.
     // Do not send another email without an activation link.
 
-    console.log('User invited successfully:', normalizedEmail, 'with role:', role);
 
     return new Response(
       JSON.stringify({ 
@@ -169,11 +171,8 @@ Deno.serve(async (req) => {
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
     );
-  } catch (error: any) {
-    console.error('Unexpected error:', error);
-    return new Response(
-      JSON.stringify({ error: error.message || 'Internal server error' }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
-    );
+  } catch (error) {
+    console.error('invite-user: request failed');
+    return requestFailure(error, corsHeaders);
   }
 })
