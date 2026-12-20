@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.75.1';
 import { corsHeadersFor } from '../_shared/cors.ts';
+import { readAdminJson, requestFailure, RequestError, validUserId } from '../_shared/admin-request.ts';
 
 
 Deno.serve(async (req) => {
@@ -9,10 +10,12 @@ Deno.serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
+  if (req.method !== 'POST') return new Response(JSON.stringify({ error: 'Method not allowed' }), { status: 405, headers: { ...corsHeaders, 'Content-Type': 'application/json', Allow: 'POST, OPTIONS' } });
+
   try {
     const authHeader = req.headers.get('Authorization');
-    if (!authHeader) {
-      throw new Error('No authorization header');
+    if (!authHeader?.startsWith('Bearer ')) {
+      throw new RequestError(401, 'No authorization header');
     }
 
     const token = authHeader.replace('Bearer ', '');
@@ -30,8 +33,8 @@ Deno.serve(async (req) => {
     const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(token);
     
     if (authError || !user || !user.email_confirmed_at) {
-      console.error('Auth error:', authError);
-      throw new Error('Unauthorized');
+      console.error('Auth error:');
+      throw new RequestError(401, 'Unauthorized');
     }
 
     // Check if the requesting user is an owner
@@ -43,23 +46,22 @@ Deno.serve(async (req) => {
 
     if (roleCheckError || !requestorRoles || requestorRoles.length === 0) {
       console.error('Permission denied: User is not an owner');
-      throw new Error('Only owners can delete users');
+      throw new RequestError(403, 'Only owners can delete users');
     }
 
     const actorSuspension = await supabaseAdmin.from('suspended_users').select('user_id').eq('user_id',user.id).maybeSingle();
     if (actorSuspension.error || actorSuspension.data) return new Response(JSON.stringify({error:'Access denied'}),{status:403,headers:{...corsHeaders,'Content-Type':'application/json'}});
     // Get the request body
-    const { userId } = await req.json();
+    const { userId } = await readAdminJson<{ userId: unknown }>(req);
 
-    console.log('Delete user request:', { userId, requestorId: user.id });
 
-    if (!userId) {
-      throw new Error('User ID is required');
+    if (!validUserId(userId)) {
+      throw new RequestError(400, 'User ID is required');
     }
 
     // Prevent users from deleting themselves
     if (userId === user.id) {
-      throw new Error('You cannot delete your own account');
+      throw new RequestError(400, 'You cannot delete your own account');
     }
 
     // Check if the user being deleted is an owner
@@ -70,10 +72,9 @@ Deno.serve(async (req) => {
       .eq('role', 'owner');
 
     if (targetRoleError || (targetUserRoles && targetUserRoles.length > 0)) {
-      throw new Error('Cannot delete another owner account');
+      throw new RequestError(403, 'Cannot delete another owner account');
     }
 
-    console.log('Attempting to delete user:', userId);
 
     // Get user details before deletion for audit log
     const { data: targetUser } = await supabaseAdmin.auth.admin.getUserById(userId);
@@ -99,7 +100,8 @@ Deno.serve(async (req) => {
       });
 
     if (auditError) {
-      console.error('Error logging audit trail:', auditError);
+      console.error('Error logging audit trail');
+      throw new Error('Audit write failed');
     }
 
     // Send notification email before deletion
@@ -117,7 +119,7 @@ Deno.serve(async (req) => {
           }),
         });
       } catch (notifError) {
-        console.error('Error sending notification:', notifError);
+        console.error('Error sending notification:');
         // Don't fail the deletion if notification fails
       }
     }
@@ -126,7 +128,7 @@ Deno.serve(async (req) => {
     const { error: deleteError } = await supabaseAdmin.auth.admin.deleteUser(userId);
 
     if (deleteError) {
-      console.error('Error deleting user:', deleteError);
+      console.error('Error deleting user:');
       throw deleteError;
     }
 
@@ -140,14 +142,7 @@ Deno.serve(async (req) => {
       }
     );
   } catch (error) {
-    console.error('Error in delete-user function:', error);
-    const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
-    return new Response(
-      JSON.stringify({ error: errorMessage }),
-      {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 400,
-      }
-    );
+    console.error('delete-user: request failed');
+    return requestFailure(error, corsHeaders);
   }
 });
