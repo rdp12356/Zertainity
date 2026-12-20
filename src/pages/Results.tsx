@@ -1,3 +1,4 @@
+import { ADMISSION_HISTORY } from "@/lib/admissionHistory";
 import type { Json } from "@/integrations/supabase/types";
 import { useLocation, useNavigate, Navigate } from "react-router-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -387,7 +388,7 @@ const AssessmentResults = () => {
             </p>
 
             {analysis.student_summary.board?.toLowerCase() === "cbse" && (
-              <p className="mt-2 text-xs text-muted-foreground">The academic average is calculated from your submitted subjects, not an official CBSE aggregate. <a className="underline" href="https://www.cbse.gov.in/cbsenew/documents/Calculation_Percentage_Class_X_XII_30112023.pdf" target="_blank" rel="noopener noreferrer">CBSE percentage notice</a></p>
+              <p className="mt-2 text-xs text-muted-foreground">The academic average is calculated from your submitted subjects, not an official CBSE aggregate. <a className="underline" href="https://www.cbse.gov.in/cbsenew/documents/Calculation_Percentage_Class_X_XII_30112023.pdf" target="_blank" rel="noopener noreferrer">CBSE percentage notice</a>. For preparation, consult the <a className="underline" href="https://www.cbse.gov.in/cbsenew/marking-scheme.html" target="_blank" rel="noopener noreferrer">past official marking schemes</a> and <a className="underline" href="https://www.cbse.gov.in/cbsenew/samplepaper.html" target="_blank" rel="noopener noreferrer">sample papers and marking schemes</a>. These are preparation resources, not predicted marks.</p>
             )}
 
             {/* ── Metrics Grid ── */}
@@ -949,6 +950,14 @@ const AssessmentResults = () => {
                             <p>{programme.admission_note}</p>
                             {programme.source_url.startsWith("https://") && <a className="text-primary underline" href={programme.source_url} target="_blank" rel="noopener noreferrer">Official admission criteria</a>}
                             <span className="block">Source checked: {programme.checked_on}</span>
+                          </div>
+                        ))}
+                        {(ADMISSION_HISTORY[col.id] || []).filter(record => col.matched_courses.includes(record.course)).map(record => (
+                          <div key={record.course + record.year + record.round} className="mt-2 rounded-md border border-border p-2 text-xs">
+                            <p className="font-medium">{record.course} — {record.year}, round {record.round}</p>
+                            <p className="text-muted-foreground mt-1">Historical CUET minimum allocation scores (not board percentages or a future admission guarantee).</p>
+                            <p className="mt-1 tabular-nums">{Object.entries(record.scores).map(([category, score]) => category + ": " + score.toFixed(2)).join(" · ")}</p>
+                            <a className="text-primary underline" href={record.source} target="_blank" rel="noopener noreferrer">Official allocation record</a>
                           </div>
                         ))}
                         {col.website?.startsWith("https://") && <a className="block mt-2 text-xs text-primary underline" href={col.website} target="_blank" rel="noopener noreferrer">Institution website</a>}

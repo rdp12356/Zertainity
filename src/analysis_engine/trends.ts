@@ -29,7 +29,7 @@ export function analyzeHistoricalTrends(
     const norm = exam.subjects.map((s) => normalizeSubject(s));
     const scoreMap: Record<string, number> = Object.create(null);
     norm.forEach((s) => {
-      scoreMap[s.canonical_name] = s.percentage;
+      scoreMap[s.raw_name.trim().toLowerCase()] = s.percentage;
     });
     return {
       label: exam.label || (exam.grade ? `Class ${exam.grade}` : "Previous Period"),
@@ -44,7 +44,7 @@ export function analyzeHistoricalTrends(
 
   const currentMap: Record<string, number> = Object.create(null);
   currentSubjects.forEach((s) => {
-    currentMap[s.canonical_name] = s.percentage;
+    currentMap[s.raw_name.trim().toLowerCase()] = s.percentage;
   });
 
   const subjectDetails: TrendSubjectDetail[] = [];
@@ -54,8 +54,8 @@ export function analyzeHistoricalTrends(
   let immediateMatchedCount = 0;
 
   currentSubjects.forEach((curr) => {
-    const baselineScore = baselineExam.scores[curr.canonical_name];
-    const immediateScore = immediatePrev.scores[curr.canonical_name];
+    const baselineScore = baselineExam.scores[curr.raw_name.trim().toLowerCase()];
+    const immediateScore = immediatePrev.scores[curr.raw_name.trim().toLowerCase()];
 
     if (baselineScore !== undefined) {
       const diff = round(curr.percentage - baselineScore);
@@ -63,7 +63,7 @@ export function analyzeHistoricalTrends(
         diff >= 2 ? "improved" : diff <= -2 ? "declined" : "stable";
 
       subjectDetails.push({
-        name: curr.canonical_name,
+        name: curr.raw_name,
         change: diff,
         direction,
         earlier_score: baselineScore,
