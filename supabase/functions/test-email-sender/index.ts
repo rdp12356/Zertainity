@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
 import { Resend } from 'https://esm.sh/resend@4.0.0';
 import { corsHeadersFor } from '../_shared/cors.ts';
+import { readAdminJson, requestFailure } from '../_shared/admin-request.ts';
 import {
   buildInviteEmail,
   buildRoleChangeEmail,
@@ -39,7 +40,7 @@ Deno.serve(async (req) => {
     }
 
     const resend = new Resend(resendApiKey);
-    const request = await req.json().catch(() => ({}));
+    const request = await readAdminJson<{ to?: string; template?: string }>(req);
     const to = typeof request.to === 'string' ? request.to.trim().toLowerCase() : '';
     const template = typeof request.template === 'string' ? request.template : '';
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) || to.length > 254) {
@@ -108,7 +109,7 @@ Deno.serve(async (req) => {
       html: selected.html,
     });
     if (error || !data?.id) {
-      console.error('Test email provider rejected request:', error);
+      console.error('Test email provider rejected request:');
       return new Response(JSON.stringify({ error: 'Test email delivery rejected' }), {
         status: 502, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
@@ -116,11 +117,8 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ success: true, sentCount: 1, messageId: data.id }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200,
     });
-  } catch (error: any) {
-    console.error('Error running email tests:', error);
-    return new Response(
-      JSON.stringify({ error: error.message }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
-    );
+  } catch (error) {
+    console.error('test-email-sender: request failed');
+    return requestFailure(error, corsHeaders);
   }
 });
