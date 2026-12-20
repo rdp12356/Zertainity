@@ -402,10 +402,14 @@ const AssessmentResults = () => {
               Derived through multi-criteria evaluation of academic scores, historical trajectories, stated interests, and subject screening criteria.
             </p>
 
+            {analysis.student_summary.board?.toLowerCase() === "cbse" && (
+              <p className="mt-2 text-xs text-muted-foreground">The academic average is calculated from your submitted subjects, not an official CBSE aggregate. <a className="underline" href="https://www.cbse.gov.in/cbsenew/documents/Calculation_Percentage_Class_X_XII_30112023.pdf" target="_blank" rel="noopener noreferrer">CBSE percentage notice</a></p>
+            )}
+
             {/* ── Metrics Grid ── */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6">
               <div className="rounded-2xl border border-border/60 bg-muted/20 p-4">
-                <span className="text-xs uppercase tracking-wider font-semibold text-muted-foreground">Overall Academic</span>
+                <span className="text-xs uppercase tracking-wider font-semibold text-muted-foreground">Academic Average</span>
                 <p className="text-2xl sm:text-3xl font-extrabold text-foreground mt-1">
                   {analysis.academic_analysis?.overall_percentage ?? 0}%
                 </p>
@@ -919,7 +923,7 @@ const AssessmentResults = () => {
                       <Compass className="h-5 w-5 text-primary" /> Recommended Degrees & Courses
                     </CardTitle>
                     <CardDescription>
-                      Degree programs derived from your top matching career pathways.
+                      Starting pathways derived from your top matching careers. Some pathways include subsequent qualifications.
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-3">
@@ -939,10 +943,10 @@ const AssessmentResults = () => {
                 <Card className="shadow-card border-border/60">
                   <CardHeader>
                     <CardTitle className="text-xl font-bold flex items-center gap-2">
-                      <Building2 className="h-5 w-5 text-primary" /> Verified Premier Institutions
+                      <Building2 className="h-5 w-5 text-primary" /> Matching Institutions
                     </CardTitle>
                     <CardDescription>
-                      Accredited national institutions offering matched course programs.
+                      Programme matches from the current catalogue, not offers or eligibility guarantees. Confirm requirements and cut-offs with each institution.
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-3">
@@ -951,12 +955,19 @@ const AssessmentResults = () => {
                       <div key={col.id} className="rounded-xl border border-border/60 bg-muted/20 p-3.5">
                         <div className="flex justify-between items-start">
                           <span className="font-bold text-foreground text-sm">{col.name}</span>
-                          {col.rank && <Badge variant="outline" className="text-xs">{col.rank}</Badge>}
                         </div>
                         <span className="text-xs text-muted-foreground block mt-0.5">{col.location}</span>
                         <div className="text-xs text-primary mt-1.5 font-medium">
-                          {col.matched_courses.slice(0, 2).join(" · ")}
+                          {col.matched_courses.join(" · ")}
                         </div>
+                        {(col.programme_evidence ?? []).map(programme => (
+                          <div key={programme.course} className="mt-2 text-xs text-muted-foreground">
+                            <p>{programme.admission_note}</p>
+                            {programme.source_url.startsWith("https://") && <a className="text-primary underline" href={programme.source_url} target="_blank" rel="noopener noreferrer">Official admission criteria</a>}
+                            <span className="block">Source checked: {programme.checked_on}</span>
+                          </div>
+                        ))}
+                        {col.website?.startsWith("https://") && <a className="block mt-2 text-xs text-primary underline" href={col.website} target="_blank" rel="noopener noreferrer">Institution website</a>}
                       </div>
                     ))}
                   </CardContent>

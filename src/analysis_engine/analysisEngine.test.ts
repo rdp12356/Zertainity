@@ -302,7 +302,7 @@ describe("Zertainity Analysis Engine Test Suite", () => {
     test("produces full production-ready analysis object with data completeness metric", () => {
       const result = analyzeStudentProfile(sampleTestPayload);
 
-      expect(result.algorithm_version).toBe("1.1");
+      expect(result.algorithm_version).toBe("1.2");
       expect(result.student_summary.name).toBe("Test Student");
       expect(result.academic_analysis?.overall_percentage).toBe(83.8);
       expect(result.career_matches.length).toBeGreaterThan(0);
@@ -333,7 +333,7 @@ describe("Zertainity Analysis Engine Test Suite", () => {
       const jsonStr = exportAnalysisToJson(result);
       const parsed = JSON.parse(jsonStr);
 
-      expect(parsed.algorithm_version).toBe("1.1");
+      expect(parsed.algorithm_version).toBe("1.2");
       expect(parsed.academic_analysis.overall_percentage).toBe(83.8);
       expect(parsed.career_matches.length).toBeGreaterThan(0);
     });

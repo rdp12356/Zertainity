@@ -38,7 +38,7 @@ export function generateExcelWorkbookXml(result: AnalysisResult): string {
     createRow(["Grade / Stage", `Grade ${result.student_summary.grade}`]),
     createRow(["Education Level", result.student_summary.education_level === "after-10th" ? "Class 10th / Secondary" : "Class 12th / Senior Secondary"]),
     createRow(["Board", (result.student_summary.board || "CBSE").toUpperCase()]),
-    createRow(["Overall Academic Percentage", `${result.academic_analysis?.overall_percentage ?? 0}%`]),
+    createRow(["Academic Average (supplied subjects)", `${result.academic_analysis?.overall_percentage ?? 0}%`]),
     createRow(["Performance Category", result.academic_analysis?.performance_category ?? "N/A"]),
     createRow(["Academic Consistency", `${result.academic_analysis?.consistency_score ?? 0}/100`]),
     createRow(["RIASEC Personality Code", result.riasec_profile?.code ?? "N/A"]),
@@ -114,11 +114,11 @@ export function generateExcelWorkbookXml(result: AnalysisResult): string {
     ),
   ];
 
-  // Sheet 8: Verified Colleges
+  // Sheet 8: Matching Institutions
   const collegeRows = [
     createRow(["College / Institute Name", "Location", "Accreditation / Rank", "Matching Courses", "Match Reasons"], true),
     ...(result.college_recommendations || []).map((col) =>
-      createRow([col.name, col.location, col.rank || "National Institute", col.matched_courses.join(", "), col.match_reasons.join("; ")])
+      createRow([col.name, col.location, col.rank || "Not assessed", col.matched_courses.join(", "), col.match_reasons.join("; ")])
     ),
   ];
 

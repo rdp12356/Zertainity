@@ -29,7 +29,7 @@ export function calculateRiasecProfile(
   // Map interests to RIASEC themes
   Object.entries(interests || {}).forEach(([domain, score]) => {
     if (typeof score === "number" && !isNaN(score) && score > 0) {
-      const themes = RIASEC_MAP[domain] || [];
+      const themes = Object.prototype.hasOwnProperty.call(RIASEC_MAP, domain) ? RIASEC_MAP[domain] : [];
       themes.forEach((theme) => {
         scores[theme] += score;
         counts[theme] += 1;

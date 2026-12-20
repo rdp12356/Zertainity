@@ -1,4 +1,4 @@
-export const ALGORITHM_VERSION = "1.1" as const;
+export const ALGORITHM_VERSION = "1.2" as const;
 
 export type ScoreMap = Record<string, number>;
 
@@ -74,11 +74,19 @@ export interface CareerProfile {
   description?: string;
 }
 
+export interface ProgrammeEvidence {
+  source_url: string;
+  admission_note: string;
+  checked_on: string;
+  required_any_subject?: string[];
+}
+
 export interface CollegeProfile {
   id: string;
   name: string;
   location: string;
   courses: string[];
+  programme_evidence?: Record<string, ProgrammeEvidence>;
   rating?: number | null;
   rank?: string | null;
   website?: string | null;
@@ -225,6 +233,7 @@ export interface CollegeRecommendation {
   website?: string | null;
   matched_courses: string[];
   match_reasons: string[];
+  programme_evidence?: Array<Omit<ProgrammeEvidence, "required_any_subject"> & { course: string }>;
 }
 
 export interface DataCompleteness {
@@ -240,7 +249,7 @@ export interface DataCompleteness {
 }
 
 export interface AnalysisResult {
-  algorithm_version: "1.0" | typeof ALGORITHM_VERSION;
+  algorithm_version: "1.0" | "1.1" | typeof ALGORITHM_VERSION;
   created_at: string;
   student_summary: {
     name: string | null;

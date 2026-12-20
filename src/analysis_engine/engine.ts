@@ -52,6 +52,9 @@ export function analyzeStudentProfile(
   }
 
   const warnings = [...validation.warnings];
+  if (input.student?.board?.toLowerCase() === "cbse") {
+    warnings.push("Academic percentage is an analysis average of supplied subjects, not a CBSE-issued aggregate. Institutions apply their own admission calculations.");
+  }
 
   // 2. Normalization
   const {
@@ -112,7 +115,8 @@ export function analyzeStudentProfile(
   const college_recommendations = matchVerifiedColleges(
     course_recommendations,
     career_matches,
-    config.college_catalog
+    config.college_catalog,
+    { seniorSecondary: isSeniorSecondary, subjects: normalizedSubjects }
   );
 
   // 9. Deterministic Insights (Grounded strictly in verified numbers)
@@ -206,7 +210,7 @@ export function analyzeStudentProfile(
     insights,
     data_completeness,
     methodology: {
-      calculated_result: "Deterministic Multi-Criteria Weighted Model (v1.0)",
+      calculated_result: "Deterministic Multi-Criteria Weighted Model (v1.2)",
       prediction: "Predictive Module Not Run (v1.0)",
       career_weights: config.career_weights,
     },

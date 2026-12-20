@@ -27,7 +27,7 @@ export function analyzeHistoricalTrends(
   // Map each examination into canonical subject scores
   const chronologicalPeriods = validExams.map((exam) => {
     const norm = exam.subjects.map((s) => normalizeSubject(s));
-    const scoreMap: Record<string, number> = {};
+    const scoreMap: Record<string, number> = Object.create(null);
     norm.forEach((s) => {
       scoreMap[s.canonical_name] = s.percentage;
     });
@@ -42,7 +42,7 @@ export function analyzeHistoricalTrends(
   // Earliest baseline examination
   const baselineExam = chronologicalPeriods[0];
 
-  const currentMap: Record<string, number> = {};
+  const currentMap: Record<string, number> = Object.create(null);
   currentSubjects.forEach((s) => {
     currentMap[s.canonical_name] = s.percentage;
   });
