@@ -11,6 +11,7 @@ import { MessageCircle, X, Send, Bot, Target, Briefcase, GraduationCap } from "l
 import { Button } from "@/components/ui/button";
 import { useSupportChat } from "@/contexts/SupportChatContext";
 import { supabase } from "@/integrations/supabase/client";
+import { compactSupportMessages, localNavigationAnswer, MAX_CONTEXT_CHARS } from "../../supabase/functions/_shared/support-budget";
 
 type Msg = { role: "user" | "assistant"; content: string };
 
@@ -139,7 +140,7 @@ export const SupportChatbot = () => {
 
   const send = async (customPrompt?: string) => {
     const text = (customPrompt || input).trim();
-    if (!text || isLoading) return;
+    if (!text || isLoading || text.length > MAX_CONTEXT_CHARS) return;
 
     const supabaseKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim();
 
@@ -152,6 +153,11 @@ export const SupportChatbot = () => {
     let receivedAnyChunk = false;
 
     try {
+      const shortcut = localNavigationAnswer(text);
+      if (shortcut) {
+        setMessages((prev) => [...prev, { role: "assistant", content: shortcut }]);
+        return;
+      }
       if (!import.meta.env.VITE_SUPABASE_URL?.trim()) {
         setMessages((prev) => [...prev, { role: "assistant", content: getLocalSupportReply(text) }]);
         return;
@@ -167,7 +173,7 @@ export const SupportChatbot = () => {
           ...(supabaseKey ? { apikey: supabaseKey } : {}),
           ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
         },
-        body: JSON.stringify({ messages: allMessages }),
+        body: JSON.stringify({ messages: compactSupportMessages(allMessages) }),
       });
 
       if (!resp.ok) {
@@ -423,6 +429,7 @@ export const SupportChatbot = () => {
               <input
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
+                maxLength={MAX_CONTEXT_CHARS}
                 placeholder="Ask a question..."
                 className="flex-1 rounded-full bg-muted/20 border border-border px-4 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                 disabled={isLoading}

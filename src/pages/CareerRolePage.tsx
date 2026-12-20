@@ -22,7 +22,8 @@ import { SEO } from "@/components/SEO";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { getCareerDetailBySlug } from "@/data/careerRoleDetails";
+import { CAREER_ROLE_DETAILS, getCareerDetailBySlug } from "@/data/careerRoleDetails";
+import { relatedCareers } from "@/lib/relatedCareers";
 import { useSavedCareers } from "@/hooks/useSavedCareers";
 import { cn } from "@/lib/utils";
 
@@ -49,6 +50,7 @@ const CareerRolePage = () => {
     return <NotFound />;
   }
 
+  const related = relatedCareers(CAREER_ROLE_DETAILS, slug || "");
   const canonical = `/careers/${slug}`;
   const articleSchema = {
     "@context": "https://schema.org",
@@ -303,6 +305,21 @@ const CareerRolePage = () => {
               </ul>
             </CardContent>
           </Card>
+        )}
+
+        {related.length > 0 && (
+          <section aria-labelledby="related-careers-heading" className="rounded-xl border border-border bg-card p-6 space-y-3">
+            <h2 id="related-careers-heading" className="font-semibold text-lg text-foreground">Explore related careers</h2>
+            <p className="text-sm text-muted-foreground">Compare roles with overlapping subjects, exams or regulatory pathways. These are exploration suggestions, not admission eligibility or personalised fit scores.</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {related.map((career) => (
+                <Link key={career.slug} to={`/careers/${career.slug}`} className="rounded-lg border border-border p-3 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                  <span className="block font-medium text-foreground">{career.title}</span>
+                  <span className="block text-xs text-muted-foreground mt-1">{[career.sharedSubjects ? `${career.sharedSubjects} shared subject${career.sharedSubjects === 1 ? "" : "s"}` : "", career.sharedExams ? `${career.sharedExams} shared exam${career.sharedExams === 1 ? "" : "s"}` : "", career.sameRegulator ? "Shared regulatory body" : ""].filter(Boolean).join(" · ")}</span>
+                </Link>
+              ))}
+            </div>
+          </section>
         )}
 
         {/* Next Step Exploration CTA */}
