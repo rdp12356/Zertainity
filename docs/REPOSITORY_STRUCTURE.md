@@ -21,7 +21,7 @@ Updated 2026-10-28. This map describes what runs in production and which directo
 | `tools/legacy/git-history-rewrite/` | Archived tools capable of rewriting Git authors/history | **Do not run against production branches**; preserve for forensic reference only |
 | `tools/legacy/python-bootstrap/` | Unused Python bootstrap download retained for historical reference | Excluded from the PDF renderer's Docker build context |
 | `design-md/` | Reference design systems from many brands | Reference-only; do not bundle into the student app |
-| `.github/workflows/` | CI, security analysis, optional legacy GitHub Pages deployment | Cloudflare Pages `ui-revamp` is the actual production release |
+| `.github/workflows/` | CI and security analysis | Cloudflare Pages `main` is the actual production release |
 
 ## Deliberate boundaries
 
@@ -30,12 +30,12 @@ Updated 2026-10-28. This map describes what runs in production and which directo
 - `careersCatalog.ts`, `careersData.ts`, and `careerRoleDetails.ts` currently serve distinct UI shapes; consolidate only after a regression matrix proves parity.
 - The two client toast modules are **one implementation** plus a re-export, not duplicate behavior.
 - `supabase/functions/analyze` is a legacy readiness endpoint, not the authoritative assessment engine. Do not delete its live function until edge invocation logs, consumers, and deprecation plan are confirmed.
-- The `main`-only GitHub Pages workflow is **legacy**; retain it until the maintainer confirms that old public URLs and Pages deployments are no longer needed.
+- Legacy GitHub Pages was retired at the maintainer's request; the historical branch is preserved in the private archive. The production application is deployed through Cloudflare Pages.
 - Keep test fixtures out of `public/`. User-uploaded educational datasets and documents must never be committed without data/rights checks.
 
 ## Engineering release checklist
 
-1. PR from `ui-revamp`, green TypeScript, lint, unit tests, security static checks, Gitleaks, dependency audit, CodeQL and build.
+1. PR from `main`, green TypeScript, lint, unit tests, security static checks, Gitleaks, dependency audit, CodeQL and build.
 2. Confirm Cloudflare Pages deployed the merge SHA. Check `/`, `/careers`, `/exams`, `/about`, `/contact`, `/privacy-policy`, `/terms-of-service`, `/robots.txt`, `/sitemap.xml`, and `/ads.txt` with normal browser **and** automated crawler.
 3. Test real authentication (email, OAuth, recovery), two distinct student accounts, admin deny/allow cases, share links and PDF generation without production student data.
 4. Roll out migrations and Edge Functions independently; verify deployed versions and rollback plan.
