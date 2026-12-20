@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { MarksheetImport } from "@/components/MarksheetImport";
+import { MARKSHEET_LANGUAGES, type ImportedMark } from "@/lib/marksheetParser";
 import { useLocation, useNavigate, Navigate } from "react-router-dom";
 import { AssessmentStepper } from "@/components/AssessmentStepper";
 import { SEO } from "@/components/SEO";
@@ -223,6 +225,27 @@ const MarksEntry = () => {
         return next;
       });
     }
+  };
+
+  const applyScannedMarks = (rows: ImportedMark[]) => {
+    const setter = activeTab === "grade9" ? setClass9Marks : activeTab === "grade10" ? setClass10Marks : activeTab === "grade11" ? setClass11Subjects : setClass12Subjects;
+    const current = activeTab === "grade9" ? class9Marks : activeTab === "grade10" ? class10Marks : activeTab === "grade11" ? class11Subjects : class12Subjects;
+    const updated = current.map(row => ({ ...row }));
+    let count = 0;
+    for (const row of rows) {
+      const score = Number(row.marks);
+      if (!row.marks.trim() || !Number.isFinite(score) || score < 0 || score > 100) continue;
+      let index = updated.findIndex(item => item.subject === row.subject);
+      if (index < 0) {
+        if (isAfter10th && !MARKSHEET_LANGUAGES.includes(row.subject)) continue;
+        index = updated.findIndex((item, i) => !item.subject && !item.marks && (!isAfter10th || i === 4));
+      }
+      if (index < 0 || updated[index].marks !== "") continue;
+      updated[index] = { ...updated[index], subject: row.subject, marks: String(score) };
+      count++;
+    }
+    setter(updated);
+    toast({ title: `${count} marks imported`, description: "Existing marks were kept. Check each score and choose interest levels." });
   };
 
   const class9ValidCount = class9Marks.slice(0, 5).filter(hasValidMarks).length;
@@ -454,6 +477,12 @@ const MarksEntry = () => {
             </ToggleGroup>
           </div>
 
+          {board !== "ib" && <MarksheetImport
+            key={activeTab + board}
+            grade={activeTab.replace("grade", "")}
+            subjects={isAfter10th ? ["English", "Mathematics", "Science", "Social Studies", ...MARKSHEET_LANGUAGES] : SUBJECT_OPTIONS_12TH}
+            onApply={applyScannedMarks}
+          />}
           <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
             <TabsList className="grid w-full grid-cols-2 h-12 p-1 bg-muted/40 mb-6">
               <TabsTrigger value={isAfter10th ? "grade9" : "grade11"} className="h-10 rounded-md text-sm font-medium data-[state=active]:bg-background data-[state=active]:shadow-sm flex items-center justify-center gap-2">
