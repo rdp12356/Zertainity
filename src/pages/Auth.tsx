@@ -17,7 +17,7 @@ import { SEO } from "@/components/SEO";
 import { supabase } from "@/integrations/supabase/client";
 
 import { EmailCodeLogin } from "@/components/EmailCodeLogin";
-type AuthView = "login" | "signup" | "forgot" | "otp";
+type AuthView = "login" | "signup" | "forgot" | "otp" | "otp-signup";
 
 /** Maps raw Supabase auth errors to clear, actionable copy. */
 const friendlyAuthError = (raw: string): string => {
@@ -203,6 +203,25 @@ const Auth = () => {
     }
   };
 
+  // Provider buttons are not shown until the hosting environment confirms
+  // that the corresponding Supabase provider is configured and tested.
+  const handleAdditionalOAuth = async (provider: "azure" | "apple") => {
+    if (isAdminPortal || loading) return;
+    if (provider === "azure" && import.meta.env.VITE_AUTH_MICROSOFT_ENABLED !== "true") return;
+    if (provider === "apple" && import.meta.env.VITE_AUTH_APPLE_ENABLED !== "true") return;
+    setLoading(true);
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: { redirectTo: window.location.origin + "/auth", ...(provider === "azure" ? { scopes: "email" } : {}) },
+      });
+      if (error) throw error;
+    } catch {
+      toast({ title: "Sign-in unavailable", description: "Please try another sign-in method.", variant: "destructive" });
+      setLoading(false);
+    }
+  };
+
   const switchView = (v: AuthView) => {
     setView(v);
     setPassword("");
@@ -315,7 +334,7 @@ const Auth = () => {
             <h2 className="text-[28px] font-light tracking-[-0.4px]" style={{ fontFamily: 'var(--font-serif)', color: 'var(--z-ink)' }}>
               {view === "forgot"
                 ? "Reset password"
-                : view === "otp" ? "Sign in with a code"
+                : view === "otp-signup" ? "Create an account without a password" : view === "otp" ? "Sign in with a code or link"
                 : view === "login"
                 ? isAdminPortal ? "Welcome to Zertainity Studio" : "Welcome back"
                 : "Create account"}
@@ -323,7 +342,7 @@ const Auth = () => {
             <p className="text-[16px] font-light leading-relaxed" style={{ color: 'var(--z-ink-muted)' }}>
               {view === "forgot"
                 ? "Enter your email to receive a reset link"
-                : view === "otp" ? "Use the email linked to your existing account."
+                : view === "otp-signup" ? "Verify your email to create your account." : view === "otp" ? "Use the email linked to your existing account."
                 : view === "login"
                 ? isAdminPortal ? "Use your verified administrator account to continue." : "Sign in to continue your journey"
                 : "Start your personalised career discovery"}
@@ -331,7 +350,7 @@ const Auth = () => {
           </motion.div>
 
           {/* Tab switcher (login / signup) */}
-          {view !== "forgot" && view !== "otp" && !isAdminPortal && (
+          {view !== "forgot" && view !== "otp" && view !== "otp-signup" && !isAdminPortal && (
             <div className="flex bg-muted/30 backdrop-blur-md rounded-xl p-1.5 border border-border/50 shadow-inner">
               {(["login", "signup"] as const).map((v) => (
                 <button
@@ -396,8 +415,11 @@ const Auth = () => {
                 )}
 
                 {/* -- Login / Sign Up Form -- */}
-                {view === "otp" && (
-                  <EmailCodeLogin initialEmail={email} onBack={(address) => { setEmail(address); switchView("login"); }} />
+                {(view === "otp" || (view === "otp-signup" && !isAdminPortal)) && (
+                  <>
+                    {view === "otp-signup" && <p className="text-xs text-muted-foreground">By creating an account you agree to the <Link to="/terms-of-service" className="text-primary underline">Terms of Service</Link> and acknowledge the <Link to="/privacy-policy" className="text-primary underline">Privacy Policy</Link>.</p>}
+                    <EmailCodeLogin initialEmail={email} allowSignup={view === "otp-signup" && !isAdminPortal} onBack={(address) => { setEmail(address); switchView("login"); }} />
+                  </>
                 )}
                 {(view === "login" || view === "signup") && (
                   <div className="space-y-4">
@@ -434,10 +456,17 @@ const Auth = () => {
                       </button>
                     </div>
 
+                    {!isAdminPortal && (import.meta.env.VITE_AUTH_MICROSOFT_ENABLED === "true" || import.meta.env.VITE_AUTH_APPLE_ENABLED === "true") && (
+                      <div className="space-y-2">
+                        {import.meta.env.VITE_AUTH_MICROSOFT_ENABLED === "true" && <button type="button" disabled={loading} onClick={() => void handleAdditionalOAuth("azure")} className="h-12 w-full rounded-xl border border-border font-medium text-sm hover:bg-muted/40 disabled:opacity-60">Continue with Microsoft</button>}
+                        {import.meta.env.VITE_AUTH_APPLE_ENABLED === "true" && <button type="button" disabled={loading} onClick={() => void handleAdditionalOAuth("apple")} className="h-12 w-full rounded-xl border border-border font-medium text-sm hover:bg-muted/40 disabled:opacity-60">Continue with Apple</button>}
+                      </div>
+                    )}
+                    {view === "signup" && !isAdminPortal && <button type="button" disabled={loading} onClick={() => switchView("otp-signup")} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-border bg-background/50 text-sm font-medium hover:bg-muted/50 disabled:opacity-60"><Mail className="h-4 w-4" aria-hidden="true" /> Create account with email code or link</button>}
                     {view === "login" && (
                       <button type="button" disabled={loading} onClick={() => switchView("otp")}
                         className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-border bg-background/50 text-sm font-medium hover:bg-muted/50 disabled:opacity-60">
-                        <Mail className="h-4 w-4" aria-hidden="true" /> Sign in with an email code
+                        <Mail className="h-4 w-4" aria-hidden="true" /> Sign in with an email code or link
                       </button>
                     )}
                     {/* Divider */}

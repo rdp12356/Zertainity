@@ -34,7 +34,7 @@ const SECTIONS: LegalSection[] = [
         title: "Why We Process It",
         bullets: [
             { lead: "Personalized guidance", text: "Generate stream, career, and exam recommendations from your profile." },
-            { lead: "Continuity", text: "Save progress and preferences so you can resume on any device." },
+            { lead: "Continuity", text: "Save signed-in assessment results and preferences. Optional marks-entry drafts are stored in the current browser tab for up to 24 hours; they are not synced to your account, and do not contain marksheet files or free-text interests." },
             { lead: "Security", text: "Detect anomalies, prevent fraud and bot signups, keep the Platform stable." },
             { lead: "Improvement", text: "Analyze anonymized trends to decide what careers/exams to add next." },
             { lead: "Legal compliance", text: "Respond to lawful requests and enforce our Terms of Service." },

@@ -1,3 +1,4 @@
+import { CareerRoadmap } from "@/components/CareerRoadmap";
 import { ADMISSION_HISTORY } from "@/lib/admissionHistory";
 import type { Json } from "@/integrations/supabase/types";
 import { useLocation, useNavigate, Navigate } from "react-router-dom";
@@ -1008,6 +1009,7 @@ const AssessmentResults = () => {
               </Card>
             </TabsContent>
           </Tabs>
+          <CareerRoadmap matches={analysis.career_matches} educationLevel={effectiveEducationLevel} />
 
           {/* ── Shareable Link Card ── */}
           <Card className="shadow-card border-primary/20 bg-primary/5 dark:bg-primary/10">

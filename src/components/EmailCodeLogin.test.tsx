@@ -9,11 +9,11 @@ const auth = supabase.auth as unknown as { signInWithOtp: jest.Mock; verifyOtp: 
 const env = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean };
 env.IS_REACT_ACT_ENVIRONMENT = true;
 beforeEach(() => jest.resetAllMocks());
-async function mount() {
+async function mount(allowSignup = false) {
   const node = document.createElement("div");
   document.body.appendChild(node);
   const root = createRoot(node);
-  await act(async () => { root.render(<EmailCodeLogin initialEmail="example@example.com" onBack={jest.fn()} />); });
+  await act(async () => { root.render(<EmailCodeLogin initialEmail="example@example.com" allowSignup={allowSignup} onBack={jest.fn()} />); });
   return { node, submit: async () => { await act(async () => { node.querySelector("form")!.dispatchEvent(new Event("submit", {bubbles:true,cancelable:true})); }); },
     close: () => { act(() => root.unmount()); node.remove(); } };
 }
@@ -45,5 +45,15 @@ test("rate limit does not advance to code verification", async () => {
     expect(ui.node.textContent).toContain("Too many requests");
     expect(ui.node.querySelector("#login-code")).toBeNull();
     expect(ui.node.querySelector("button[type=submit]")!.hasAttribute("disabled")).toBe(true);
+  } finally { ui.close(); }
+});
+
+test("explicit public passwordless signup can create an account; existing login cannot", async () => {
+  auth.signInWithOtp.mockResolvedValue({error:null});
+  const ui = await mount(true);
+  try {
+    await ui.submit();
+    expect(auth.signInWithOtp).toHaveBeenCalledWith(expect.objectContaining({options:expect.objectContaining({shouldCreateUser:true})}));
+    expect(ui.node.textContent).toContain("secure link");
   } finally { ui.close(); }
 });

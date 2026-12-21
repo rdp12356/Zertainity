@@ -1,3 +1,4 @@
+import { ResumeMarksDraft } from "@/components/ResumeMarksDraft";
 
 
 
@@ -55,6 +56,7 @@ const EducationLevel = () => {
             </p>
           </div>
 
+        <ResumeMarksDraft />
         <div className="grid md:grid-cols-3 gap-6 lg:gap-8">
           {/* Currently in School */}
           <Link

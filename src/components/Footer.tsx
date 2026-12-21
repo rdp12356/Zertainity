@@ -53,6 +53,7 @@ const linkGroups = [
             { label: "Assessment", path: "/education-level" },
             { label: "Careers Catalog", path: "/careers" },
             { label: "Compare Degrees", path: "/compare" },
+            { label: "College Finder", path: "/colleges" },
             { label: "Methodology", path: "/methodology" },
         ],
     },
