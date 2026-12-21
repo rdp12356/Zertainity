@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import "@testing-library/jest-dom";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Routes, Route, useLocation } from "react-router-dom";
 import Index from "./Index";
 
 jest.mock("@/components/SEO", () => ({ SEO: () => null }));
@@ -44,8 +44,13 @@ afterEach(() => {
 
 async function showHome() {
   await act(async () => {
-    root.render(<MemoryRouter><Index /></MemoryRouter>);
+    root.render(<MemoryRouter><Routes><Route path="/" element={<Index />} /><Route path="/marks-entry" element={<MarksRoute />} /></Routes></MemoryRouter>);
   });
+}
+
+function MarksRoute() {
+  const location = useLocation();
+  return <p data-test-route="marks">{location.state?.educationLevel}</p>;
 }
 
 function heading() {
@@ -62,6 +67,20 @@ describe("homepage progressive motion", () => {
     expect(reveal).not.toHaveClass("opacity-0");
     expect(container.querySelector('a[href="/careers"].z-hero-cta-secondary')).toBeVisible();
     expect(container.querySelector('a[href="/education-level"].z-hero-cta-primary')).toBeVisible();
+  });
+
+  it.each([
+    ["z-path-card-stream", "after-10th"],
+    ["z-path-card-degree", "after-12th"],
+  ])("routes %s to the correct assessment stage", async (className, expectedStage) => {
+    Reflect.deleteProperty(window, "IntersectionObserver");
+    setMotionPreference(true);
+    await showHome();
+    const link = container.querySelector<HTMLAnchorElement>(`a.${className}`);
+    expect(link).toHaveAttribute("href", "/marks-entry");
+    expect(link).toBeVisible();
+    await act(async () => { link?.click(); });
+    expect(container.querySelector('[data-test-route="marks"]')).toHaveTextContent(expectedStage);
   });
 
   it("never creates scroll observers when reduced motion is requested", async () => {
