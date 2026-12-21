@@ -4,7 +4,6 @@ import { MARKSHEET_LANGUAGES, type ImportedMark } from "@/lib/marksheetParser";
 import { useLocation, useNavigate, Navigate } from "react-router-dom";
 import { AssessmentStepper } from "@/components/AssessmentStepper";
 import { SEO } from "@/components/SEO";
-import { motion, AnimatePresence } from "framer-motion";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -340,7 +339,7 @@ const MarksEntry = () => {
     const isValid = hasValidMarks(row);
     
     return (
-      <div key={index} className={`flex flex-col sm:flex-row gap-4 p-4 rounded-xl border transition-all duration-200 bg-card hover:shadow-sm ${isValid ? "border-primary/30 bg-primary/[0.03]" : "border-border/40 hover:border-border/80"}`}>
+      <div key={index} className={`z-motion-field flex flex-col sm:flex-row gap-4 p-4 rounded-xl border bg-card hover:shadow-sm ${isValid ? "border-primary/30 bg-primary/[0.03]" : "border-border/40 hover:border-border/80"}`}>
         <div className="flex-1 space-y-1.5 min-w-[200px]">
           <Label className="text-xs text-muted-foreground flex items-center justify-between">
             <span>Subject {isOptional ? "(Optional)" : ""}</span>
@@ -453,13 +452,7 @@ const MarksEntry = () => {
       <main className="mx-auto max-w-[800px] px-6 py-8 w-full">
         <AssessmentStepper currentStep={3} totalSteps={5} />
         
-        <motion.div 
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -20 }}
-          transition={{ type: "spring", stiffness: 60, damping: 20 }}
-          className="mt-8 space-y-8"
-        >
+        <div className="z-motion-enter mt-8 space-y-8">
           <div className="text-center mb-8">
               <h2 className="text-[28px] sm:text-[36px] font-light tracking-[-0.8px] leading-[1.1] mb-2" style={{ fontFamily: 'var(--font-serif)', color: 'var(--z-ink)' }}>
                   Academic Performance
@@ -511,16 +504,9 @@ const MarksEntry = () => {
               </TabsTrigger>
             </TabsList>
             
-            <AnimatePresence mode="wait">
               {activeTab === (isAfter10th ? "grade9" : "grade11") && (
                 <TabsContent value={isAfter10th ? "grade9" : "grade11"} asChild forceMount>
-                  <motion.div
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -10 }}
-                    transition={{ duration: 0.2 }}
-                    className="space-y-3"
-                  >
+                  <div className="z-motion-enter space-y-3">
                     {isAfter10th 
                       ? class9Marks.map((_, idx) => renderSubjectRow('9', class9Marks, idx, false))
                       : class11Subjects.map((_, idx) => renderSubjectRow('11', class11Subjects, idx, idx === 5))}
@@ -537,19 +523,13 @@ const MarksEntry = () => {
                         <ArrowRight className="w-3.5 h-3.5" />
                       </Button>
                     </div>
-                  </motion.div>
+                  </div>
                 </TabsContent>
               )}
               
               {activeTab === (isAfter10th ? "grade10" : "grade12") && (
                 <TabsContent value={isAfter10th ? "grade10" : "grade12"} asChild forceMount>
-                  <motion.div
-                    initial={{ opacity: 0, x: 10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: 10 }}
-                    transition={{ duration: 0.2 }}
-                    className="space-y-3"
-                  >
+                  <div className="z-motion-enter space-y-3">
                     <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 p-3 rounded-lg bg-muted/40 border border-border/50 text-xs mb-2">
                       <span className="text-muted-foreground">
                         Have similar scores in {isAfter10th ? "Class 10th" : "Class 12th"}? You can copy them in 1 click:
@@ -568,10 +548,9 @@ const MarksEntry = () => {
                     {isAfter10th 
                       ? class10Marks.map((_, idx) => renderSubjectRow('10', class10Marks, idx, false))
                       : class12Subjects.map((_, idx) => renderSubjectRow('12', class12Subjects, idx, idx === 5))}
-                  </motion.div>
+                  </div>
                 </TabsContent>
               )}
-            </AnimatePresence>
           </Tabs>
 
           <Card className="border border-border/40 shadow-sm bg-card overflow-hidden mt-8">
@@ -611,7 +590,7 @@ const MarksEntry = () => {
                 <ArrowRight className="ml-2 h-4 w-4" />
             </Button>
           </div>
-        </motion.div>
+        </div>
       </main>
     </div>
   );
