@@ -3,7 +3,7 @@ import { useEffect, useState, useRef, memo } from "react";
 
 import { Link } from "react-router-dom";
 
-import { Menu, X } from "lucide-react";
+import { ArrowUpRight, BookOpen, GraduationCap, Menu, X } from "lucide-react";
 
 import { useSetCurves } from "@/components/CurvesContext";
 import { SEO } from "@/components/SEO";
@@ -141,7 +141,7 @@ export default function Index() {
               <Link
                 key={item.path}
                 to={item.path}
-                className="z-nav-link text-[15px] font-light cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--z-primary)] focus-visible:ring-offset-4"
+                className="z-nav-link z-nav-underline text-[15px] font-light cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--z-primary)] focus-visible:ring-offset-4"
               >
                 {item.label}
               </Link>
@@ -150,13 +150,13 @@ export default function Index() {
           <div className="hidden lg:flex items-center gap-5">
             {isAuthenticated ? (
               <Link to="/dashboard"
-                className="z-nav-link text-[15px] font-light cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--z-primary)] focus-visible:ring-offset-4"
+                className="z-nav-link z-nav-underline text-[15px] font-light cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--z-primary)] focus-visible:ring-offset-4"
               >
                 Dashboard
               </Link>
             ) : (
               <Link to="/auth"
-                className="z-nav-link text-[15px] font-light cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--z-primary)] focus-visible:ring-offset-4"
+                className="z-nav-link z-nav-underline text-[15px] font-light cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--z-primary)] focus-visible:ring-offset-4"
               >
                 Sign in
               </Link>
@@ -236,10 +236,10 @@ export default function Index() {
         <div aria-hidden="true" className="z-hero-aura" />
 
         <div>
-          <div className="relative z-10 text-center max-w-[820px] mx-auto px-6 pt-24">
+          <div className="relative z-10 text-center max-w-[940px] mx-auto px-6 pt-28 pb-20">
             <h1 className="z-hero-heading font-serif font-light leading-[1.06] tracking-[-0.035em] mb-8 text-[color:var(--z-ink)]">
               Your academic track,{" "}
-              <span className="z-hero-accent italic block">mapped with clarity</span>
+              <span className="z-hero-accent italic block"><span className="z-accent-ink">mapped with clarity</span></span>
             </h1>
 
             <p className="z-hero-copy text-[17px] sm:text-[19px] font-light leading-[1.55] max-w-[560px] mx-auto mb-10 text-[color:var(--z-ink-secondary)]">
@@ -254,10 +254,30 @@ export default function Index() {
                 Browse Careers
               </Link>
             </div>
+
+            {/* Floating text overlays are real shortcuts, not decorative badges. */}
+            <nav aria-label="Find guidance for your class" className="z-hero-pathways">
+              <Link to="/marks-entry" state={{ educationLevel: "after-10th" }} className="z-path-card z-path-card-stream">
+                <span className="z-path-icon"><BookOpen size={22} aria-hidden="true" /></span>
+                <span className="z-path-content">
+                  <span className="z-path-label">After Class 10</span>
+                  <span className="z-path-title">Choose your stream</span>
+                </span>
+                <ArrowUpRight size={18} aria-hidden="true" className="z-path-arrow" />
+              </Link>
+              <Link to="/marks-entry" state={{ educationLevel: "after-12th" }} className="z-path-card z-path-card-degree">
+                <span className="z-path-icon"><GraduationCap size={22} aria-hidden="true" /></span>
+                <span className="z-path-content">
+                  <span className="z-path-label">After Class 12</span>
+                  <span className="z-path-title">Explore degree paths</span>
+                </span>
+                <ArrowUpRight size={18} aria-hidden="true" className="z-path-arrow" />
+              </Link>
+            </nav>
           </div>
         </div>
 
-        <div className="absolute bottom-0 left-0 right-0 h-32 z-20 pointer-events-none z-hero-fade-bottom" />
+        <div aria-hidden="true" className="absolute bottom-0 left-0 right-0 h-32 z-[1] pointer-events-none z-hero-fade-bottom" />
       </section>
 
       {/* ━━━ HOW IT WORKS (DARK BAND) ━━━ */}
@@ -311,7 +331,7 @@ export default function Index() {
               },
             ].map((item, i) => (
               <Reveal key={item.step} delay={i * 0.12}>
-                <div className="z-step-card glow-border-hover rounded-2xl p-7 h-full">
+                <div className="z-step-card z-hover-panel glow-border-hover rounded-2xl p-7 h-full">
                   <div className="flex items-center gap-3 mb-5">
                     <div className="z-step-icon w-10 h-10 rounded-xl flex items-center justify-center">
                       {item.icon}
@@ -359,7 +379,7 @@ export default function Index() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 auto-rows-fr">
             {/* Card 1: Careers Catalog */}
             <Reveal delay={0}>
-              <div className="z-feature-card glow-border-hover glassmorphic-card-light dark:glassmorphic-card rounded-xl p-8 sm:p-10 flex flex-col justify-between min-h-[360px] h-full">
+              <div className="z-feature-card z-hover-panel glow-border-hover glassmorphic-card-light dark:glassmorphic-card rounded-xl p-8 sm:p-10 flex flex-col justify-between min-h-[360px] h-full">
                 <div className="space-y-3">
                   <h3 className="font-serif text-[26px] font-light tracking-[-0.26px] text-[color:var(--z-ink)]">
                     100+ Verified Career Pathways
@@ -372,7 +392,7 @@ export default function Index() {
                   {["Aerospace", "Corporate Law", "Data Science", "UX Research", "Medicine"].map((tag) => (
                     <span
                       key={tag}
-                      className="z-feature-tag px-3 py-1 text-[12px] rounded-full font-light"
+                      className="z-feature-tag z-motion-tag px-3 py-1 text-[12px] rounded-full font-light"
                     >
                       {tag}
                     </span>
@@ -387,7 +407,7 @@ export default function Index() {
 
             {/* Card 2: Colleges */}
             <Reveal delay={0.1}>
-              <div className="z-feature-card glow-border-hover glassmorphic-card-light dark:glassmorphic-card rounded-xl p-8 sm:p-10 flex flex-col justify-between min-h-[360px] h-full">
+              <div className="z-feature-card z-hover-panel glow-border-hover glassmorphic-card-light dark:glassmorphic-card rounded-xl p-8 sm:p-10 flex flex-col justify-between min-h-[360px] h-full">
                 <div className="space-y-3">
                   <h3 className="font-serif text-[26px] font-light tracking-[-0.26px] text-[color:var(--z-ink)]">
                     Mapped College Targets
@@ -402,7 +422,7 @@ export default function Index() {
                     { name: "Delhi University (SRCC)", req: "CUET" },
                     { name: "IIT Madras", req: "JEE Advanced" },
                   ].map((c) => (
-                    <div key={c.name} className="z-college-row flex justify-between py-1.5">
+                    <div key={c.name} className="z-college-row z-motion-row flex justify-between py-1.5">
                       <span className="font-normal text-[color:var(--z-ink)]">{c.name}</span>
                       <span className="font-light text-[color:var(--z-ink-muted)]">{c.req}</span>
                     </div>
@@ -417,7 +437,7 @@ export default function Index() {
 
             {/* Card 3: Founder story */}
             <Reveal delay={0.15}>
-              <div className="z-feature-card-cream glow-border-hover rounded-xl p-8 sm:p-10 flex flex-col justify-between min-h-[360px] h-full">
+              <div className="z-feature-card-cream z-hover-panel glow-border-hover rounded-xl p-8 sm:p-10 flex flex-col justify-between min-h-[360px] h-full">
                 <div className="space-y-3">
                   <h3 className="font-serif text-[26px] font-light tracking-[-0.26px] text-[color:var(--z-ink)]">
                     Built by students, for students
@@ -440,7 +460,7 @@ export default function Index() {
 
             {/* Card 4: CTA card (dark featured) */}
             <Reveal delay={0.2}>
-              <div className="z-feature-card-dark rounded-xl p-8 sm:p-10 flex flex-col justify-between min-h-[360px] h-full relative overflow-hidden">
+              <div className="z-feature-card-dark z-hover-panel rounded-xl p-8 sm:p-10 flex flex-col justify-between min-h-[360px] h-full relative overflow-hidden">
                 <div aria-hidden="true" className="absolute top-0 right-0 w-64 h-64 pointer-events-none opacity-30 z-feature-card-glow-1" />
                 <div aria-hidden="true" className="absolute bottom-0 left-0 w-48 h-48 pointer-events-none opacity-20 z-feature-card-glow-2" />
                 <div className="relative z-10 space-y-3">

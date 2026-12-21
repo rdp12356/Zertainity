@@ -850,3 +850,175 @@ All colors MUST be HSL.
 @media (prefers-reduced-motion: reduce) {
   .z-motion-field { transition: none; }
 }
+
+/* ── Layered hero typography and pathway overlays ── */
+:root {
+  --z-overlay-accent: #6b36ad;
+  --z-overlay-soft: rgba(61, 47, 212, 0.09);
+}
+.dark {
+  --z-overlay-accent: #c4b5fd;
+  --z-overlay-soft: rgba(129, 140, 248, 0.13);
+}
+
+/* Keep a solid foreground fallback for browsers without text clipping. */
+.z-accent-ink { color: var(--z-primary); }
+@supports ((background-clip: text) or (-webkit-background-clip: text)) {
+  .z-accent-ink {
+    background-image: linear-gradient(112deg, var(--z-primary) 10%, var(--z-overlay-accent) 48%, var(--z-primary) 90%);
+    background-size: 180% 100%;
+    background-position: 30% center;
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+  }
+}
+
+.z-hero-pathways {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  width: min(100%, 36rem);
+  margin: 2.75rem auto 0;
+  text-align: left;
+}
+.z-path-card {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.9rem;
+  border: 1px solid var(--z-border);
+  border-radius: 1rem;
+  background-color: var(--z-canvas);
+  background-color: color-mix(in srgb, var(--z-canvas) 88%, transparent);
+  box-shadow: 0 8px 24px rgba(10, 22, 40, 0.07);
+  color: var(--z-ink);
+  text-decoration: none;
+  transition: border-color 200ms ease, box-shadow 300ms ease, transform 350ms var(--z-motion-ease);
+}
+.z-path-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: -1;
+  opacity: 0;
+  background: radial-gradient(ellipse at top right, var(--z-overlay-soft), transparent 70%);
+  transition: opacity 280ms ease;
+}
+.z-path-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.65rem;
+  height: 2.65rem;
+  color: var(--z-primary);
+  background: var(--z-overlay-soft);
+  border-radius: 0.75rem;
+  transition: transform 350ms var(--z-motion-ease);
+}
+.z-path-card-degree .z-path-icon {
+  color: var(--z-cream-text);
+  background: var(--z-cream);
+}
+.z-path-content { display: grid; gap: 0.2rem; flex: 1; min-width: 0; }
+.z-path-label { color: var(--z-ink-secondary); font-size: 0.72rem; font-weight: 500; }
+.z-path-title { font-size: 0.93rem; line-height: 1.3; font-weight: 600; }
+.z-path-arrow {
+  flex: none;
+  color: var(--z-primary);
+  transition: transform 350ms var(--z-motion-ease);
+}
+.z-path-card:focus-visible {
+  outline: 2px solid var(--z-primary);
+  outline-offset: 4px;
+}
+.z-path-card:focus-visible::before { opacity: 1; }
+
+.z-hover-panel {
+  position: relative;
+  isolation: isolate;
+}
+.z-hover-panel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background: radial-gradient(ellipse 100% 70% at 100% 0%, var(--z-overlay-soft), transparent 75%);
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+.z-hover-panel h3 {
+  width: fit-content;
+  text-decoration-color: var(--z-primary);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 5px;
+}
+.z-nav-underline { position: relative; }
+.z-nav-underline::after {
+  content: "";
+  display: block;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -5px;
+  height: 1px;
+  background: var(--z-primary);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 250ms var(--z-motion-ease);
+}
+.z-motion-tag, .z-motion-row { transition: background-color 180ms ease, border-color 180ms ease; }
+.z-hover-panel:focus-within::after { opacity: 1; }
+.z-nav-underline:focus-visible::after { transform: scaleX(1); }
+
+@keyframes z-overlay-arrive {
+  from { opacity: 0.87; transform: translateY(10px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .z-path-card { animation: z-overlay-arrive 520ms 160ms var(--z-motion-ease) backwards; }
+  .z-path-card-degree { animation-delay: 230ms; }
+  .z-path-card:focus-visible { animation: none; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .z-path-card:hover {
+    box-shadow: 0 13px 34px var(--z-primary-glow);
+    border-color: var(--z-primary);
+  }
+  .z-path-card:hover::before, .z-hover-panel:hover::after { opacity: 1; }
+  .z-hover-panel:hover h3 { text-decoration: underline; text-decoration-color: var(--z-primary); }
+  .z-nav-underline:hover { text-decoration: none; }
+  .z-nav-underline:hover::after { transform: scaleX(1); }
+  .z-hover-panel:hover .z-motion-tag { border-color: hsl(var(--primary) / 0.3); }
+  .z-motion-row:hover { background-color: var(--z-overlay-soft); }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .z-path-card:hover { transform: translateY(-5px); }
+  .z-path-card:active { transform: scale(0.98); }
+  .z-path-card:hover .z-path-icon { transform: scale(1.08) rotate(-4deg); }
+  .z-path-card:hover .z-path-arrow { transform: translate(3px, -3px); }
+  .z-hero-accent:hover .z-accent-ink { background-position: 100% center; }
+  .z-accent-ink { transition: background-position 700ms var(--z-motion-ease); }
+}
+@media (max-width: 520px) {
+  .z-hero-pathways { grid-template-columns: 1fr; gap: 0.6rem; margin-top: 1.75rem; max-width: 22rem; }
+  .z-path-card { padding: 0.75rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .z-path-card, .z-path-icon, .z-path-arrow, .z-path-card::before,
+  .z-hover-panel::after, .z-nav-underline::after, .z-motion-tag, .z-motion-row {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .z-accent-ink { color: CanvasText; background: none; }
+  .z-path-card { border-color: ButtonText; }
+  .z-path-card::before, .z-hover-panel::after, .z-nav-underline::after { display: none; }
+}
