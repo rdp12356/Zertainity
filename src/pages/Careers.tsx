@@ -5,7 +5,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { GraduationCap, ArrowLeft, Search, Briefcase, Lock, Bookmark, GitCompare } from "lucide-react";
-import { motion } from "framer-motion";
 
 import CurvedCard from "@/components/CurvedCard";
 import { useSetCurves } from "@/components/CurvesContext";
@@ -114,7 +113,7 @@ const Careers = () => {
         )}
         
         <CurvedCard
-          className="mb-8 rounded-3xl border border-border/60 bg-card p-6 sm:p-8 shadow-card"
+          className="z-motion-enter mb-8 rounded-3xl border border-border/60 bg-card p-6 sm:p-8 shadow-card"
           curves={[
             { d: "M -140 220 C -10 180, 120 150, 340 190 S 620 260, 900 220", strokeOpacity: 0.12, strokeWidth: 6 },
             { d: "M -140 220 C -10 180, 120 150, 340 190 S 620 260, 900 220", strokeOpacity: 0.42, strokeWidth: 1.2 },
@@ -146,30 +145,11 @@ const Careers = () => {
           </div>
         </CurvedCard>
 
-        <motion.div 
-          className="grid md:grid-cols-2 lg:grid-cols-3 gap-6"
-          initial="hidden"
-          animate="visible"
-          variants={{
-            hidden: { opacity: 0 },
-            visible: {
-              opacity: 1,
-              transition: {
-                staggerChildren: 0.05
-              }
-            }
-          }}
-        >
+        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredCareers.map((career, index) => {
             return (
-            <motion.div 
-              key={index}
-              variants={{
-                hidden: { opacity: 0, y: 20 },
-                visible: { opacity: 1, y: 0, transition: { duration: 0.4 } }
-              }}
-            >
-              <Card className="shadow-card border-border/60 transition-colors hover:border-primary/40 h-full flex flex-col">
+            <div key={index}>
+              <Card className="z-motion-surface shadow-card border-border/60 h-full flex flex-col">
                 <CardHeader>
                   <div className="flex items-start justify-between mb-2">
                     <div className="rounded-xl border border-primary/20 bg-primary/10 p-2">
@@ -247,10 +227,10 @@ const Careers = () => {
                   </div>
                 </CardContent>
               </Card>
-            </motion.div>
+            </div>
           );
           })}
-        </motion.div>
+        </div>
 
         {filteredCareers.length === 0 && (
           <div className="text-center py-12">
