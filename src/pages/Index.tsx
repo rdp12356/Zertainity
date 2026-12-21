@@ -135,6 +135,7 @@ export default function Index() {
               { label: "Assessment", path: "/education-level" },
               { label: "Careers", path: "/careers" },
               { label: "Compare", path: "/compare" },
+              { label: "Colleges", path: "/colleges" },
               { label: "Methodology", path: "/methodology" },
               { label: "Contact", path: "/contact" },
             ].map((item) => (
@@ -197,6 +198,7 @@ export default function Index() {
               { label: "Assessment", path: "/education-level" },
               { label: "Careers", path: "/careers" },
               { label: "Compare", path: "/compare" },
+              { label: "Colleges", path: "/colleges" },
               { label: "Methodology", path: "/methodology" },
               { label: "Contact", path: "/contact" },
             ].map((item) => (

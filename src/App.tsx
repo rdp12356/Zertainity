@@ -1,3 +1,4 @@
+import { clearMarksDraft } from "@/lib/assessmentDraft";
 // ─── Third-party providers & utilities ───────────────────────────────────────
 import { useEffect, useState, lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
@@ -26,6 +27,7 @@ const Admin = lazy(() => import("./pages/Admin"));
 const Auth = lazy(() => import("./pages/Auth"));
 const Careers = lazy(() => import("./pages/Careers"));
 const CareerRolePage = lazy(() => import("./pages/CareerRolePage"));
+const CollegeFinder = lazy(() => import("./pages/CollegeFinder"));
 const CompareDegrees = lazy(() => import("./pages/CompareDegrees"));
 const Contact = lazy(() => import("./pages/Contact"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
@@ -50,6 +52,7 @@ const Quiz = lazy(() => import("./pages/Quiz"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const Results = lazy(() => import("./pages/Results"));
 const Settings = lazy(() => import("./pages/Settings"));
+const SavedRoadmap = lazy(() => import("./pages/SavedRoadmap"));
 const SharedResult = lazy(() => import("./pages/SharedResult"));
 const SubjectQuiz = lazy(() => import("./pages/SubjectQuiz"));
 const SubjectSelection = lazy(() => import("./pages/SubjectSelection"));
@@ -238,7 +241,8 @@ const AppShell = () => {
     checkUserRoleAndImpersonation();
 
     // Listen for auth changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") clearMarksDraft();
       checkUserRoleAndImpersonation();
     });
 
@@ -321,6 +325,7 @@ const AppShell = () => {
             <Route path="/" element={isAdminSubdomain ? <Admin /> : <Index />} />
             <Route path="/admin/*" element={<Admin />} />
             <Route path="/dashboard" element={<Dashboard />} />
+            <Route path="/my-roadmap" element={<SavedRoadmap />} />
             <Route path="/education-level" element={<EducationLevel />} />
             <Route path="/exams" element={<Exams />} />
             <Route path="/grade-selection" element={<GradeSelection />} />
@@ -333,6 +338,7 @@ const AppShell = () => {
             <Route path="/careers/:slug" element={<CareerRolePage />} />
             <Route path="/careers" element={<Careers />} />
             <Route path="/compare" element={<CompareDegrees />} />
+            <Route path="/colleges" element={<CollegeFinder />} />
             <Route path="/methodology" element={<Methodology />} />
             <Route path="/auth" element={<Auth />} />
             <Route path="/settings" element={<Settings />} />

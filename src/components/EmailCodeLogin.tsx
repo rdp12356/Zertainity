@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-export function EmailCodeLogin({ initialEmail, onBack }: { initialEmail: string; onBack: (email: string) => void }) {
+export function EmailCodeLogin({ initialEmail, onBack, allowSignup = false }: { initialEmail: string; onBack: (email: string) => void; allowSignup?: boolean }) {
   const [email, setEmail] = useState(initialEmail);
   const [sent, setSent] = useState(false);
   const [code, setCode] = useState("");
@@ -35,7 +35,7 @@ export function EmailCodeLogin({ initialEmail, onBack }: { initialEmail: string;
         // Auth.tsx handles the session and checks Studio access before redirecting.
       } else {
         const result = await supabase.auth.signInWithOtp({
-          email: address, options: { shouldCreateUser: false, emailRedirectTo: window.location.origin + "/auth" },
+          email: address, options: { shouldCreateUser: allowSignup && window.location.hostname !== "admin.zertainity.in", emailRedirectTo: window.location.origin + "/auth" },
         });
         if (result.error?.status === 429) {
           setRemaining(60);
@@ -62,7 +62,7 @@ export function EmailCodeLogin({ initialEmail, onBack }: { initialEmail: string;
   return <form className="space-y-4" onSubmit={event => { event.preventDefault(); void submit(sent); }}>
     {sent ? <>
       <p role="status" className="break-words text-sm text-muted-foreground">
-        If an account exists for <strong className="text-foreground">{address}</strong>, check your inbox and spam folder for a sign-in code.
+        {allowSignup ? "To verify your email, check your inbox and spam folder for a code or secure link sent to " : "If an account exists, check your inbox and spam folder for a code or secure link sent to "}<strong className="text-foreground">{address}</strong>.
       </p>
       <div className="space-y-2">
         <Label htmlFor="login-code">One-time code</Label>
@@ -80,7 +80,7 @@ export function EmailCodeLogin({ initialEmail, onBack }: { initialEmail: string;
     <button type="submit" disabled={busy || (sent ? !valid : !address || remaining > 0)}
       className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60">
       {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-      {sent ? "Verify and sign in" : remaining ? `Send again in ${remaining}s` : "Send sign-in code"}
+      {sent ? "Verify and sign in" : remaining ? `Send again in ${remaining}s` : allowSignup ? "Create account with email" : "Send code or link"}
     </button>
     {sent && <div className="flex justify-between gap-2 text-sm">
       <button type="button" className="font-medium text-primary disabled:text-muted-foreground" disabled={busy || remaining > 0}

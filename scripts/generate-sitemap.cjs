@@ -47,6 +47,10 @@ let xml = `<?xml version="1.0" encoding="UTF-8"?>
     <xhtml:link rel="alternate" hreflang="en-IN" href="https://www.zertainity.in/compare" />
   </url>
   <url>
+    <loc>https://www.zertainity.in/colleges</loc>
+    <xhtml:link rel="alternate" hreflang="en-IN" href="https://www.zertainity.in/colleges" />
+  </url>
+  <url>
     <loc>https://www.zertainity.in/pathways</loc>
     <xhtml:link rel="alternate" hreflang="en-IN" href="https://www.zertainity.in/pathways" />
   </url>

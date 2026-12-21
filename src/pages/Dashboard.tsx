@@ -1,3 +1,4 @@
+import { ResumeMarksDraft } from "@/components/ResumeMarksDraft";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { User } from "@supabase/supabase-js";
@@ -112,6 +113,7 @@ export default function Dashboard() {
           {/* Main Content Area */}
           <div className="lg:col-span-2 space-y-8">
             
+        <ResumeMarksDraft />
             {/* Action Banner */}
             <motion.div 
               initial={{ opacity: 0, y: 20 }}
@@ -134,6 +136,11 @@ export default function Dashboard() {
               </Button>
             </motion.div>
 
+            {recentAssessments.length > 0 && <div className="rounded-xl border border-border bg-card p-5">
+              <h2 className="text-lg font-semibold">Your next steps</h2>
+              <p className="text-sm text-muted-foreground mt-1">Revisit the personalised roadmap from your latest assessment.</p>
+              <Button className="mt-3" variant="outline" onClick={() => navigate("/my-roadmap")}>Open my roadmap <ArrowRight className="ml-2 h-4 w-4" /></Button>
+            </div>}
             {/* Saved Careers */}
             <motion.div
               initial={{ opacity: 0, y: 20 }}

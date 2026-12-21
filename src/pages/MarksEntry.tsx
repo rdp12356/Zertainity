@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { clearMarksDraft, readMarksDraft, saveMarksDraft } from "@/lib/assessmentDraft";
 import { MarksheetImport } from "@/components/MarksheetImport";
 import { MARKSHEET_LANGUAGES, type ImportedMark } from "@/lib/marksheetParser";
 import { useLocation, useNavigate, Navigate } from "react-router-dom";
@@ -90,9 +91,13 @@ const MarksEntry = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { educationLevel } = location.state || {};
+  const [storedDraft] = useState(readMarksDraft);
+  const educationLevel = location.state?.educationLevel || (location.state?.resumeDraft ? storedDraft?.educationLevel : undefined);
+  const draft = storedDraft?.educationLevel === educationLevel ? storedDraft : null;
+  const [saveProgress, setSaveProgress] = useState(Boolean(draft));
+  const [draftSaved, setDraftSaved] = useState(Boolean(draft));
 
-  const [class9Marks, setClass9Marks] = useState<SubjectMarks[]>([
+  const [class9Marks, setClass9Marks] = useState<SubjectMarks[]>(draft?.class9Marks ?? [
     { subject: "English", marks: "", interest: undefined },
     { subject: "Mathematics", marks: "", interest: undefined },
     { subject: "Science", marks: "", interest: undefined },
@@ -100,7 +105,7 @@ const MarksEntry = () => {
     { subject: "", marks: "", interest: undefined }
   ]);
 
-  const [class10Marks, setClass10Marks] = useState<SubjectMarks[]>([
+  const [class10Marks, setClass10Marks] = useState<SubjectMarks[]>(draft?.class10Marks ?? [
     { subject: "English", marks: "", interest: undefined },
     { subject: "Mathematics", marks: "", interest: undefined },
     { subject: "Science", marks: "", interest: undefined },
@@ -108,7 +113,7 @@ const MarksEntry = () => {
     { subject: "", marks: "", interest: undefined }
   ]);
 
-  const [class11Subjects, setClass11Subjects] = useState<SubjectMarks[]>([
+  const [class11Subjects, setClass11Subjects] = useState<SubjectMarks[]>(draft?.class11Subjects ?? [
     { subject: "", marks: "", interest: undefined },
     { subject: "", marks: "", interest: undefined },
     { subject: "", marks: "", interest: undefined },
@@ -117,7 +122,7 @@ const MarksEntry = () => {
     { subject: "", marks: "", interest: undefined }
   ]);
 
-  const [class12Subjects, setClass12Subjects] = useState<SubjectMarks[]>([
+  const [class12Subjects, setClass12Subjects] = useState<SubjectMarks[]>(draft?.class12Subjects ?? [
     { subject: "", marks: "", interest: undefined },
     { subject: "", marks: "", interest: undefined },
     { subject: "", marks: "", interest: undefined },
@@ -127,10 +132,19 @@ const MarksEntry = () => {
   ]);
 
   const [interests, setInterests] = useState("");
-  const [board, setBoard] = useState<"cbse" | "icse" | "ib">(location.state?.board || "cbse");
-  const [activeTab, setActiveTab] = useState(educationLevel === 'after-10th' ? "grade9" : "grade11");
+  const [board, setBoard] = useState<"cbse" | "icse" | "ib">(draft?.board || location.state?.board || "cbse");
+  const [activeTab, setActiveTab] = useState(draft?.activeTab || (educationLevel === 'after-10th' ? "grade9" : "grade11"));
 
-  if (!educationLevel) {
+  useEffect(() => {
+    if (!saveProgress || (educationLevel !== "after-10th" && educationLevel !== "after-12th")) return;
+    const saved = saveMarksDraft({ educationLevel, board, activeTab, class9Marks, class10Marks, class11Subjects, class12Subjects });
+    if (!saved) clearMarksDraft();
+    let active = true;
+    queueMicrotask(() => { if (active) setDraftSaved(saved); });
+    return () => { active = false; };
+  }, [saveProgress, educationLevel, board, activeTab, class9Marks, class10Marks, class11Subjects, class12Subjects]);
+
+  if (educationLevel !== "after-10th" && educationLevel !== "after-12th") {
     return <Navigate to="/education-level" replace />;
   }
 
@@ -320,6 +334,7 @@ const MarksEntry = () => {
       return;
     }
 
+    clearMarksDraft();
     navigate("/results", {
       state: {
         educationLevel,
@@ -462,6 +477,17 @@ const MarksEntry = () => {
               </p>
           </div>
 
+          <div className="rounded-xl border border-border p-4 space-y-2 text-sm">
+            <label className="flex gap-3 items-center font-medium">
+              <input type="checkbox" className="accent-primary" checked={saveProgress} onChange={event => {
+                setSaveProgress(event.target.checked);
+                if (!event.target.checked) { clearMarksDraft(); setDraftSaved(false); }
+              }} />
+              Autosave marks in this browser tab
+            </label>
+            <p className="text-xs text-muted-foreground">Optional. Resume during this tab session, for up to 24 hours. Marksheets, free-text interests and account details are not saved by this feature. Leave unchecked on a shared device; closing the tab generally clears the draft.</p>
+            {saveProgress && <p className="text-xs" role="status">{draftSaved ? "Draft saved in this tab." : "Draft could not be saved. Check browser storage or marks."}</p>}
+          </div>
           <div className="flex justify-center mb-6">
             <ToggleGroup type="single" value={board} onValueChange={(val) => val && setBoard(val as any)} className="bg-muted/40 p-1 rounded-lg border border-border/50">
               <ToggleGroupItem value="cbse" className="h-9 px-4 text-sm font-medium data-[state=on]:bg-background data-[state=on]:shadow-sm">CBSE</ToggleGroupItem>
