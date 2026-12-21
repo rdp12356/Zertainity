@@ -1,7 +1,7 @@
 import { Logo } from "@/components/Logo";
 import { useEffect, useState, useRef, memo } from "react";
 
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 
 import { Menu, X } from "lucide-react";
 
@@ -9,34 +9,32 @@ import { useSetCurves } from "@/components/CurvesContext";
 import { SEO } from "@/components/SEO";
 import { supabase } from "@/integrations/supabase/client";
 
-/* ─── Scroll-reveal wrapper ─── */
+/* ─── Progressive scroll entrance: content stays readable before hydration,
+ * on unsupported browsers, and for reduced-motion users. ─── */
 const Reveal = memo(function Reveal({ children, delay = 0, className = "" }: { children: React.ReactNode; delay?: number; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [isInView, setIsInView] = useState(false);
 
   useEffect(() => {
-    if (!("IntersectionObserver" in window) || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
-      ref.current?.classList.remove("opacity-0", "translate-y-6");
-      return;
-    }
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setIsInView(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: "0px 0px -60px 0px" }
-    );
-    if (ref.current) observer.observe(ref.current);
+    const element = ref.current;
+    if (!element || !("IntersectionObserver" in window) || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry?.isIntersecting) {
+        setIsInView(true);
+        observer.disconnect();
+      }
+    }, { rootMargin: "0px 0px 24px 0px" });
+    observer.observe(element);
     return () => observer.disconnect();
   }, []);
 
+  // Bound stagger to 180ms so the experience remains responsive.
+  const stagger = Math.min(Math.round(delay / 0.06), 3);
   return (
     <div
       ref={ref}
-      className={`${className} motion-safe:transition-[opacity,transform] motion-safe:duration-700 ${isInView ? "" : "opacity-0 translate-y-6"}`}
-      style={{ transitionDelay: isInView ? `${delay}s` : "0s" }}
+      className={`${className} z-reveal z-reveal-delay-${stagger}`}
+      data-revealed={isInView || undefined}
     >
       {children}
     </div>
@@ -44,11 +42,9 @@ const Reveal = memo(function Reveal({ children, delay = 0, className = "" }: { c
 });
 
 export default function Index() {
-  const navigate = useNavigate();
   const [scrolled, setScrolled] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const mesh = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (mobileMenuOpen) {
@@ -72,7 +68,7 @@ export default function Index() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [mobileMenuOpen]);
 
-  // Parallax
+  // Coalesce header updates without moving large background layers.
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setIsAuthenticated(!!session);
@@ -82,16 +78,15 @@ export default function Index() {
     });
     
     let frame = 0;
-    let previous = -1;
+    let previous: boolean | undefined;
     const handleScroll = () => {
       if (frame) return;
       frame = window.requestAnimationFrame(() => {
         frame = 0;
-        const y = Math.min(Math.max(window.scrollY, 0), 250);
-        if (previous === y) return;
-        previous = y;
-        setScrolled(y > 20);
-        if (mesh.current) mesh.current.style.transform = `translateY(${y * 0.1}%)`;
+        const next = window.scrollY > 20;
+        if (previous === next) return;
+        previous = next;
+        setScrolled(next);
       });
     };
     handleScroll();
@@ -120,25 +115,22 @@ export default function Index() {
 
       {/* ━━━ NAVIGATION ━━━ */}
       <header
-        className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 border-b animate-in fade-in slide-in-from-top-4 ${
+        className={`fixed top-0 left-0 right-0 z-50 z-motion-header border-b  ${
           scrolled || mobileMenuOpen
             ? "bg-[color:var(--z-nav-bg)] border-[color:var(--z-nav-border)] backdrop-blur-xl py-3"
             : "bg-transparent border-transparent py-5"
         }`}
       >
         <div className="mx-auto max-w-[1200px] px-6 flex items-center justify-between">
-          <button
-            type="button"
-            onClick={() => {
-              setMobileMenuOpen(false);
-              navigate("/");
-            }}
+          <Link
+            to="/"
+            onClick={() => setMobileMenuOpen(false)}
             className="inline-flex items-center gap-2 cursor-pointer text-sm font-semibold tracking-[0.15em] uppercase text-[color:var(--z-ink)] z-50 relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--z-primary)] focus-visible:ring-offset-4"
           >
             <Logo className="h-8 w-8 sm:h-9 sm:w-9" decorative />
             <span>Zertainity</span>
-          </button>
-          <nav className="hidden md:flex items-center gap-8">
+          </Link>
+          <nav className="hidden lg:flex items-center gap-6">
             {[
               { label: "Assessment", path: "/education-level" },
               { label: "Careers", path: "/careers" },
@@ -146,46 +138,41 @@ export default function Index() {
               { label: "Methodology", path: "/methodology" },
               { label: "Contact", path: "/contact" },
             ].map((item) => (
-              <button
-                type="button"
+              <Link
                 key={item.path}
-                onClick={() => navigate(item.path)}
+                to={item.path}
                 className="z-nav-link text-[15px] font-light cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--z-primary)] focus-visible:ring-offset-4"
               >
                 {item.label}
-              </button>
+              </Link>
             ))}
           </nav>
-          <div className="hidden md:flex items-center gap-5">
+          <div className="hidden lg:flex items-center gap-5">
             {isAuthenticated ? (
-              <button
-                type="button"
-                onClick={() => navigate("/dashboard")}
+              <Link to="/dashboard"
                 className="z-nav-link text-[15px] font-light cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--z-primary)] focus-visible:ring-offset-4"
               >
                 Dashboard
-              </button>
+              </Link>
             ) : (
-              <button
-                type="button"
-                onClick={() => navigate("/auth")}
+              <Link to="/auth"
                 className="z-nav-link text-[15px] font-light cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--z-primary)] focus-visible:ring-offset-4"
               >
                 Sign in
-              </button>
+              </Link>
             )}
-            <button
-              onClick={() => navigate("/education-level")}
-              className="z-header-cta text-sm font-normal px-4 py-2 rounded-full transition-all duration-200 active:scale-[0.96]"
+            <Link
+              to="/education-level"
+              className="z-header-cta z-motion-action z-motion-shine text-sm font-normal px-4 py-2 rounded-full"
             >
               Start Assessment
-            </button>
+            </Link>
           </div>
 
           {/* Mobile Menu Button */}
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="flex md:hidden p-2 rounded-lg text-[color:var(--z-ink)] hover:bg-[color:var(--z-border)]/20 transition-colors z-50 relative"
+            className="flex lg:hidden p-2 rounded-lg text-[color:var(--z-ink)] hover:bg-[color:var(--z-border)]/20 transition-colors z-50 relative"
             aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
             aria-expanded={mobileMenuOpen}
             aria-controls="mobile-navigation"
@@ -193,6 +180,7 @@ export default function Index() {
             {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
         </div>
+        <div aria-hidden="true" className="z-reading-progress" />
       </header>
 
       {/* Mobile Navigation Drawer */}
@@ -202,7 +190,7 @@ export default function Index() {
           role="dialog"
           aria-modal="true"
           aria-label="Main navigation"
-          className="fixed inset-0 z-40 pt-24 pb-8 px-6 bg-[color:var(--z-canvas)]/98 backdrop-blur-lg flex flex-col justify-between animate-in fade-in slide-in-from-top-4 duration-200"
+          className="fixed inset-0 z-40 pt-24 pb-8 px-6 bg-[color:var(--z-canvas)]/98 backdrop-blur-lg flex flex-col justify-between overflow-y-auto z-motion-menu"
         >
           <div className="flex flex-col gap-6 mt-8">
             {[
@@ -212,91 +200,59 @@ export default function Index() {
               { label: "Methodology", path: "/methodology" },
               { label: "Contact", path: "/contact" },
             ].map((item) => (
-              <button
-                type="button"
+              <Link
                 key={item.path}
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  navigate(item.path);
-                }}
+                to={item.path}
+                onClick={() => setMobileMenuOpen(false)}
                 className="text-left text-2xl font-light text-[color:var(--z-ink)] cursor-pointer py-2 border-b border-[color:var(--z-border)]/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--z-primary)] focus-visible:ring-offset-4"
               >
                 {item.label}
-              </button>
+              </Link>
             ))}
           </div>
 
           <div className="flex flex-col gap-4 mt-auto">
             {isAuthenticated ? (
-              <button
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  navigate("/dashboard");
-                }}
-                className="w-full text-center py-3 text-[16px] font-light text-[color:var(--z-ink)] border border-[color:var(--z-border)] rounded-full"
-              >
+              <Link to="/dashboard" onClick={() => setMobileMenuOpen(false)} className="z-motion-action w-full text-center py-3 text-[16px] font-light text-[color:var(--z-ink)] border border-[color:var(--z-border)] rounded-full">
                 Dashboard
-              </button>
+              </Link>
             ) : (
-              <button
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  navigate("/auth");
-                }}
-                className="w-full text-center py-3 text-[16px] font-light text-[color:var(--z-ink)] border border-[color:var(--z-border)] rounded-full"
-              >
+              <Link to="/auth" onClick={() => setMobileMenuOpen(false)} className="z-motion-action w-full text-center py-3 text-[16px] font-light text-[color:var(--z-ink)] border border-[color:var(--z-border)] rounded-full">
                 Sign in
-              </button>
+              </Link>
             )}
-            <button
-              onClick={() => {
-                setMobileMenuOpen(false);
-                navigate("/education-level");
-              }}
-              className="w-full text-center py-3 text-[16px] font-medium bg-[color:var(--z-primary)] text-[color:var(--z-primary-fg)] rounded-full shadow-lg"
-            >
-              Start Assessment
-            </button>
+            <Link to="/education-level" onClick={() => setMobileMenuOpen(false)} className="z-motion-action w-full text-center py-3 text-[16px] font-medium bg-[color:var(--z-primary)] text-[color:var(--z-primary-fg)] rounded-full shadow-lg">
+                Start Assessment
+              </Link>
           </div>
         </div>
       )}
 
       {/* ━━━ HERO with Gradient Mesh ━━━ */}
-      <section className="relative min-h-[100vh] flex items-center justify-center overflow-hidden">
-        <div
-          className="absolute inset-0 z-hero-mesh"
-          ref={mesh}
-        />
-        {/* Cyber grid overlay */}
-        <div className="absolute inset-0 cyber-grid-mesh opacity-[0.05] dark:opacity-[0.12] pointer-events-none" />
-
-        {/* Animated floating orb for dark mode depth */}
-        <div className="absolute w-[500px] h-[500px] rounded-full pointer-events-none z-hero-orb animate-pulse" />
+      <section className="z-motion-hero relative min-h-[100svh] flex items-center justify-center overflow-hidden">
+        <div aria-hidden="true" className="absolute inset-0 z-hero-mesh pointer-events-none" />
+        <div aria-hidden="true" className="z-hero-orbit z-hero-orbit-outer" />
+        <div aria-hidden="true" className="z-hero-orbit z-hero-orbit-inner" />
+        <div aria-hidden="true" className="z-hero-aura" />
 
         <div>
           <div className="relative z-10 text-center max-w-[820px] mx-auto px-6 pt-24">
-            <h1 className="font-serif text-[42px] sm:text-[52px] lg:text-[60px] font-light leading-[1.05] tracking-[-1.4px] mb-8 text-[color:var(--z-ink)]">
+            <h1 className="z-hero-heading font-serif font-light leading-[1.06] tracking-[-0.035em] mb-8 text-[color:var(--z-ink)]">
               Your academic track,{" "}
-              <span className="italic">mapped with clarity</span>
+              <span className="z-hero-accent italic block">mapped with clarity</span>
             </h1>
 
-            <p className="text-[17px] sm:text-[19px] font-light leading-[1.55] max-w-[560px] mx-auto mb-10 text-[color:var(--z-ink-secondary)]">
+            <p className="z-hero-copy text-[17px] sm:text-[19px] font-light leading-[1.55] max-w-[560px] mx-auto mb-10 text-[color:var(--z-ink-secondary)]">
               Subjects. Exams. Colleges. Careers. One clear path.
             </p>
 
-            <div className="flex justify-center gap-4 flex-wrap">
-              <button
-                onClick={() => navigate("/education-level")}
-                className="motion-safe:hover:scale-[1.03] motion-safe:hover:-translate-y-[3px] motion-safe:active:scale-[0.98] z-hero-cta-primary text-[16px] font-normal px-5 py-2.5 rounded-full transition-all duration-200"
-              >
+            <div className="z-hero-actions flex justify-center gap-4 flex-wrap">
+              <Link to="/education-level" className="z-motion-action z-hero-cta-primary text-[16px] font-normal px-5 py-2.5 rounded-full z-motion-shine">
                 Start the Assessment
-              </button>
-              <button
-                onClick={() => navigate("/careers")}
-                className="motion-safe:hover:scale-[1.03] motion-safe:hover:-translate-y-[3px] motion-safe:active:scale-[0.98] z-hero-cta-secondary text-[16px] font-normal px-5 py-2.5 rounded-full transition-all duration-200"
-              >
+              </Link>
+              <Link to="/careers" className="z-motion-action z-hero-cta-secondary text-[16px] font-normal px-5 py-2.5 rounded-full">
                 Browse Careers
-              </button>
+              </Link>
             </div>
           </div>
         </div>
@@ -355,7 +311,7 @@ export default function Index() {
               },
             ].map((item, i) => (
               <Reveal key={item.step} delay={i * 0.12}>
-                <div className="z-step-card glow-border-hover rounded-2xl p-7 h-full hover:-translate-y-1 transition-transform duration-300">
+                <div className="z-step-card glow-border-hover rounded-2xl p-7 h-full">
                   <div className="flex items-center gap-3 mb-5">
                     <div className="z-step-icon w-10 h-10 rounded-xl flex items-center justify-center">
                       {item.icon}
@@ -377,12 +333,9 @@ export default function Index() {
 
           <Reveal delay={0.4}>
             <div className="text-center mt-12">
-              <button
-                onClick={() => navigate("/about")}
-                className="z-cta-pill text-[15px] font-normal px-5 py-2.5 rounded-full active:scale-[0.96]"
-              >
+              <Link to="/methodology" className="z-motion-action z-cta-pill text-[15px] font-normal px-5 py-2.5 rounded-full">
                 Explore our methodology →
-              </button>
+              </Link>
             </div>
           </Reveal>
         </div>
@@ -403,10 +356,10 @@ export default function Index() {
             </div>
           </Reveal>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 auto-rows-fr">
             {/* Card 1: Careers Catalog */}
             <Reveal delay={0}>
-              <div className="z-feature-card glow-border-hover glassmorphic-card-light dark:glassmorphic-card rounded-xl p-8 sm:p-10 flex flex-col justify-between h-[400px] hover:-translate-y-1 transition-transform duration-300">
+              <div className="z-feature-card glow-border-hover glassmorphic-card-light dark:glassmorphic-card rounded-xl p-8 sm:p-10 flex flex-col justify-between min-h-[360px] h-full">
                 <div className="space-y-3">
                   <h3 className="font-serif text-[26px] font-light tracking-[-0.26px] text-[color:var(--z-ink)]">
                     100+ Verified Career Pathways
@@ -425,19 +378,16 @@ export default function Index() {
                     </span>
                   ))}
                 </div>
-                <span
-                  onClick={() => navigate("/careers")}
-                  className="text-[15px] font-normal hover:underline cursor-pointer inline-flex items-center gap-1 text-[color:var(--z-primary)]"
-                >
+                <Link to="/careers" className="z-motion-link text-[15px] font-normal inline-flex items-center gap-1 text-[color:var(--z-primary)]">
                   Browse Careers
                   <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M6 3l5 5-5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
-                </span>
+                </Link>
               </div>
             </Reveal>
 
             {/* Card 2: Colleges */}
             <Reveal delay={0.1}>
-              <div className="z-feature-card glow-border-hover glassmorphic-card-light dark:glassmorphic-card rounded-xl p-8 sm:p-10 flex flex-col justify-between h-[400px] hover:-translate-y-1 transition-transform duration-300">
+              <div className="z-feature-card glow-border-hover glassmorphic-card-light dark:glassmorphic-card rounded-xl p-8 sm:p-10 flex flex-col justify-between min-h-[360px] h-full">
                 <div className="space-y-3">
                   <h3 className="font-serif text-[26px] font-light tracking-[-0.26px] text-[color:var(--z-ink)]">
                     Mapped College Targets
@@ -458,19 +408,16 @@ export default function Index() {
                     </div>
                   ))}
                 </div>
-                <span
-                  onClick={() => navigate("/education-level")}
-                  className="text-[15px] font-normal hover:underline cursor-pointer inline-flex items-center gap-1 text-[color:var(--z-primary)]"
-                >
+                <Link to="/education-level" className="z-motion-link text-[15px] font-normal inline-flex items-center gap-1 text-[color:var(--z-primary)]">
                   Assess Entrance Match
                   <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M6 3l5 5-5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
-                </span>
+                </Link>
               </div>
             </Reveal>
 
             {/* Card 3: Founder story */}
             <Reveal delay={0.15}>
-              <div className="z-feature-card-cream glow-border-hover rounded-xl p-8 sm:p-10 flex flex-col justify-between h-[400px] hover:-translate-y-1 transition-transform duration-300">
+              <div className="z-feature-card-cream glow-border-hover rounded-xl p-8 sm:p-10 flex flex-col justify-between min-h-[360px] h-full">
                 <div className="space-y-3">
                   <h3 className="font-serif text-[26px] font-light tracking-[-0.26px] text-[color:var(--z-ink)]">
                     Built by students, for students
@@ -484,21 +431,18 @@ export default function Index() {
                   "We wanted to build something we wished we had — a clean, calm, and objective
                   platform where mapping pathways is structured and obvious."
                 </blockquote>
-                <span
-                  onClick={() => navigate("/contact")}
-                  className="text-[15px] font-normal hover:underline cursor-pointer inline-flex items-center gap-1 text-[color:var(--z-cream-text)]"
-                >
+                <Link to="/contact" className="z-motion-link text-[15px] font-normal inline-flex items-center gap-1 text-[color:var(--z-cream-text)]">
                   Contact the founders
                   <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M6 3l5 5-5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
-                </span>
+                </Link>
               </div>
             </Reveal>
 
             {/* Card 4: CTA card (dark featured) */}
             <Reveal delay={0.2}>
-              <div className="z-feature-card-dark rounded-xl p-8 sm:p-10 flex flex-col justify-between h-[400px] relative overflow-hidden hover:-translate-y-1 transition-transform duration-300">
-                <div className="absolute top-0 right-0 w-64 h-64 pointer-events-none opacity-30 z-feature-card-glow-1" />
-                <div className="absolute bottom-0 left-0 w-48 h-48 pointer-events-none opacity-20 z-feature-card-glow-2" />
+              <div className="z-feature-card-dark rounded-xl p-8 sm:p-10 flex flex-col justify-between min-h-[360px] h-full relative overflow-hidden">
+                <div aria-hidden="true" className="absolute top-0 right-0 w-64 h-64 pointer-events-none opacity-30 z-feature-card-glow-1" />
+                <div aria-hidden="true" className="absolute bottom-0 left-0 w-48 h-48 pointer-events-none opacity-20 z-feature-card-glow-2" />
                 <div className="relative z-10 space-y-3">
                   <h3 className="font-serif text-[26px] font-light tracking-[-0.26px] text-[color:var(--z-surface-dark-text)]">
                     Begin your assessment today
@@ -509,12 +453,9 @@ export default function Index() {
                   </p>
                 </div>
                 <div className="relative z-10 mt-auto pt-6">
-                  <button
-                    onClick={() => navigate("/education-level")}
-                    className="motion-safe:hover:scale-[1.03] motion-safe:hover:-translate-y-[3px] motion-safe:active:scale-[0.98] z-hero-cta-primary text-[16px] font-normal px-5 py-2.5 rounded-full transition-all duration-200 active:scale-[0.96]"
-                  >
-                    Start the Assessment
-                  </button>
+                  <Link to="/education-level" className="z-motion-action z-hero-cta-primary text-[16px] font-normal px-5 py-2.5 rounded-full z-motion-shine">
+                Start the Assessment
+              </Link>
                 </div>
               </div>
             </Reveal>
@@ -708,7 +649,7 @@ const FAQItem = memo(function FAQItem({ question, answer, index }: { question: s
             {question}
           </span>
           <span
-            className={`text-[color:var(--z-ink-muted)] shrink-0 ml-4 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
+            className={`text-[color:var(--z-ink-muted)] shrink-0 ml-4 motion-safe:transition-transform motion-safe:duration-300 ${isOpen ? 'rotate-180' : ''}`}
           >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <polyline points="6 9 12 15 18 9" />
@@ -716,7 +657,7 @@ const FAQItem = memo(function FAQItem({ question, answer, index }: { question: s
           </span>
         </button>
         {isOpen && (
-          <div className="overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
+          <div className="z-motion-faq overflow-hidden">
             <p className="text-[14px] sm:text-[15px] font-light leading-[1.6] mt-2 mb-3 text-[color:var(--z-ink-muted)] px-2">
               {answer}
             </p>
