@@ -25,12 +25,15 @@ for (const name of all) {
   assert(emailImages[0].includes('src="https://www.zertainity.in/zertainity-email-logo.png"'),
     name + ": logo must use approved first-party URL, not trackers");
   assert(emailImages[0].includes('alt="Zertainity logo"'), name + ": logo needs fallback text");
-  assert(emailImages[0].includes('width="80"') && emailImages[0].includes('height="80"'),
+  assert(emailImages[0].includes('width="64"') && emailImages[0].includes('height="64"'),
     name + ": dimensions must be fixed to prevent layout jumps");
   assert(!html.includes("test?token="), name + ": test tokens not permitted");
   assert(config.includes('content_path = "./supabase/templates/auth/' + name + '.html"'),
     name + ": missing local Auth configuration");
   if (authActions.includes(name)) {
+    if (name === "confirmation" || name === "magic_link") {
+      assert(html.includes("{{ .Token }}"), name + ": OTP signup or login code missing");
+    }
     assert(html.includes("{{ .ConfirmationURL }}"), name + ": token-bearing confirmation link missing");
     assert(html.match(/\{\{ \.ConfirmationURL \}\}/g).length >= 2,
       name + ": secure fallback link missing");
@@ -41,6 +44,13 @@ for (const name of all) {
   } else {
     assert(!html.includes("{{ .ConfirmationURL }}"), name + ": security notices should not include reusable auth links");
     assert(!html.includes("{{ .Token }}"), name + ": security notices must not leak OTPs");
+    const details = {
+      password_changed: ["Email"], email_changed: ["OldEmail", "Email"],
+      phone_changed: ["OldPhone", "Phone", "Email"], identity_linked: ["Provider", "Email"],
+      identity_unlinked: ["Provider", "Email"], mfa_factor_enrolled: ["FactorType", "Email"],
+      mfa_factor_unenrolled: ["FactorType", "Email"],
+    };
+    for (const field of details[name]) assert(html.includes("{{ ." + field + " }}"), name + ": security detail missing: " + field);
   }
 }
 
