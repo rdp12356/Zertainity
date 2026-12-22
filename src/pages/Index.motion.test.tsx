@@ -62,6 +62,7 @@ describe("homepage progressive motion", () => {
     Reflect.deleteProperty(window, "IntersectionObserver");
     setMotionPreference(false);
     await showHome();
+    expect(container.querySelector('h1')).toHaveTextContent('Your future, beyond guesswork');
     expect(heading()).toBeVisible();
     const reveal = heading()?.closest(".z-reveal");
     expect(reveal).not.toHaveClass("opacity-0");
