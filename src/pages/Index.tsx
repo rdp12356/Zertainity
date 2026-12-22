@@ -240,8 +240,8 @@ export default function Index() {
         <div>
           <div className="relative z-10 text-center max-w-[940px] mx-auto px-6 pt-28 pb-20">
             <h1 className="z-hero-heading font-serif font-light leading-[1.06] tracking-[-0.035em] mb-8 text-[color:var(--z-ink)]">
-              Your academic track,{" "}
-              <span className="z-hero-accent italic block"><span className="z-accent-ink">mapped with clarity</span></span>
+              Your future,{" "}
+              <span className="z-hero-accent italic block"><span className="z-accent-ink">beyond guesswork</span></span>
             </h1>
 
             <p className="z-hero-copy text-[17px] sm:text-[19px] font-light leading-[1.55] max-w-[560px] mx-auto mb-10 text-[color:var(--z-ink-secondary)]">
