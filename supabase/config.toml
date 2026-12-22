@@ -65,7 +65,7 @@ subject = "Verify your email | Zertainity"
 content_path = "./supabase/templates/auth/confirmation.html"
 
 [auth.email.template.invite]
-subject = "You're invited to Zertainity"
+subject = "You're invited | Zertainity"
 content_path = "./supabase/templates/auth/invite.html"
 
 [auth.email.template.recovery]
@@ -73,7 +73,7 @@ subject = "Reset your password | Zertainity"
 content_path = "./supabase/templates/auth/recovery.html"
 
 [auth.email.template.magic_link]
-subject = "Your Zertainity sign-in code"
+subject = "Your sign-in code | Zertainity"
 content_path = "./supabase/templates/auth/magic_link.html"
 
 [auth.email.template.email_change]
@@ -81,27 +81,27 @@ subject = "Confirm your new email | Zertainity"
 content_path = "./supabase/templates/auth/email_change.html"
 
 [auth.email.template.reauthentication]
-subject = "Your verification code | Zertainity"
+subject = "Confirm this action | Zertainity"
 content_path = "./supabase/templates/auth/reauthentication.html"
 
 [auth.email.notification.password_changed]
 enabled = true
-subject = "Your password was changed | Zertainity"
+subject = "Password changed | Zertainity"
 content_path = "./supabase/templates/auth/password_changed.html"
 
 [auth.email.notification.email_changed]
 enabled = true
-subject = "Your email was changed | Zertainity"
+subject = "Email address changed | Zertainity"
 content_path = "./supabase/templates/auth/email_changed.html"
 
 [auth.email.notification.phone_changed]
 enabled = true
-subject = "Your phone number was changed | Zertainity"
+subject = "Phone number changed | Zertainity"
 content_path = "./supabase/templates/auth/phone_changed.html"
 
 [auth.email.notification.identity_linked]
 enabled = true
-subject = "New sign-in method added | Zertainity"
+subject = "Sign-in method linked | Zertainity"
 content_path = "./supabase/templates/auth/identity_linked.html"
 
 [auth.email.notification.identity_unlinked]

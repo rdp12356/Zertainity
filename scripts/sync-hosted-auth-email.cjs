@@ -37,6 +37,8 @@ function expectedTemplates() {
       throw new Error(type + ": unsafe or inaccessible template");
     const imageCount = (html.match(/<img\b/gi) || []).length;
     if (imageCount !== 1) throw new Error(type + ": unexpected image count " + imageCount);
+    if (["confirmation", "magic_link", "reauthentication"].includes(type) && !html.includes("{{ .Token }}"))
+      throw new Error(type + ": OTP placeholder missing");
     if (type === "reauthentication") {
       if (!html.includes("{{ .Token }}")) throw new Error(type + ": OTP placeholder missing");
     } else if (authTypes.includes(type)) {

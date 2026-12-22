@@ -5,7 +5,7 @@
  */
 const BRAND = {
   name: "Zertainity",
-  tagline: "Find your direction. Build your future.",
+  tagline: "Your future, beyond guesswork",
   origin: "https://www.zertainity.in",
   support: "support@zertainity.in",
   navy: "#101b35",
