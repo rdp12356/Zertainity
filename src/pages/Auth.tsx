@@ -267,7 +267,7 @@ const Auth = () => {
             className="space-y-4"
           >
             <h1 className="text-[28px] font-light tracking-[-0.6px] leading-[1.2]" style={{ fontFamily: 'var(--font-serif)', color: 'var(--z-ink)' }}>
-              {isAdminPortal ? "One secure workspace for the Zertainity team" : "Career guidance based on your subjects and interests"}
+              {isAdminPortal ? "One secure workspace for the Zertainity team" : "Your future, beyond guesswork"}
             </h1>
             <p className="text-[16px] font-light leading-relaxed" style={{ color: 'var(--z-ink-muted)' }}>
               {isAdminPortal ? "Manage your catalog, student accounts and operational reports from an authorized dashboard." : "Enter your marks, answer a few questions, and get personalised recommendations."}

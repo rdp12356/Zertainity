@@ -169,6 +169,7 @@ export function Footer() {
 
                 {/* Footnotes */}
                 <div className="text-[12px] font-light leading-[1.7] pb-8 mb-8 text-[var(--z-surface-dark-muted)] border-b border-[var(--z-surface-dark-border)]">
+                    <p className="mb-2 font-medium text-[var(--z-surface-dark-text)]">Your future, beyond guesswork</p>
                     <p>Subject counselling guides CBSE, ICSE, and state secondary board models.</p>
                     <p className="mt-1">Exam targets map standard national and regional frameworks.</p>
                 </div>
