@@ -1,0 +1,43 @@
+name: Self-hosted Supabase staging smoke
+on:
+  pull_request:
+    paths:
+      - 'infra/supabase-self-host/**'
+      - '.github/workflows/supabase-self-host-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Prepare isolated pinned upstream stack
+        run: bash infra/supabase-self-host/prepare.sh "$RUNNER_TEMP/zertainity-supabase"
+      - name: Start and wait for healthy services
+        working-directory: ${{ runner.temp }}/zertainity-supabase/stack
+        run: docker compose -f docker-compose.yml -f compose.loopback.yml up -d --wait --wait-timeout 300
+      - name: Check Auth, REST, Postgres 17 and synthetic isolation
+        working-directory: ${{ runner.temp }}/zertainity-supabase/stack
+        shell: bash
+        run: |
+          set -euo pipefail
+          anon=$(sed -n 's/^ANON_KEY=//p' .env)
+          test -n "$anon"
+          curl --silent --show-error --fail --max-time 15 -H "apikey: $anon" http://127.0.0.1:8000/auth/v1/health >/dev/null
+          curl --silent --show-error --fail --max-time 15 -H "apikey: $anon" -H "Authorization: Bearer $anon" http://127.0.0.1:8000/rest/v1/ >/dev/null
+          major=$(docker compose -f docker-compose.yml -f compose.loopback.yml exec -T db psql -U postgres -d postgres -Atqc "show server_version_num")
+          test "$major" -ge 170000 && test "$major" -lt 180000
+          docker compose -f docker-compose.yml -f compose.loopback.yml exec -T db psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/infra/supabase-self-host/smoke.sql"
+      - name: Tear down disposable stack
+        if: always()
+        shell: bash
+        run: |
+          stack="$RUNNER_TEMP/zertainity-supabase/stack"
+          if [ -f "$stack/.env" ]; then
+            cd "$stack"
+            docker compose -f docker-compose.yml -f compose.loopback.yml down -v --remove-orphans
+          fi
