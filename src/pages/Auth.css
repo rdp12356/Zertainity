@@ -2,7 +2,7 @@
 .z-auth {
   --auth-line: hsl(var(--border));
   --auth-text: hsl(var(--foreground));
-  --auth-muted: hsl(var(--muted-foreground));
+  --auth-muted: var(--z-ink-secondary, hsl(var(--muted-foreground)));
   --auth-primary: hsl(var(--primary));
   --auth-card: hsl(var(--card));
   min-height: 100svh;

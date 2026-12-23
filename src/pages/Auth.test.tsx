@@ -102,6 +102,9 @@ test("signup maintains minimum password length and passwordless signup is explic
   expect(auth.signUp).not.toHaveBeenCalled();
   await clickText("Create account with email code or link");
   expect(node.querySelector("#code-email")).toHaveValue("student@example.com");
+  await clickText("Back to sign up");
+  expect(node.querySelector("h1")).toHaveTextContent("Create your account");
+  await clickText("Create account with email code or link");
   await submit();
   expect(auth.signInWithOtp).toHaveBeenCalledWith(expect.objectContaining({ options: expect.objectContaining({ shouldCreateUser: true }) }));
 });
