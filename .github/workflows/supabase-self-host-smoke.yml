@@ -28,7 +28,20 @@ jobs:
           anon=$(sed -n 's/^ANON_KEY=//p' .env)
           test -n "$anon"
           curl --silent --show-error --fail --max-time 15 -H "apikey: $anon" http://127.0.0.1:8000/auth/v1/health >/dev/null
-          curl --silent --show-error --fail --max-time 15 -H "apikey: $anon" -H "Authorization: Bearer $anon" http://127.0.0.1:8000/rest/v1/ >/dev/null
+          # Current upstream Envoy intentionally restricts OpenAPI discovery to service-role.
+          forbidden=$(curl --silent --show-error --max-time 15 -o /dev/null -w '%{http_code}' -H "apikey: $anon" -H "Authorization: Bearer $anon" http://127.0.0.1:8000/rest/v1/)
+          test "$forbidden" = 403
+          service=$(sed -n 's/^SERVICE_ROLE_KEY=//p' .env)
+          test -n "$service"
+          curl --silent --show-error --fail --max-time 15 -H "apikey: $service" -H "Authorization: Bearer $service" http://127.0.0.1:8000/rest/v1/ >/dev/null
+          # Real anon REST request against synthetic private data; RLS must return no rows.
+          docker compose -f docker-compose.yml -f docker-compose.pgbouncer.yml -f compose.loopback.yml exec -T db psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE TABLE public.synthetic_rest_probe (id int PRIMARY KEY); INSERT INTO public.synthetic_rest_probe VALUES (1); ALTER TABLE public.synthetic_rest_probe ENABLE ROW LEVEL SECURITY; GRANT SELECT ON public.synthetic_rest_probe TO anon; NOTIFY pgrst, 'reload schema';"
+          for i in $(seq 1 10); do
+            result=$(curl --silent --show-error --max-time 5 -H "apikey: $anon" -H "Authorization: Bearer $anon" http://127.0.0.1:8000/rest/v1/synthetic_rest_probe?select=id)
+            if [ "$result" = '[]' ]; then break; fi
+            sleep 1
+          done
+          test "$result" = '[]'
           major=$(docker compose -f docker-compose.yml -f docker-compose.pgbouncer.yml -f compose.loopback.yml exec -T db psql -U postgres -d postgres -Atqc "show server_version_num")
           test "$major" -ge 170000 && test "$major" -lt 180000
           pooled=$(docker compose -f docker-compose.yml -f docker-compose.pgbouncer.yml -f compose.loopback.yml exec -T db sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -h pgbouncer -p 6432 -U postgres -d postgres -Atqc "select 1"')
