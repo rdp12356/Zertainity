@@ -6,6 +6,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
 // ────────────────────────────────────────────────────────────────────────────
 
 
+import { GLOBAL_AI_QUOTA_KEY, GLOBAL_AI_WINDOW_SECONDS, globalAiLimit } from '../_shared/request-safety.ts';
 import { corsHeadersFor } from '../_shared/cors.ts';
 import { compactSupportMessages, localNavigationAnswer, MAX_OUTPUT_TOKENS, validateSupportMessages } from '../_shared/support-budget.ts';
 
@@ -67,7 +68,8 @@ function buildProviders(): Provider[] {
 
 // ─── LLM Call with Fallback ────────────────────────────────────────────────
 async function callLLMWithFallback(
-  messages: ChatMessage[]
+  messages: ChatMessage[],
+  reserveAttempt: () => Promise<boolean>
 ): Promise<string> {
   const providers = buildProviders();
 
@@ -76,7 +78,9 @@ async function callLLMWithFallback(
     ...messages, // Already validated and compacted before provider access
   ];
 
+  const deadline = Date.now() + 20_000;
   for (const provider of providers) {
+    if (Date.now() >= deadline) break;
     const apiKey = Deno.env.get(provider.keyEnv);
     if (!apiKey) {
       console.log(`[support-chat] Skipping ${provider.name}: no key found for ${provider.keyEnv}`);
@@ -84,6 +88,9 @@ async function callLLMWithFallback(
     }
 
     try {
+      if (!await reserveAttempt()) break;
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) break;
       console.log(`[support-chat] Trying ${provider.name}...`);
 
       const body = provider.transformBody
@@ -95,8 +102,7 @@ async function callLLMWithFallback(
             temperature: 0.7,
           };
 
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 15_000);
+      const signal = AbortSignal.timeout(Math.min(remaining, 8_000));
 
       const resp = await fetch(provider.url, {
         method: "POST",
@@ -105,10 +111,9 @@ async function callLLMWithFallback(
           Authorization: `Bearer ${apiKey}`,
         },
         body: JSON.stringify(body),
-        signal: controller.signal,
+        signal,
       });
 
-      clearTimeout(timeout);
 
       if (!resp.ok) {
         console.error(`[support-chat] ${provider.name} returned ${resp.status}`);
@@ -208,6 +213,11 @@ Deno.serve(async (req: Request) => {
     // Rate limiting
     const clientKey = getClientKey(req);
     const now = Date.now();
+    // A coarse, bounded instance-local throttle supplements the durable paid quota.
+    if (requestBuckets.size >= 4096) {
+      for (const [key, value] of requestBuckets) if (value.resetAt <= now) requestBuckets.delete(key);
+      if (requestBuckets.size >= 4096 && !requestBuckets.has(clientKey)) return new Response(JSON.stringify({error:"Please try again shortly"}), {status:429,headers:{...corsHeaders,"Content-Type":"application/json"}});
+    }
     const bucket = requestBuckets.get(clientKey);
 
     if (!bucket || bucket.resetAt <= now) {
@@ -310,7 +320,14 @@ Deno.serve(async (req: Request) => {
     if (!allowed) return new Response(JSON.stringify({ error: "Support usage limit reached" }), {
       status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
-    const reply = await callLLMWithFallback(compactSupportMessages(messages));
+    const cap = globalAiLimit(Deno.env.get("AI_GLOBAL_DAILY_ATTEMPTS"));
+    const reply = await callLLMWithFallback(compactSupportMessages(messages), async () => {
+      if (!cap) return false;
+      const {data, error} = await db.rpc("consume_ai_quota", {
+        p_key: GLOBAL_AI_QUOTA_KEY, p_endpoint:"support-chat", p_limit:cap, p_window_seconds:GLOBAL_AI_WINDOW_SECONDS,
+      });
+      return !error && data === true;
+    });
     return buildSseResponse(reply, corsHeaders);
   } catch (e) {
     console.error("support-chat request failed");

@@ -51,6 +51,9 @@ verify_jwt = true
 [functions.list-users]
 verify_jwt = true
 
+[functions.list-users-v2]
+verify_jwt = true
+
 [functions.test-email-sender]
 verify_jwt = true
 
