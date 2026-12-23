@@ -9,7 +9,7 @@ Official Docker stack: https://github.com/supabase/supabase/tree/8b27d1be85eee42
 ```bash
 bash infra/supabase-self-host/prepare.sh /absolute/new/private-directory
 cd /absolute/new/private-directory/stack
-docker compose -f docker-compose.yml -f compose.loopback.yml up -d --wait
+bash /absolute/path/to/Zertainity/infra/supabase-self-host/wait-healthy.sh
 ```
 
 All published ports bind only to 127.0.0.1; no public gateway or Studio access. The workflow uses this same stack with dummy data and deletes the disposable volumes. Never run the workflow's teardown command against real production. No third-party credentials are required by the smoke test.

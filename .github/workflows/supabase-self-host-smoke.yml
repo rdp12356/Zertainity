@@ -19,7 +19,7 @@ jobs:
         run: bash infra/supabase-self-host/prepare.sh "$RUNNER_TEMP/zertainity-supabase"
       - name: Start and wait for healthy services
         working-directory: ${{ runner.temp }}/zertainity-supabase/stack
-        run: docker compose -f docker-compose.yml -f compose.loopback.yml up -d --wait --wait-timeout 300
+        run: bash "$GITHUB_WORKSPACE/infra/supabase-self-host/wait-healthy.sh"
       - name: Check Auth, REST, Postgres 17 and synthetic isolation
         working-directory: ${{ runner.temp }}/zertainity-supabase/stack
         shell: bash
