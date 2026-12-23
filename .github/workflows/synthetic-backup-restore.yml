@@ -1,0 +1,21 @@
+name: Synthetic encrypted backup restore
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/synthetic-backup-restore.yml'
+      - 'infra/recovery/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install age encryption
+        run: sudo apt-get update -qq && sudo apt-get install -y age
+      - name: Rehearse encrypted backup and isolated restore (synthetic only)
+        run: bash infra/recovery/synthetic-restore.sh

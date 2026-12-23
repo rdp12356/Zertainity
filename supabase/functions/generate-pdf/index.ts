@@ -1,4 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
+import { BodyError, readBoundedJson } from '../_shared/request-safety.ts';
 import { corsHeadersFor } from '../_shared/cors.ts';
 
 
@@ -24,20 +26,33 @@ serve(async (req) => {
 
   // The PDF_SERVICE_SECRET is server-to-server only, never sent by browsers.
   // JWT verification is enabled for this function in supabase/config.toml.
+  const authorization = req.headers.get("Authorization") ?? "";
+  const jsonHeaders = { ...corsHeaders, "Content-Type": "application/json" };
+  if (!authorization.startsWith("Bearer ")) return new Response(JSON.stringify({error:"Authentication required"}), {status:401,headers:jsonHeaders});
+  const project = Deno.env.get("SUPABASE_URL"), serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!project || !serviceKey) return new Response(JSON.stringify({error:"PDF service unavailable"}), {status:503,headers:jsonHeaders});
+  try {
+    const client = createClient(project, serviceKey);
+    const {data, error} = await client.auth.getUser(authorization.slice(7));
+    if (error || !data.user) return new Response(JSON.stringify({error:"Invalid session"}), {status:401,headers:jsonHeaders});
+  } catch {
+    return new Response(JSON.stringify({error:"PDF service unavailable"}), {status:503,headers:jsonHeaders});
+  }
   const pdfSecret = Deno.env.get("PDF_SERVICE_SECRET") ?? "";
+  if (!pdfSecret) return new Response(JSON.stringify({error:"PDF service unavailable"}), {status:503,headers:jsonHeaders});
   const upstreamHeaders: Record<string, string> = { "Content-Type": "application/json" };
   if (pdfSecret) upstreamHeaders["x-pdf-secret"] = pdfSecret;
 
   try {
     let body;
     try {
-      body = await req.json();
+      body = await readBoundedJson(req, 400_000);
     } catch (e) {
-      console.error(`[${reqId}] Failed to parse JSON body:`, e);
+      const status = e instanceof BodyError ? e.status : 400;
       return new Response(
-        JSON.stringify({ error: "Invalid JSON request body" }),
+        JSON.stringify({ error: status === 413 ? "PDF request too large" : "Invalid JSON request body" }),
         {
-          status: 400,
+          status,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         }
       );
