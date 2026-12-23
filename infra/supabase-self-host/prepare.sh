@@ -18,11 +18,16 @@ docker compose version >/dev/null
 # Exact reviewed upstream commit; do not silently follow master.
 upstream=8b27d1be85eee42d35d96618bb1d1c060b667e9d
 mkdir -m 700 -- "$target"
-git init --quiet "$target/upstream"
-git -C "$target/upstream" remote add origin https://github.com/supabase/supabase.git
-git -C "$target/upstream" sparse-checkout set docker
-git -C "$target/upstream" fetch --quiet --depth=1 --filter=blob:none origin "$upstream"
-git -C "$target/upstream" checkout --quiet --detach FETCH_HEAD
+# Tracked upstream configuration files must be readable by unprivileged
+# container users. The top-level host directory is still mode 0700.
+(
+  umask 022
+  git init --quiet "$target/upstream"
+  git -C "$target/upstream" remote add origin https://github.com/supabase/supabase.git
+  git -C "$target/upstream" sparse-checkout set docker
+  git -C "$target/upstream" fetch --quiet --depth=1 --filter=blob:none origin "$upstream"
+  git -C "$target/upstream" checkout --quiet --detach FETCH_HEAD
+)
 [[ "$(git -C "$target/upstream" rev-parse HEAD)" = "$upstream" ]]
 cp -a "$target/upstream/docker" "$target/stack"
 cd "$target/stack"
