@@ -42,7 +42,7 @@ cp "$repo_root/infra/supabase-self-host/compose.loopback.yml" .
 printf '%s\n' "$upstream" > .zertainity-upstream-commit
 # This stack uses the stock legacy anon key for smoke tests. No production credentials.
 # Validate effective exposed ports without printing the resolved configuration (which has secrets).
-docker compose -f docker-compose.yml -f compose.loopback.yml config --format json |
+docker compose -f docker-compose.yml -f docker-compose.pgbouncer.yml -f compose.loopback.yml config --format json |
   python3 "$repo_root/infra/supabase-self-host/check-ports.py"
 echo "Isolated stack prepared. No containers started; no production data copied."
 echo "Path: $target/stack"

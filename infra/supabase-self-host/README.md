@@ -4,7 +4,7 @@ This is an **isolated proof of compatibility**, not a production deployment. Do 
 
 ## Reproducible test
 
-Official Docker stack: https://github.com/supabase/supabase/tree/8b27d1be85eee42d35d96618bb1d1c060b667e9d/docker (pinned source commit). Upstream currently uses Postgres 17, Envoy, Auth, PostgREST, Storage, Realtime, Studio, Supavisor and Edge Runtime. Prepare on a private Linux host with Docker Compose >= 2.24.4, Git, Node >= 16, OpenSSL, Python 3 and sufficient CPU, memory, SSD.
+Official Docker stack: https://github.com/supabase/supabase/tree/8b27d1be85eee42d35d96618bb1d1c060b667e9d/docker (pinned source commit). Upstream currently uses Postgres 17, Envoy, Auth, PostgREST, Storage, Realtime, Studio, the official PgBouncer transaction-pooler alternative and Edge Runtime. Prepare on a private Linux host with Docker Compose >= 2.24.4, Git, Node >= 16, OpenSSL, Python 3 and sufficient CPU, memory, SSD.
 
 ```bash
 bash infra/supabase-self-host/prepare.sh /absolute/new/private-directory
@@ -12,7 +12,7 @@ cd /absolute/new/private-directory/stack
 bash /absolute/path/to/Zertainity/infra/supabase-self-host/wait-healthy.sh
 ```
 
-All published ports bind only to 127.0.0.1; no public gateway or Studio access. The workflow uses this same stack with dummy data and deletes the disposable volumes. Never run the workflow's teardown command against real production. No third-party credentials are required by the smoke test.
+The stock Supavisor startup failed its smoke test; this trial uses the pinned upstream PgBouncer override rather than skipping pooling health. The smoke test also sends an authenticated SQL query through the pooler. All published ports bind only to 127.0.0.1; no public gateway or Studio access. The workflow uses this same stack with dummy data and deletes the disposable volumes. Never run the workflow's teardown command against real production. No third-party credentials are required by the smoke test.
 
 ## Production migration gates — do not switch before all are checked
 

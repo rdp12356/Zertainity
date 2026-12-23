@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Starts only the local synthetic stack and requires every service to become healthy.
 set -euo pipefail
-compose=(docker compose -f docker-compose.yml -f compose.loopback.yml)
+compose=(docker compose -f docker-compose.yml -f docker-compose.pgbouncer.yml -f compose.loopback.yml)
 "${compose[@]}" up -d
 mapfile -t services < <("${compose[@]}" config --services)
 (( ${#services[@]} > 0 ))

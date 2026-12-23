@@ -29,9 +29,11 @@ jobs:
           test -n "$anon"
           curl --silent --show-error --fail --max-time 15 -H "apikey: $anon" http://127.0.0.1:8000/auth/v1/health >/dev/null
           curl --silent --show-error --fail --max-time 15 -H "apikey: $anon" -H "Authorization: Bearer $anon" http://127.0.0.1:8000/rest/v1/ >/dev/null
-          major=$(docker compose -f docker-compose.yml -f compose.loopback.yml exec -T db psql -U postgres -d postgres -Atqc "show server_version_num")
+          major=$(docker compose -f docker-compose.yml -f docker-compose.pgbouncer.yml -f compose.loopback.yml exec -T db psql -U postgres -d postgres -Atqc "show server_version_num")
           test "$major" -ge 170000 && test "$major" -lt 180000
-          docker compose -f docker-compose.yml -f compose.loopback.yml exec -T db psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/infra/supabase-self-host/smoke.sql"
+          pooled=$(docker compose -f docker-compose.yml -f docker-compose.pgbouncer.yml -f compose.loopback.yml exec -T db sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -h pgbouncer -p 6432 -U postgres -d postgres -Atqc "select 1"')
+          test "$pooled" = 1
+          docker compose -f docker-compose.yml -f docker-compose.pgbouncer.yml -f compose.loopback.yml exec -T db psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/infra/supabase-self-host/smoke.sql"
       - name: Diagnose failed service states without logging secrets
         if: failure()
         shell: bash
@@ -39,8 +41,8 @@ jobs:
           stack="$RUNNER_TEMP/zertainity-supabase/stack"
           if [ -f "$stack/.env" ]; then
             cd "$stack"
-            docker compose -f docker-compose.yml -f compose.loopback.yml ps -a
-            for id in $(docker compose -f docker-compose.yml -f compose.loopback.yml ps -aq); do
+            docker compose -f docker-compose.yml -f docker-compose.pgbouncer.yml -f compose.loopback.yml ps -a
+            for id in $(docker compose -f docker-compose.yml -f docker-compose.pgbouncer.yml -f compose.loopback.yml ps -aq); do
               docker inspect --format '{{.Name}} status={{.State.Status}} exit={{.State.ExitCode}} {{if .State.Health}}health={{.State.Health.Status}}{{end}}' "$id"
             done
           fi
@@ -51,5 +53,5 @@ jobs:
           stack="$RUNNER_TEMP/zertainity-supabase/stack"
           if [ -f "$stack/.env" ]; then
             cd "$stack"
-            docker compose -f docker-compose.yml -f compose.loopback.yml down -v --remove-orphans
+            docker compose -f docker-compose.yml -f docker-compose.pgbouncer.yml -f compose.loopback.yml down -v --remove-orphans
           fi

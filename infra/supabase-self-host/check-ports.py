@@ -2,7 +2,7 @@
 import json
 import sys
 
-EXPECTED = {("api-gw", 8000), ("supavisor", 5432), ("supavisor", 6543)}
+EXPECTED = {("api-gw", 8000, "8000"), ("pgbouncer", 6432, "6543")}
 def validate(config):
     actual = set()
     for name, service in config.get("services", {}).items():
@@ -12,9 +12,7 @@ def validate(config):
             if not isinstance(port, dict) or port.get("host_ip") != "127.0.0.1":
                 raise ValueError("Non-loopback port mapping")
             target = int(port["target"])
-            if str(port.get("published")) != str(target):
-                raise ValueError("Unexpected published port")
-            actual.add((name, target))
+            actual.add((name, target, str(port.get("published"))))
     if actual != EXPECTED:
         raise ValueError("Unexpected port mapping set")
 if __name__ == "__main__":
