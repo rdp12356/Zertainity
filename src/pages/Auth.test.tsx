@@ -63,8 +63,8 @@ test("shows the exact tagline and gated providers", async () => {
   expect(node.textContent).toContain("Your future, beyond guesswork");
   expect(node.querySelector("h1")).toHaveTextContent("Welcome back");
   expect(node.querySelector("#auth-google-btn")).not.toBeNull();
-  expect(node.querySelector("#auth-github-btn")).not.toBeNull();
-  expect(node.querySelector("#auth-microsoft-btn")).toHaveAccessibleName("Continue with Microsoft");
+  expect(node.querySelector("#auth-github-btn")).toHaveAccessibleName("GitHub login");
+  expect(node.querySelector("#auth-microsoft-btn")).toHaveAccessibleName("Microsoft login");
   expect(node.querySelector("#auth-apple-btn")).toBeNull();
   await click("#auth-microsoft-btn");
   expect(auth.signInWithOAuth).toHaveBeenCalledWith({ provider: "azure", options: { redirectTo: window.location.origin + "/auth", scopes: "email" } });
