@@ -88,7 +88,7 @@ export function EmailCodeLogin({ initialEmail, onBack, allowSignup = false }: { 
       <button type="button" disabled={busy} onClick={() => { setSent(false); setCode(""); setError(""); setRemaining(0); }}>Change email</button>
     </div>}
     <button type="button" disabled={busy} className="flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground" onClick={() => onBack(address)}>
-      <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to sign in
+      <ArrowLeft className="h-4 w-4" aria-hidden="true" /> {allowSignup ? "Back to sign up" : "Back to sign in"}
     </button>
   </form>;
 }
