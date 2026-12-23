@@ -1,0 +1,8 @@
+# Official PgBouncer alternative, local staging only.
+services:
+  api-gw:
+    ports: !override
+      - "127.0.0.1:8000:8000"
+  pgbouncer:
+    ports: !override
+      - "127.0.0.1:6543:6432"
