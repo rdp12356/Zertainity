@@ -91,6 +91,8 @@ graph TD
 
 The frontend is hosted on Cloudflare Pages from `main`; authentication, PostgreSQL RLS and Edge Functions run on Supabase. For production deployment, security regression tests, monitoring setup, data flows, backup and rollback, see [docs/HANDOFF_OPERATIONS.md](./docs/HANDOFF_OPERATIONS.md). For file/folder ownership and a non-destructive cleanup policy, see [Repository Structure](./docs/REPOSITORY_STRUCTURE.md). For ad monetization prerequisites and verified crawler issues, see [AdSense Readiness](./docs/ADSENSE_READINESS.md). Do not place service-role keys in `VITE_` settings.
 
+For the selected free-first business and engineering stack, monitoring schedule and scale gates, see [Startup Stack](./docs/STARTUP_STACK.md).
+
 ## 👥 Founders
 
 * **Johan Manoj** — Founder & Lead Developer ([rdp12356](https://github.com/rdp12356))
