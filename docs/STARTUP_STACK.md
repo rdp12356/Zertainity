@@ -26,3 +26,6 @@ Principle: one tool per responsibility, free-first while validating student adop
 - Configure GitHub workflow failure notifications and verify delivery to owners; Cloudflare billing/incident alerts are separate and their delivery must be checked. See https://docs.github.com/en/actions/concepts/billing-and-usage and https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule.
 - Pending scale gates: actual encrypted offsite production backups, persistent isolated staging, live endpoint authorization and quota checks, database index/RLS tuning, load tests, complete account deletion, independent uptime alerting.
 - No migration, signup to paid services, advertising spend, or provider credentials are authorized by this document. Choose new tools only when there is measurable unmet need.
+
+## Scaling implementation
+See [scaling gates](../infra/scale/README.md) and [private backup runbook](../infra/recovery/PRIVATE_DRIVE.md). The owner selected private Google Drive; a private runner and verified recovery evidence are still required.
