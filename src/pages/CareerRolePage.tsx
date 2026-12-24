@@ -23,6 +23,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CAREER_ROLE_DETAILS, getCareerDetailBySlug } from "@/data/careerRoleDetails";
+import { getCareerTrial } from "@/data/careerTrials";
+import { CareerTrial } from "@/components/CareerTrial";
 import { relatedCareers } from "@/lib/relatedCareers";
 import { useSavedCareers } from "@/hooks/useSavedCareers";
 import { cn } from "@/lib/utils";
@@ -50,6 +52,7 @@ const CareerRolePage = () => {
     return <NotFound />;
   }
 
+  const trial = getCareerTrial(slug);
   const related = relatedCareers(CAREER_ROLE_DETAILS, slug || "");
   const canonical = `/careers/${slug}`;
   const articleSchema = {
@@ -186,6 +189,8 @@ const CareerRolePage = () => {
             <li className="text-foreground font-medium truncate max-w-[12rem] md:max-w-none">{detail.listName}</li>
           </ol>
         </nav>
+
+        {trial && <CareerTrial key={slug} trial={trial} />}
 
         {/* Subjects Card */}
         <Card className="shadow-card">
