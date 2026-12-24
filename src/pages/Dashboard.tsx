@@ -141,6 +141,11 @@ export default function Dashboard() {
               <p className="text-sm text-muted-foreground mt-1">Revisit the personalised roadmap from your latest assessment.</p>
               <Button className="mt-3" variant="outline" onClick={() => navigate("/my-roadmap")}>Open my roadmap <ArrowRight className="ml-2 h-4 w-4" /></Button>
             </div>}
+            <section className="rounded-xl border border-border bg-card p-5">
+              <h2 className="text-lg font-semibold">Try before you choose</h2>
+              <p className="text-sm text-muted-foreground mt-1">Explore a career by completing a short practice project. No AI credits or personal information needed.</p>
+              <Button className="mt-3" variant="outline" onClick={() => navigate("/careers?trials=1")}>Explore career trials <ArrowRight className="ml-2 h-4 w-4" /></Button>
+            </section>
             {/* Saved Careers */}
             <motion.div
               initial={{ opacity: 0, y: 20 }}

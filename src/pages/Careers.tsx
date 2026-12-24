@@ -3,7 +3,7 @@
 
 
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { GraduationCap, ArrowLeft, Search, Briefcase, Lock, Bookmark, GitCompare } from "lucide-react";
 
 import CurvedCard from "@/components/CurvedCard";
@@ -17,6 +17,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { COMPREHENSIVE_CAREERS } from "@/data/careersCatalog";
 import { hasCareerRoleDetail, getCareerSlugForListName } from "@/data/careerRoleDetails";
+import { getCareerTrial } from "@/data/careerTrials";
 import { usePermission } from "@/hooks/usePermission";
 import { useSavedCareers } from "@/hooks/useSavedCareers";
 import { cn } from "@/lib/utils";
@@ -24,6 +25,8 @@ import { cn } from "@/lib/utils";
 const Careers = () => {
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const trialsOnly = searchParams.get("trials") === "1";
   const { hasPermission, isLoading, userRole } = usePermission('edit_careers');
   const { isSaved, toggleSaveCareer } = useSavedCareers();
 
@@ -37,8 +40,9 @@ const Careers = () => {
   }, [setCurves]);
 
   const filteredCareers = COMPREHENSIVE_CAREERS.filter(career =>
-    career.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    career.category.toLowerCase().includes(searchQuery.toLowerCase())
+    (!trialsOnly || getCareerTrial(getCareerSlugForListName(career.name))) &&
+    (career.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    career.category.toLowerCase().includes(searchQuery.toLowerCase()))
   );
 
   if (isLoading) {
@@ -143,10 +147,18 @@ const Careers = () => {
               Compare Degrees Side-by-Side
             </Button>
           </div>
+          <label className="mt-4 flex items-center gap-2 text-sm cursor-pointer">
+            <input type="checkbox" className="h-5 w-5 accent-primary" checked={trialsOnly} onChange={event => {
+              const next = new URLSearchParams(searchParams);
+              if (event.target.checked) next.set("trials", "1"); else next.delete("trials");
+              setSearchParams(next, { replace: true });
+            }} /> Show careers with hands-on trial activities
+          </label>
         </CurvedCard>
 
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredCareers.map((career, index) => {
+            const trial = getCareerTrial(getCareerSlugForListName(career.name));
             return (
             <div key={index}>
               <Card className="z-motion-surface shadow-card border-border/60 h-full flex flex-col">
@@ -183,6 +195,7 @@ const Careers = () => {
                   </div>
                   <CardTitle className="text-lg">{career.name}</CardTitle>
                   <CardDescription>{career.category}</CardDescription>
+                  {trial && <p className="text-xs font-medium text-primary">Hands-on trial · {trial.minutes} min</p>}
                 </CardHeader>
                 <CardContent className="flex-1 flex flex-col justify-end">
                   <div className="space-y-2 mt-auto">
