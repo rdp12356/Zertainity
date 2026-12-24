@@ -5,7 +5,7 @@ const checks = [
   { url: "https://www.zertainity.in/careers", kind: "html" },
   { url: "https://www.zertainity.in/auth", kind: "private" },
   { url: "https://www.zertainity.in/robots.txt", kind: "robots" },
-  { url: "https://admin.zertainity.in/auth", kind: "private" },
+  { url: "https://admin.zertainity.in/auth", kind: "admin-private" },
 ];
 const allowedOrigin = new Set(["https://www.zertainity.in", "https://admin.zertainity.in"]);
 
@@ -17,6 +17,12 @@ async function verify(check, fetcher = fetch) {
     signal: AbortSignal.timeout(15_000),
     headers: { "User-Agent": "Zertainity-public-availability-monitor/1.0" },
   });
+  // A credential-free runner may be rejected by the protected admin host.
+  // Do not bypass security or claim this proves admin availability.
+  if (check.kind === "admin-private" && [401, 403].includes(response.status)) {
+    await response.body?.cancel().catch(() => {});
+    return "restricted";
+  }
   assert.equal(response.status, 200, "HTTP status " + response.status);
   const type = response.headers.get("content-type") || "";
   if (check.kind === "robots") {
@@ -44,7 +50,7 @@ async function verify(check, fetcher = fetch) {
   } else {
     assert(/<title>[^<]+<\/title>/i.test(body), "Missing HTML title");
     assert(!/<title>Just a moment/i.test(body), "Bot challenge instead of application");
-    if (check.kind === "private") {
+    if (check.kind === "private" || check.kind === "admin-private") {
       assert(/\bnoindex\b/i.test(response.headers.get("x-robots-tag") || ""), "Private route lacks noindex");
     }
   }
@@ -52,7 +58,7 @@ async function verify(check, fetcher = fetch) {
 async function runCheck(check, fetcher = fetch, pause = ms => new Promise(resolve => setTimeout(resolve, ms))) {
   let last;
   for (let attempt = 0; attempt < 2; attempt++) {
-    try { await verify(check, fetcher); return; }
+    try { return await verify(check, fetcher); }
     catch (error) { last = error; if (attempt === 0) await pause(1000); }
   }
   throw last;
@@ -60,7 +66,11 @@ async function runCheck(check, fetcher = fetch, pause = ms => new Promise(resolv
 async function main() {
   const outcomes = await Promise.allSettled(checks.map(async check => {
     const start = Date.now();
-    await runCheck(check);
+    const status = await runCheck(check);
+    if (status === "restricted") {
+      console.warn("UNVERIFIED admin availability: anonymous monitor denied; use an authenticated check.");
+      return;
+    }
     console.log("PASS", new URL(check.url).hostname + new URL(check.url).pathname, Date.now() - start + "ms");
   }));
   outcomes.forEach((outcome, i) => {
