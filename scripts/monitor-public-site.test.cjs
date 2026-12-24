@@ -29,3 +29,11 @@ test("retries once then recovers or fails", async () => {
   await assert.rejects(runCheck(checks[0],async()=>{count++;return new Response("no",{status:503});},async()=>{}),/503/);
   assert.equal(count,2);
 });
+
+test("admin access denial is explicitly unverified, not a public-site success", async () => {
+  assert.equal(await verify(checks[4], fake("", {}, 403)), "restricted");
+  assert.equal(await verify(checks[4], fake("", {}, 401)), "restricted");
+  await assert.rejects(verify(checks[0],fake("", {}, 403)), /403/);
+  await assert.rejects(verify(checks[4],fake("", {}, 503)), /503/);
+  await assert.rejects(verify(checks[4],fake(html,{"content-type":"text/html"})), /noindex/);
+});
