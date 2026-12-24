@@ -2,17 +2,50 @@ name: Cloudflare production SEO smoke test
 
 on:
   workflow_dispatch:
+  schedule:
+    # Lightweight public availability probe twice per hour, full SEO test daily.
+    - cron: '17,47 * * * *'
+    - cron: '43 3 * * *'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/monitor-public-site*.cjs'
+      - 'scripts/verify-live-cloudflare.cjs'
+      - '.github/workflows/cloudflare-production-smoke.yml'
+  pull_request:
+    paths:
+      - 'scripts/monitor-public-site*.cjs'
+      - 'scripts/verify-live-cloudflare.cjs'
+      - '.github/workflows/cloudflare-production-smoke.yml'
 
 permissions:
   contents: read
 
 jobs:
-  cloudflare-live:
+  monitor-unit:
     runs-on: ubuntu-latest
+    timeout-minutes: 3
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
-      - name: Verify live Cloudflare-hosted site
+      - run: node --test scripts/monitor-public-site.test.cjs
+  cloudflare-live:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Verify public and admin availability
+        run: node scripts/monitor-public-site.cjs
+      - name: Verify full live SEO and privacy headers
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '43 3 * * *'
         run: node scripts/verify-live-cloudflare.cjs
