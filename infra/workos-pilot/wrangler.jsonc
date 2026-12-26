@@ -1,0 +1,13 @@
+{
+  "name": "zertainity-workos-pilot",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-26",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "PILOT_ORIGIN": "",
+    "WORKOS_CLIENT_ID": ""
+  },
+  // Pilot callback URLs contain short-lived OAuth codes. Do not collect invocation URLs.
+  "observability": { "enabled": false }
+}
