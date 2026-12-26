@@ -27,8 +27,8 @@ jobs:
         run: npm test -- --ci
       - name: WorkOS isolated staging pilot checks
         run: |
-          node --experimental-strip-types --test infra/workos-pilot/pilot-check.mjs
-          npx tsc --noEmit --strict --skipLibCheck --target es2022 --module esnext --moduleResolution bundler --lib es2022,dom infra/workos-pilot/worker.ts
+          node --experimental-strip-types --test infra/workos-pilot/pilot-check.mjs infra/workos-pilot/link-gateway-check.mjs
+          npx tsc --noEmit --strict --skipLibCheck --target es2022 --module esnext --moduleResolution bundler --lib es2022,dom infra/workos-pilot/worker.ts infra/workos-pilot/link-gateway.ts
       - name: TypeScript typecheck
         run: npx tsc --noEmit
       - name: Security handoff regression checks

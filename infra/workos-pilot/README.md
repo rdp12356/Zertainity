@@ -42,3 +42,9 @@ Official references:
 - https://workos.com/docs/reference/authkit/session-tokens/access-token
 - https://supabase.com/kb/faqs/auth/workos-third-party-auth
 - https://supabase.com/docs/guides/platform/manage-your-usage/monthly-active-users-third-party
+
+## Dual-proof gateway core (not a deployed application endpoint)
+
+`link-gateway.ts` pins the dedicated WorkOS and Supabase staging environments and validates a legacy bearer token with the staging Auth server, then exchanges a one-time WorkOS authorization code with its PKCE verifier. It accepts only confirmed non-anonymous legacy users and verified, non-impersonated WorkOS users. The writer receives only the two verified identities and staging client ID; addresses are never compared and no application role is granted. All failures are fail-closed. The caller must still implement a browser-bound state check, fresh legacy sign-in, CSRF protection, and a one-time browser flow; the module by itself is not an HTTP endpoint or a complete session system.
+
+`staging-link-operation.sql` provides an invoker-only, parameterized database operation with idempotency and conflict denial. The database approval remains mandatory. It does not grant new login permissions. `staging-link-operation-check.sql` tests the operation as the bridge role with synthetic accounts and rolls back its own data and role changes. The eventual writer must use `SELECT zertainity_identity.link_approved_account($1,$2,$3)` via a dedicated least-privileged serverless connection. Do not expose it as a public RPC or use a service-role key. Until that connection and the browser flow are implemented and independently tested, the live Worker remains a login smoke test only.
