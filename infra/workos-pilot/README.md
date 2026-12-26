@@ -4,7 +4,7 @@ This is a serverless proof of the authorization-code flow, not a second producti
 
 ## Active staging pilot
 
-The dedicated Zertainity WorkOS staging project and Cloudflare Worker were provisioned on 2026-12-26. The pilot origin is https://zertainity-workos-pilot.johanmanoj2009.workers.dev and WorkOS permits only its exact callback. The deployed Worker uses explicit public-PKCE mode with the staging client ID, no API key, no production bindings, and disabled preview URLs. Checked-in configuration remains inert; deployment values are set separately. This public test endpoint must not receive real student data and does not create an application session. A real human sign-in and callback is still required to verify the provider integration.
+The dedicated Zertainity WorkOS staging project and Cloudflare Worker were provisioned on 2026-12-26. The pilot origin is https://zertainity-workos-pilot.johanmanoj2009.workers.dev and WorkOS permits only its exact callback. The deployed Worker uses explicit public-PKCE mode with the staging client ID, no API key, no production bindings, and disabled preview URLs. Checked-in configuration remains inert; deployment values are set separately. This public test endpoint must not receive real student data and does not create an application session. Google OAuth and session creation were verified in WorkOS staging on 2026-12-26; other provider round trips are still pending.
 
 ## Setup (staging only)
 
@@ -21,6 +21,12 @@ npx tsc --noEmit --strict --skipLibCheck --target es2022 --module esnext --modul
 ```
 
 The test uses synthetic requests and a mocked WorkOS exchange. Before deployment, validate Wrangler configuration and run an actual staging OAuth round trip. Production logs/traces must use redacted structured events and never expose callback URLs or authorization headers.
+
+## Isolated identity database
+
+The separate Supabase WorkOS staging project was provisioned and the reviewed `staging-identity.sql` applied there only. These scripts intentionally live outside `supabase/migrations` so they cannot be picked up by a production migration workflow. The private schema contains an explicit approval table and uniquely scoped identity links preserving the legacy UUID. Both enforce RLS; browser-facing roles and service_role have no schema or table grants. The bridge has no login or application membership, and can select and insert only; PostgreSQL's creator membership for postgres has ADMIN, but not INHERIT or SET. No real users, passwords, tokens or data were copied.
+
+`staging-identity-check.sql` performs synthetic regression checks for safe grants, valid canonical mapping, duplicate subject/reassignment, duplicate legacy UUID, unapproved accounts, cross-environment scope, prohibited update/delete/approval, and cascade revocation. Its inner transaction is intentionally rolled back. The live staging tests passed, and post-test counts confirmed zero users, approvals, links and two RLS-enabled tables. Security advisors returned no findings. These are database-boundary tests, not proof of a complete end-to-end linking flow. The bridge role is deliberately inert until a reviewed gateway proves both identities and a restricted database connection is provisioned.
 
 ## Migration gates
 
