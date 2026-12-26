@@ -29,6 +29,9 @@ jobs:
         run: |
           node --experimental-strip-types --test infra/workos-pilot/pilot-check.mjs infra/workos-pilot/link-gateway-check.mjs
           npx tsc --noEmit --strict --skipLibCheck --target es2022 --module esnext --moduleResolution bundler --lib es2022,dom infra/workos-pilot/worker.ts infra/workos-pilot/link-gateway.ts
+          npm ci --prefix infra/workos-pilot/gateway --no-audit --no-fund
+          npm test --prefix infra/workos-pilot/gateway
+          npm run check --prefix infra/workos-pilot/gateway
       - name: TypeScript typecheck
         run: npx tsc --noEmit
       - name: Security handoff regression checks

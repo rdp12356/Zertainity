@@ -48,3 +48,25 @@ Official references:
 `link-gateway.ts` pins the dedicated WorkOS and Supabase staging environments and validates a legacy bearer token with the staging Auth server, then exchanges a one-time WorkOS authorization code with its PKCE verifier. It accepts only confirmed non-anonymous legacy users and verified, non-impersonated WorkOS users. The writer receives only the two verified identities and staging client ID; addresses are never compared and no application role is granted. All failures are fail-closed. The caller must still implement a browser-bound state check, fresh legacy sign-in, CSRF protection, and a one-time browser flow; the module by itself is not an HTTP endpoint or a complete session system.
 
 `staging-link-operation.sql` provides an invoker-only, parameterized database operation with idempotency and conflict denial. The database approval remains mandatory. It does not grant new login permissions. `staging-link-operation-check.sql` tests the operation as the bridge role with synthetic accounts and rolls back its own data and role changes. The eventual writer must use `SELECT zertainity_identity.link_approved_account($1,$2,$3)` via a dedicated least-privileged serverless connection. Do not expose it as a public RPC or use a service-role key. Until that connection and the browser flow are implemented and independently tested, the live Worker remains a login smoke test only.
+
+## Private Hyperdrive staging gateway
+
+On 2026-12-27 IST a dedicated Cloudflare Hyperdrive configuration was created for the empty staging Supabase database. It uses the direct database hostname, an isolated PostgreSQL role, encrypted SSL-required transport, disabled query caching and a five-connection origin cap. No production configuration or paid plan change was made. The credential was generated in the staging database, handed directly to the Hyperdrive API and not recorded in this repository; the one-time bootstrap function was removed. The role credential expires 2027-01-25 UTC and must be rotated before a longer staging trial. Certificate identity verification (verify-full) is still a production gate.
+
+`staging-gateway-role.sql` installs a second, non-inheriting runtime role with schema USAGE and EXECUTE on one fixed-client function only. The function runs as the existing non-login restricted bridge, not postgres, with an empty search path. No direct mapping, student, auth or storage table access is granted. `staging-gateway-role-check.sql` checks isolated privileges and synthetic denial before the runtime role is given a password. Credential provisioning is an operator task, not a repository migration; the role is inert until that separate operation.
+
+The separate `gateway/` Worker contains a parameterized database writer and a diagnostic-only handler. The checked-in configuration deliberately has no Hyperdrive ID or hostname and disables public access. Deploy with the reviewed staging binding only. A one-time, nonce-protected live diagnostic demonstrated the exact runtime database role, narrow permissions and denial of an unapproved random identity. The diagnostic secret was then removed and workers.dev/preview routes disabled. The original WorkOS login smoke test is unaffected. There are zero legacy users, approvals and mappings in the staging database. The gateway is not yet a complete browser account-linking flow or application session issuer.
+
+Local checks:
+
+```sh
+npm ci --prefix infra/workos-pilot/gateway
+npm test --prefix infra/workos-pilot/gateway
+npm run check --prefix infra/workos-pilot/gateway
+cd infra/workos-pilot/gateway
+npx wrangler@4.177.0 deploy --dry-run --outdir /tmp/workos-gateway-build --minify
+```
+
+Before enabling a real account-linking endpoint, implement and test the state-bound fresh legacy OAuth/PKCE sign-in, server-managed one-time WorkOS flow, CSRF protection, staging test-account approval and session/logout/revocation controls. Complete the actual dual-provider account-linking test before any production rollout.
+
+`staging-gateway-link-check.sql` additionally verified an approved synthetic link, idempotency, collision rejection, fixed-client isolation, direct table access denial and revocation through the runtime database function. All synthetic changes were rolled back and the live staging counts remained zero.
