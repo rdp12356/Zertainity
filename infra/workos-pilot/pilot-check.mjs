@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { handlePilot } from "./worker.ts";
 
 const origin = "https://pilot.example.test";
-const config = { PILOT_ORIGIN: origin, WORKOS_CLIENT_ID: "client_test", WORKOS_API_KEY: "test-only" };
+const config = { PILOT_ORIGIN: origin, WORKOS_CLIENT_ID: "client_test", PILOT_AUTH_MODE: "public-pkce" };
 const noFetch = async () => { assert.fail("unexpected upstream request"); };
 const request = (path, headers = {}) => new Request(origin + path, { headers });
 async function begin() {
@@ -23,6 +23,7 @@ async function begin() {
 }
 test("default and production configurations fail closed", async () => {
   assert.equal((await handlePilot(request("/login"), {}, noFetch)).status, 503);
+  assert.equal((await handlePilot(request("/login"), { ...config, PILOT_AUTH_MODE: "" }, noFetch)).status, 503);
   const prod = "https://zertainity.in";
   assert.equal((await handlePilot(new Request(prod + "/login"), { ...config, PILOT_ORIGIN: prod }, noFetch)).status, 503);
 });
@@ -46,7 +47,7 @@ test("successful exchange verifies user but never exposes tokens or personal dat
   const res = await handlePilot(request("/callback?code=code&state=" + state, { Cookie: cookie }), config, async (url, init) => {
     assert.equal(url, "https://api.workos.com/user_management/authenticate");
     assert.equal(init.redirect, "error");
-    assert.deepEqual(JSON.parse(init.body), { client_id: "client_test", client_secret: "test-only", grant_type: "authorization_code", code: "code", code_verifier: verifier });
+    assert.deepEqual(JSON.parse(init.body), { client_id: "client_test", grant_type: "authorization_code", code: "code", code_verifier: verifier });
     return Response.json({ user: { id: "user_test", email_verified: true, email: "private@example.test" }, access_token: "private-token" });
   });
   assert.equal(res.status, 200);

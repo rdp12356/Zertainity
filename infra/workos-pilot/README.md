@@ -2,11 +2,15 @@
 
 This is a serverless proof of the authorization-code flow, not a second production login. It has no Supabase bindings, no application sessions, no privileges, no database writes, and no deployment automation. A successful exchange only confirms that a verified WorkOS user can authenticate. Production remains on Supabase Auth.
 
+## Active staging pilot
+
+The dedicated Zertainity WorkOS staging project and Cloudflare Worker were provisioned on 2026-12-26. The pilot origin is https://zertainity-workos-pilot.johanmanoj2009.workers.dev and WorkOS permits only its exact callback. The deployed Worker uses explicit public-PKCE mode with the staging client ID, no API key, no production bindings, and disabled preview URLs. Checked-in configuration remains inert; deployment values are set separately. This public test endpoint must not receive real student data and does not create an application session. A real human sign-in and callback is still required to verify the provider integration.
+
 ## Setup (staging only)
 
 1. Create a separate WorkOS **staging** environment and enable the desired authentication methods in its dashboard. Configure Google, GitHub and Microsoft with staging OAuth credentials as needed. Do not import real student data or connect production OAuth clients.
 2. Choose a dedicated Cloudflare Workers staging hostname. In WorkOS add its exact HTTPS origin plus `/callback` as an allowed redirect. Set `PILOT_ORIGIN` to that exact origin (no trailing slash) and `WORKOS_CLIENT_ID` to the staging client ID in a local copy of Wrangler config. The checked-in empty configuration fails closed. Do not use production, www or admin hosts.
-3. Provision the staging worker using an installed, reviewed Wrangler release. Set `WORKOS_API_KEY` through Wrangler's encrypted secret mechanism (`wrangler secret put WORKOS_API_KEY` with the pilot config). Never paste the secret into GitHub, a Vite variable or chat. Deploy only to this staging worker and restrict testers; configure rate limits before sharing. Do not record callback query strings, exchange responses, tokens or student data.
+3. Set `PILOT_AUTH_MODE=public-pkce` explicitly for this pilot. WorkOS supports a public-client authorization-code exchange with PKCE and no API key; see https://workos.com/docs/sdks/node. The browser-bound verifier and state are required for every exchange. Deploy only the staging worker using a reviewed Wrangler version, restrict testers, and configure rate limits before broader sharing. Never record callback query strings, exchange responses, tokens or student data.
 4. Open the staging worker's `/login` route. The callback reports success only after WorkOS accepts the one-time authorization code and returns a verified user. Tokens and personal details are discarded. Test cancellation, expired state, provider denial, and each configured sign-in method. This intentionally does **not** keep a WorkOS application session or log anyone into Zertainity.
 
 For local regression checks (Node 22.18+ or Node 24):

@@ -1,7 +1,7 @@
 // Isolated AuthKit smoke test only. Never grants application or database access.
 type PilotConfig = {
   WORKOS_CLIENT_ID?: string;
-  WORKOS_API_KEY?: string;
+  PILOT_AUTH_MODE?: string;
   PILOT_ORIGIN?: string;
 };
 
@@ -62,10 +62,10 @@ function hasVerifiedUser(value: unknown): boolean {
 }
 
 export async function handlePilot(request: Request, config: PilotConfig, upstream: typeof fetch = fetch): Promise<Response> {
-  const { WORKOS_CLIENT_ID: clientId, WORKOS_API_KEY: apiKey, PILOT_ORIGIN: origin } = config;
+  const { WORKOS_CLIENT_ID: clientId, PILOT_AUTH_MODE: mode, PILOT_ORIGIN: origin } = config;
   const url = new URL(request.url);
   // Default configuration is inert. Bind only to an explicitly configured HTTPS staging origin.
-  if (!clientId?.startsWith("client_") || !apiKey || !origin ||
+  if (!clientId?.startsWith("client_") || mode !== "public-pkce" || !origin ||
       url.protocol !== "https:" || url.origin !== origin ||
       ["zertainity.in", "www.zertainity.in", "admin.zertainity.in"].includes(url.hostname)) {
     return response("WorkOS pilot is not configured.", 503);
@@ -98,7 +98,7 @@ export async function handlePilot(request: Request, config: PilotConfig, upstrea
     const result = await upstream(AUTH_ENDPOINT, {
       method: "POST", redirect: "error", signal: AbortSignal.timeout(10000),
       headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ client_id: clientId, client_secret: apiKey, grant_type: "authorization_code",
+      body: JSON.stringify({ client_id: clientId, grant_type: "authorization_code",
         code: codes[0], code_verifier: saved.verifier }),
     });
     if (!result.ok || !hasVerifiedUser(await result.json())) {

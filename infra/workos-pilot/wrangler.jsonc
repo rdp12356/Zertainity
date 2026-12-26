@@ -6,7 +6,8 @@
   "preview_urls": false,
   "vars": {
     "PILOT_ORIGIN": "",
-    "WORKOS_CLIENT_ID": ""
+    "WORKOS_CLIENT_ID": "",
+    "PILOT_AUTH_MODE": ""
   },
   // Pilot callback URLs contain short-lived OAuth codes. Do not collect invocation URLs.
   "observability": { "enabled": false }
