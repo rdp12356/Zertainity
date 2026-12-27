@@ -111,3 +111,16 @@ Remaining blockers: real Firebase and WorkOS sign-in, provider-scoped password r
 node --experimental-strip-types --test infra/multi-cloud-pilot/*check.mjs infra/multi-cloud-pilot/gateway/*check.mjs
 npx tsc --noEmit --strict --skipLibCheck --target es2022 --module esnext --moduleResolution bundler --allowImportingTsExtensions --lib es2022,dom infra/multi-cloud-pilot/gateway/native-client.ts
 ```
+
+
+## Phase 7: keyless WorkOS smoke harness (staging only)
+
+The prior CI Security and quality checks and CodeQL workflows both concluded successfully. The isolated Supabase staging project still has zero users, links, and eligibility rows. Google Cloud Shell remained inaccessible (HTTP 403), so no Firebase credential or claim was created on retry.
+
+`gateway/workos-smoke.mjs` is a temporary, expiring test harness only, not an application gateway. It uses an operator-gated start, PKCE S256 and browser-bound state/verifier cookies, the exact WorkOS sandbox client and staging callback, and the public-client authorization code exchange without an admin/API secret. It accepts only the exact synthetic verified user configured via bindings. It sends the signed user JWT to the staging-only Supabase read-only RPC, tests denial for an unlinked identity and a malformed JWT, and returns flags only. It never issues a new session, writes a link, forwards passwords, or returns tokens. Its negative tests and mock API exchange pass locally; they do not establish real WorkOS JWT compatibility.
+
+The WorkOS connector's redirect URI dry run accepted the temporary callback while preserving the existing default. No permanent redirect change is needed; for a live test, add the temporary callback, enable the dedicated test Worker only until its expiry, test using a synthetic verified email identity, revoke sessions/delete only that user, restore the original callback list and disable both workers.dev and preview routes. Do not expose real student sessions, use production keys, or persist a test credential in source. Live results remain pending until the actual provider flow succeeds.
+
+```sh
+node --test infra/multi-cloud-pilot/gateway/workos-smoke-check.mjs
+```
