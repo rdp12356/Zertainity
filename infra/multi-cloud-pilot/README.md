@@ -139,3 +139,12 @@ node --test infra/multi-cloud-pilot/gateway/firebase-smoke-check.mjs
 # FIREBASE_STAGING_WEB_API_KEY and SUPABASE_STAGING_PUBLISHABLE_KEY provided via environment
 # node infra/multi-cloud-pilot/gateway/firebase-smoke.mjs
 ```
+
+
+### Phase 7 retry: actual recovery delivery and safe teardown
+
+The staging-only, gated WorkOS harness reached the real hosted sign-in flow after two browser compatibility fixes: same-origin referrer policy preserves the real POST Origin while the authorization interstitial suppresses referrer transmission, and an explicit link to the hosted authorization endpoint avoids a CSP form-action redirect incompatibility. The gate, Origin check, PKCE, state cookies and exact synthetic subject restriction stay in place.
+
+A real synthetic WorkOS sandbox account was created using a disposable mailbox alias. Hosted sign-in rejected the submitted password; password recovery accepted the request and a genuine staging password-reset email was confirmed delivered. This verifies recovery initiation and delivery, **not** password reset completion, subsequent sign-in, or a real signed JWT against Supabase. No real account password was modified. No alternate mailbox is required to prove this single delivery.
+
+The synthetic account was deleted, the temporary redirect was removed, the original default redirect was independently re-read, and the test Worker was replaced with a closed handler and verified disabled for both workers.dev and preview URLs. No production route was enabled. Both harness test suites passed again (8/8 mocked/local tests). Firebase live execution still requires the approved isolated Admin SDK credential and was not attempted with production access. Keep this PR as a draft until genuine signed-provider JWT and password-management checks, canonical-account linking and failover/revocation tests pass.

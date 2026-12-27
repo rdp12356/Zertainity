@@ -7,8 +7,9 @@ const gate='A'.repeat(43);
 const env={EXPIRES_AT:String(Date.now()+600000),GATE_HASH:createHash('sha256').update(gate).digest('base64url'),TEST_USER_ID:'user_synthetic',TEST_EMAIL:'synthetic@example.invalid',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_fake'};
 if(!crypto.subtle.timingSafeEqual)Object.defineProperty(crypto.subtle,'timingSafeEqual',{value:(a,b)=>timingSafeEqual(Buffer.from(a),Buffer.from(b))});
 const start=(value=gate,source=origin)=>worker.fetch(new Request(origin+'/start',{method:'POST',headers:{origin:source,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({gate:value})}),env);
+const extractAuthUrl=async res=>new URL((await res.text()).match(/href="([^"]+)"/)[1].replace(/&amp;/g,'&'));
 const callback=async(res,override={})=>{
-  const location=new URL(res.headers.get('location'));const state=location.searchParams.get('state');
+  const location=await extractAuthUrl(res);const state=location.searchParams.get('state');
   const cookies=res.headers.getSetCookie().map(x=>x.split(';')[0]).join('; ');
   return worker.fetch(new Request(origin+'/callback?'+new URLSearchParams({state,code:'test-code',...override}),{headers:{cookie:cookies}}),env);
 };
@@ -19,8 +20,8 @@ test('wrong origin, bad gate, callback without cookies denied',async()=>{
   assert.equal((await worker.fetch(new Request(origin+'/callback?code=x&state=x'),env)).status,403);
 });
 test('PKCE and mismatch fail closed without token exchange',async()=>{
-  const r=await start(),url=new URL(r.headers.get('location'));
-  assert.equal(r.status,303);assert.equal(url.origin,'https://api.workos.com');
+  const r=await start(),url=await extractAuthUrl(r.clone());
+  assert.equal(r.status,200);assert.equal(url.origin,'https://api.workos.com');
   assert.equal(url.searchParams.get('code_challenge_method'),'S256');
   const verifier=r.headers.getSetCookie().find(x=>x.startsWith('__Host-workos-smoke-verifier=')).split(';')[0].split('=')[1];
   assert.equal(createHash('sha256').update(verifier).digest('base64url'),url.searchParams.get('code_challenge'));

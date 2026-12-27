@@ -6,7 +6,7 @@ const CLIENT = 'client_01MASPQZ98FNZNXQ5S989QH13M';
 const CALLBACK = ORIGIN + '/callback';
 const SUPABASE = 'https://ukkqhhwsshbathamszbi.supabase.co/rest/v1/rpc/zertainity_staging_auth_status';
 const cookiePrefix = '__Host-workos-smoke-';
-const headers = {'cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
+const headers = {'cache-control':'no-store','referrer-policy':'same-origin','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
 const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const digest = s => crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));
 const random = () => b64url(crypto.getRandomValues(new Uint8Array(32)));
@@ -44,8 +44,10 @@ export default {async fetch(req,env){
       const state=random(),verifier=random();
       const auth=new URL('https://api.workos.com/user_management/authorize');
       for(const [k,v] of Object.entries({client_id:CLIENT,response_type:'code',provider:'authkit',redirect_uri:CALLBACK,state,code_challenge:b64url(await digest(verifier)),code_challenge_method:'S256',prompt:'login'}))auth.searchParams.set(k,v);
-      const h=new Headers({...headers,location:auth.href});h.append('set-cookie',cookie('state',state));h.append('set-cookie',cookie('verifier',verifier));
-      return new Response(null,{status:303,headers:h});
+      const h=new Headers({...headers,'content-type':'text/html; charset=utf-8','referrer-policy':'no-referrer'});h.append('set-cookie',cookie('state',state));h.append('set-cookie',cookie('verifier',verifier));
+      // An explicit link avoids propagating form-action 'self' through an OAuth redirect.
+      const href=auth.href.replace(/&/g,'&amp;').replace(/"/g,'&quot;');
+      return new Response('<!doctype html><html lang="en"><title>Continue to WorkOS</title><h1>Test gate accepted</h1><a rel="noreferrer" href="'+href+'">Continue to WorkOS sign-in</a></html>',{headers:h});
     }catch{return result({denied:true},403);}
   }
   if(url.pathname==='/callback'&&req.method==='GET'){
