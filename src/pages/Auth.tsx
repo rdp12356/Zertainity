@@ -3,7 +3,7 @@ import { Logo } from "@/components/Logo";
 
 
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate, Link } from "react-router-dom";
 
 import { User } from "@supabase/supabase-js";
@@ -18,16 +18,16 @@ import { SEO } from "@/components/SEO";
 import { supabase } from "@/integrations/supabase/client";
 
 import { EmailCodeLogin } from "@/components/EmailCodeLogin";
-type AuthView = "login" | "signup" | "forgot" | "otp" | "otp-signup";
+type AuthView = "login" | "signup" | "forgot" | "verify-email" | "otp" | "otp-signup";
 
 /** Maps raw Supabase auth errors to clear, actionable copy. */
 const friendlyAuthError = (raw: string): string => {
   const m = raw.toLowerCase();
   if (m.includes("invalid login credentials")) return "Incorrect email or password.";
   if (m.includes("email not confirmed")) return "Please verify your email first — check your inbox for the confirmation link.";
-  if (m.includes("already registered")) return "An account with this email already exists. Try signing in instead.";
+  if (m.includes("already registered")) return "If you already have an account, sign in or recover access using your email.";
   if (m.includes("rate limit")) return "Too many attempts. Please wait a moment and try again.";
-  return raw;
+  return "Unable to complete sign-in right now. Check your details or try again.";
 };
 
 /* --- Password Strength ----------------------------------------------- */
@@ -57,6 +57,9 @@ const Auth = () => {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [verificationNotice, setVerificationNotice] = useState("");
+  const [verificationCooldown, setVerificationCooldown] = useState(0);
+  const verificationLock = useRef(false);
   const [user, setUser] = useState<User | null>(null);
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -112,6 +115,12 @@ const Auth = () => {
     return () => { cancelled = true; };
   }, [user, navigate, isAdminPortal, toast]);
 
+  useEffect(() => {
+    if (!verificationCooldown) return;
+    const timer = window.setTimeout(() => setVerificationCooldown(n => Math.max(0, n - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [verificationCooldown]);
+
   /* -- Handlers -- */
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -160,6 +169,37 @@ const Auth = () => {
       const message = error instanceof Error ? error.message : "Password reset is temporarily unavailable";
       toast({ title: "Password reset failed", description: friendlyAuthError(message), variant: "destructive" });
     } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendVerification = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (isAdminPortal || loading || verificationLock.current || verificationCooldown > 0 || !email.trim()) return;
+    verificationLock.current = true;
+    setLoading(true);
+    setVerificationNotice("");
+    try {
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email: email.trim(),
+        options: { emailRedirectTo: window.location.origin + "/" },
+      });
+      // The same copy for existing, verified, and unknown accounts prevents this
+      // page from turning into an account-existence oracle. Server-side rate
+      // limits are still required; the local cooldown is only a UX safeguard.
+      if (error?.status === 429) {
+        setVerificationNotice("Please wait before requesting another verification email.");
+      } else if (error && (!error.status || error.status >= 500)) {
+        setVerificationNotice("Verification email is temporarily unavailable. Try again later.");
+      } else {
+        setVerificationNotice("If verification is needed, check your inbox and spam folder for an email.");
+      }
+      setVerificationCooldown(60);
+    } catch {
+      setVerificationNotice("Verification email is temporarily unavailable. Try again later.");
+    } finally {
+      verificationLock.current = false;
       setLoading(false);
     }
   };
@@ -221,12 +261,14 @@ const Auth = () => {
   };
 
 
-  const title = view === "forgot" ? "Reset your password"
+  const title = view === "verify-email" ? "Verify your email"
+    : view === "forgot" ? "Reset your password"
     : view === "otp-signup" ? "Create a passwordless account"
     : view === "otp" ? "Sign in with email"
     : view === "signup" ? "Create your account"
     : isAdminPortal ? "Welcome to Studio" : "Welcome back";
-  const description = view === "forgot" ? "We'll send a secure reset link to your email."
+  const description = view === "verify-email" ? "Request a fresh verification email for your Zertainity account."
+    : view === "forgot" ? "We'll send a secure reset link to your email."
     : view === "otp-signup" ? "Verify your email to create your account."
     : view === "otp" ? "Use the email linked to your existing account."
     : view === "signup" ? "Start discovering the pathways that fit you."
@@ -303,6 +345,25 @@ const Auth = () => {
               <h1 id="auth-heading">{title}</h1>
               <p>{description}</p>
             </header>
+
+            {view === "verify-email" && !isAdminPortal && (
+              <div className="z-auth-stack">
+                <form onSubmit={handleResendVerification} className="z-auth-form">
+                  <div className="z-auth-field">
+                    <Label htmlFor="verify-email-address">Email address</Label>
+                    <Input id="verify-email-address" type="email" placeholder="you@example.com" value={email} onChange={(event) => setEmail(event.target.value)} required disabled={loading} autoComplete="email" />
+                  </div>
+                  <button type="submit" disabled={loading || verificationCooldown > 0} className="z-auth-primary">
+                    {loading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Mail aria-hidden="true" />}
+                    {loading ? "Sending…" : verificationCooldown ? `Request again in ${verificationCooldown}s` : "Send verification email"}
+                  </button>
+                  {verificationNotice && <p role="status" className="z-auth-help-copy">{verificationNotice}</p>}
+                </form>
+                <button type="button" disabled={loading} onClick={() => switchView("login")} className="z-auth-text-button z-auth-return">
+                  <ArrowLeft aria-hidden="true" /> Back to sign in
+                </button>
+              </div>
+            )}
 
             {view === "forgot" && (
               <div className="z-auth-stack">
@@ -405,6 +466,28 @@ const Auth = () => {
                 <button type="button" disabled={loading} className="z-auth-email-code" onClick={() => switchView(view === "signup" ? "otp-signup" : "otp")}>
                   <Mail aria-hidden="true" /> <span>{view === "signup" ? "Create account with email code or link" : "Sign in with an email code or link"}</span> <ArrowRight aria-hidden="true" />
                 </button>
+                {!isAdminPortal && (
+                  <details className="z-auth-help">
+                    <summary>Need help accessing your account?</summary>
+                    <p className="z-auth-help-copy">Use the method you originally signed up with. If you used Google, GitHub or Microsoft, recover your account with that service.</p>
+                    <div className="z-auth-help-actions">
+                      <button type="button" disabled={loading} className="z-auth-text-button" onClick={() => switchView("forgot")}>Request password reset</button>
+                      <button type="button" disabled={loading} className="z-auth-text-button" onClick={() => switchView("verify-email")}>Resend verification email</button>
+                      <Link to="/contact">Contact support</Link>
+                    </div>
+                  </details>
+                )}
+                {!isAdminPortal && authProviderFlags.pilotMethods && (
+                  <details className="z-auth-help">
+                    <summary>Staging authentication roadmap</summary>
+                    <p className="z-auth-help-copy">These options are not yet available. Your current account continues to use its original sign-in provider.</p>
+                    <ul className="z-auth-pilot-methods">
+                      <li><span>Firebase student accounts</span><span>Pending verification</span></li>
+                      <li><span>School or institution SSO (WorkOS)</span><span>Pending verification</span></li>
+                      <li><span>Phone verification, passkeys and multifactor</span><span>Not enabled</span></li>
+                    </ul>
+                  </details>
+                )}
               </div>
             )}
           </div>

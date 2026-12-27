@@ -1,0 +1,60 @@
+# Branded authentication and newsletter rollout (staging first)
+
+## Google OAuth name and logo
+
+The mobile Google account chooser can show the Supabase callback hostname until Google approves the OAuth app branding. Configure the existing Google Auth Platform project associated with the production Google client's project number **354549780741**, not the unrelated Firebase staging project. Confirm the Google OAuth client matches the client already configured in Supabase before editing. Keep the client ID, secret, allowed origins and callbacks unchanged.
+
+- Branding: https://console.cloud.google.com/auth/branding?project=354549780741
+- App name: Zertainity
+- Logo: `public/zertainity-email-logo.png` (existing brand, 256×256 PNG)
+- Homepage: https://www.zertainity.in/
+- Privacy: https://www.zertainity.in/privacy-policy
+- Terms: https://www.zertainity.in/terms-of-service
+- Support: retain the existing monitored address until the Google console offers a verified, monitored @zertainity.in address.
+- Verify domain ownership through Search Console using the existing owner account. Verify Branding in Google Auth Platform and wait until Google approves the draft branding. Retry an incognito Google sign-in on desktop and mobile without requesting any additional OAuth scopes.
+
+Google Cloud Console returned HTTP 403 in the remote browser, so branding is **not changed or submitted**, and no callback or OAuth credential was changed. Brand verification controls app name/logo; the account chooser may still show an OAuth handler domain in some screens. Do not remove a required Supabase callback or claim ownership of supabase.co. A Supabase custom domain is a separate optional paid feature; the free plan should not be upgraded without approval.
+
+Docs: https://supabase.com/docs/guides/auth/social-sign-in/auth-google ; https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification
+
+## One branded login experience
+
+Use the existing custom /auth page with email and password, one-time email code/magic link, Google, GitHub, and Microsoft/Apple only when their tested configuration flags enable them. The verification resend screen uses the official Supabase signup resend, generic account-independent feedback and a local cooldown; server-side email rate limits still apply. Studio remains restricted to verified Supabase admin accounts. No new provider routes or implicit account linking are exposed. The status-only roadmap is gated by the staging project URL and VITE_AUTH_PILOT_STATUS_ENABLED; it does not enable Firebase, WorkOS, SMS, passkeys or MFA. Actual integrations require real provider verification, account linking, full recovery and independent security tests.
+
+## Sender design
+
+| Message type | Sender |
+|---|---|
+| Verification, login, account recovery, security notifications | Zertainity <noreply@zertainity.in> |
+| Newsletter (opt-in only) | Zertainity Updates <newsletter@zertainity.in> |
+| Monitored support / reply-to | support@zertainity.in, only after inbound routing has been verified |
+
+Existing Cloudflare DNS includes a Resend DKIM record and SES/Resend-style send.zertainity.in MX/TXT records, as well as MX records for existing Cloudflare Email Routing. These records show preparation, not confirmed delivery or credential availability. Preserve all existing records and inbound routing. Inspect the existing Resend account and verify domain status and aligned SPF, DKIM and DMARC on actual messages before applying changes. Do not overwrite an existing SPF policy, create multiple SPF records at a hostname, change inbound MX, or enable paid features.
+
+### Supabase authentication
+
+The repository already contains six core email templates plus seven security notification templates under supabase/templates/auth, and a Resend-backed admin notification and gated template test function. The production Supabase dashboard was inspected read-only: custom SMTP is enabled, sender display name is Zertainity, host is smtp.resend.com and port is 465. The sender address was masked and no live message was sent; existing code uses noreply@zertainity.in. The hosted Supabase project is separate from local config.toml. Confirm custom SMTP configuration in the isolated staging project with a narrowly scoped sending credential via the secure dashboard/secrets flow. Use the existing sender name and address. Set an appropriate provider rate limit, disable click tracking for auth links, test only synthetic mailboxes and verify SPF/DKIM/DMARC in received message headers. Verify the password reset and OTP links/codes retain their correct individual provider semantics and never put credentials in logs. The standard Supabase SMTP service is not suitable for arbitrary production recipients.
+
+Docs: https://supabase.com/docs/guides/auth/auth-smtp
+
+### Firebase authentication
+
+First complete the staging Admin SDK smoke script. Use the official Firebase Auth Templates custom-domain flow if compatible with existing DNS; Firebase provides the exact records. For full branded custom HTML, Firebase Admin can generate genuine verification/recovery action links and send them through an approved provider; never generate fake reset links, expose Admin credentials or route Supabase tokens into Firebase. Firebase own action handler verifies each action code and enforces allowed redirect URLs. Configure the custom domain only after verifying required DNS and preserving existing MX/SPF.
+
+Docs: https://firebase.google.com/docs/auth/email-custom-domain ; https://firebase.google.com/docs/auth/admin/email-action-links
+
+### WorkOS authentication
+
+Sandbox provider list currently has no custom provider. WorkOS supports a custom Resend provider: configure the verified sender, monitored reply-to and dedicated narrowly scoped sending key via secure secret entry, then send a synthetic test message. Keep default provider enabled until the custom provider is verified and preserve rollback. WorkOS branded hosted custom domains can be paid; do not purchase one. Do not replace hosted authentication email delivery with custom event code before a durable idempotent, signed-event receiver is implemented and tested.
+
+Docs: https://workos.com/docs/authkit/custom-email-providers
+
+## Newsletter (separate consent and sending path)
+
+The newsletter HTML in this folder is a draft for Resend Broadcasts, not a deployed sender or a subscription endpoint. Authentication never subscribes users to marketing. Use a dedicated newsletter segment or topic, only after explicit consent and verification/double opt-in. Record the consent source and version, timestamps, confirmation, and withdrawal. Server-side signup must have independent rate limits, abuse controls, unique single-use confirmation, generic responses and no plaintext confirmation tokens in logs. Do not import all auth users as subscribers. Provide a working unsubscribe and suppression path, honor bounces/complaints, and avoid public provider API credentials. Use test recipients only until the owner approves a real broadcast. Resend's one-click unsubscribe is included in Broadcasts when the provided placeholder is used. Disable link tracking for security mail; keep newsletter click/open tracking off unless separately consented.
+
+Send newsletters through a dedicated campaign/marketing path rather than the existing privileged transactional notification endpoint. Prefer separate sending reputation/subdomain at larger volume if acceptable. Start with existing verified apex domain for the two requested @zertainity.in addresses. Free quota is finite; review before enabling any paid plan, automations or mass mail.
+
+Docs: https://resend.com/guides/email/send-newsletter-from-your-own-domain ; https://resend.com/docs/api-reference/broadcasts/create-broadcast
+
+No DNS records, production provider settings, live subscriptions or email broadcasts were changed by this PR. 
