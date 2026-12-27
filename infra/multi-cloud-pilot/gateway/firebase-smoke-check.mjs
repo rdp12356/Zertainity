@@ -54,3 +54,12 @@ test('a provider RPC failure cannot be reported as success; cleanup still occurs
 test('ambiguous creation is cleaned up only by exact generated UID and email',async()=>{
   const f=fixture('ambiguous-create');const result=await runFirebaseSmoke(f.config);assert.equal(result.passed,false);assert.equal(result.flags.created,false);assert.equal(result.flags.cleanupVerified,true);assert.equal(f.status().deleted,true);
 });
+
+test('diagnostics classify permission errors and never expose raw messages or unknown codes',async()=>{
+  const f=fixture();f.config.auth.createUser=async()=>{throw Object.assign(Error('PERMISSION_DENIED private-token-example'),{code:'auth/insufficient-permission'})};
+  const result=await runFirebaseSmoke(f.config);
+  assert.deepEqual(result.diagnostics.failure,{stage:'create-user',code:'auth/insufficient-permission',reason:'permission-denied'});
+  assert.equal(result.flags.cleanupVerified,true);assert.ok(!JSON.stringify(result).includes('private-token-example'));
+  f.config.auth.createUser=async()=>{throw Object.assign(Error('private-message'),{code:'private-code'})};
+  const second=await runFirebaseSmoke(f.config);assert.deepEqual(second.diagnostics.failure,{stage:'create-user',code:'unclassified',reason:'unclassified'});assert.ok(!JSON.stringify(second).includes('private-'));
+});
