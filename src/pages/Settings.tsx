@@ -57,6 +57,7 @@ import { downloadHistoryReportPdf } from "@/utils/pdfGenerator";
 import { prepareHistoryReport } from "@/utils/historyReport";
 import { withHistoryDeadline } from "@/utils/historyRequest";
 import { supabase } from "@/integrations/supabase/client";
+import { changeAccountPassword, validatePassword } from "@/lib/accountPassword";
 
 import { computeStreamsFromCareers } from "./SharedResult";
 
@@ -109,7 +110,10 @@ const Settings = () => {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
   const [linkingGitHub, setLinkingGitHub] = useState(false);
-  const [passwords, setPasswords] = useState({ newPassword: "", confirmPassword: "" });
+  const [passwords, setPasswords] = useState({ currentPassword: "", newPassword: "", confirmPassword: "", nonce: "" });
+  const [passwordChallenge, setPasswordChallenge] = useState(false);
+  const [sendingPasswordCode, setSendingPasswordCode] = useState(false);
+  const [sendingPasswordReset, setSendingPasswordReset] = useState(false);
   const [userRoles, setUserRoles] = useState<string[]>([]);
   const [exporting, setExporting] = useState(false);
   const [clearingHistory, setClearingHistory] = useState(false);
@@ -180,6 +184,7 @@ const Settings = () => {
     const {data:{subscription}} = supabase.auth.onAuthStateChange(event => {
       if (event === "INITIAL_SESSION" || event === "TOKEN_REFRESHED") return;
       ++request; ++historyRequest.current; historyAbort.current?.abort(); setUser(null); setLoading(true);
+      setPasswords({ currentPassword: "", newPassword: "", confirmPassword: "", nonce: "" }); setPasswordChallenge(false);
       window.setTimeout(() => { if (!cancelled) void load(); },0);
     });
     void load();
@@ -240,23 +245,63 @@ const Settings = () => {
   };
 
   const handlePasswordChange = async () => {
-    if (passwords.newPassword.length < 12) {
-      toast({ title: "Too short", description: "Password must be at least 12 characters.", variant: "destructive" });
-      return;
-    }
-    if (passwords.newPassword !== passwords.confirmPassword) {
-      toast({ title: "Mismatch", description: "Passwords do not match.", variant: "destructive" });
-      return;
-    }
+    if (!user || changingPassword || sendingPasswordCode || sendingPasswordReset) return;
+    const input = {current: passwords.currentPassword, next: passwords.newPassword, confirmation: passwords.confirmPassword, nonce: passwords.nonce.trim()};
+    const invalid = validatePassword(input);
+    if (invalid) { toast({ title: "Check your password", description: invalid, variant: "destructive" }); return; }
     setChangingPassword(true);
     try {
-      const { error } = await supabase.auth.updateUser({ password: passwords.newPassword });
-      if (error) throw error;
-      setPasswords({ newPassword: "", confirmPassword: "" });
-      toast({ title: "Password updated", description: "Your password has been changed successfully." });
-    } catch (error: any) {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
+      const result = await changeAccountPassword(supabase.auth, user.id, input);
+      if (result.ok) {
+        setPasswords({ currentPassword: "", newPassword: "", confirmPassword: "", nonce: "" });
+        setPasswordChallenge(false);
+        toast({ title: "Password updated", description: "Your password has been changed successfully." });
+      } else if (result.code === "reauthentication-needed") {
+        setPasswordChallenge(true);
+        toast({ title: "Verification required", description: "Request a verification code, then enter it to continue." });
+      } else {
+        setPasswords(previous => ({...previous, currentPassword:"", nonce:""}));
+        toast({ title: "Password change failed", description: "Check your current password or use the password recovery flow.", variant: "destructive" });
+      }
     } finally { setChangingPassword(false); }
+  };
+
+  const requestPasswordCode = async () => {
+    if (!user || sendingPasswordCode || changingPassword || sendingPasswordReset) return;
+    setSendingPasswordCode(true);
+    try {
+      const verified = await supabase.auth.getUser();
+      if (verified.error || verified.data.user?.id !== user.id || !verified.data.user.identities?.some(identity => identity.provider === "email")) throw new Error("Session invalid");
+      const { error } = await supabase.auth.reauthenticate();
+      if (error) throw error;
+      toast({ title: "Verification requested", description: "Check your account email for a verification code." });
+    } catch {
+      toast({ title: "Couldn't request a code", description: "Try again or sign in afresh.", variant: "destructive" });
+    } finally { setSendingPasswordCode(false); }
+  };
+
+  const requestPasswordReset = async () => {
+    if (!user || sendingPasswordReset || changingPassword || sendingPasswordCode) return;
+    setSendingPasswordReset(true);
+    try {
+      const verified = await supabase.auth.getUser();
+      if (verified.error || verified.data.user?.id !== user.id || !verified.data.user.email || !verified.data.user.identities?.some(identity => identity.provider === "email")) throw new Error("Session invalid");
+      const { error } = await supabase.auth.resetPasswordForEmail(verified.data.user.email, {redirectTo: window.location.origin + "/reset-password"});
+      if (error) throw error;
+      setPasswords({currentPassword:"",newPassword:"",confirmPassword:"",nonce:""});
+      setPasswordChallenge(false);
+      toast({ title: "Check your email", description: "If the account supports recovery, a password reset link will arrive shortly." });
+    } catch {
+      toast({ title: "Password recovery unavailable", description: "Try again later.", variant: "destructive" });
+    } finally { setSendingPasswordReset(false); }
+  };
+
+  const selectSection = (section: SettingsSection) => {
+    if (section !== "security") {
+      setPasswords({currentPassword:"",newPassword:"",confirmPassword:"",nonce:""});
+      setPasswordChallenge(false);
+    }
+    setActiveSection(section);
   };
 
   const handleSignOut = async (scope:"local"|"global"="local") => {
@@ -463,9 +508,9 @@ const Settings = () => {
         </div>
 
         <div className="mb-8 grid gap-3 sm:grid-cols-3">
-          <button onClick={() => setActiveSection("security")} className="rounded-2xl border border-border/60 bg-card p-4 text-left hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary"><Shield className="mb-2 h-5 w-5 text-primary"/><p className="text-xs text-muted-foreground">Email status</p><p className="font-semibold">{user.email_confirmed_at ? "Verified" : "Verification pending"}</p><p className="mt-1 text-xs text-muted-foreground">{authProvider} sign-in · Manage security</p></button>
-          <button onClick={() => setActiveSection("profile")} className="rounded-2xl border border-border/60 bg-card p-4 text-left hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary"><UserIcon className="mb-2 h-5 w-5 text-primary"/><p className="text-xs text-muted-foreground">Your profile</p><p className="font-semibold">{profileError ? "Unavailable" : profile.display_name ? "Name set" : "Add your name"}</p><p className="mt-1 text-xs text-muted-foreground">Manage personal information</p></button>
-          <button onClick={() => setActiveSection(isStudio ? "data" : "history")} className="rounded-2xl border border-border/60 bg-card p-4 text-left hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary"><History className="mb-2 h-5 w-5 text-primary"/><p className="text-xs text-muted-foreground">{isStudio ? "Account data" : "Saved assessments"}</p><p className="font-semibold">{isStudio ? "Export personal data" : historyCount == null ? "—" : historyCount.toLocaleString("en-IN")}</p><p className="mt-1 text-xs text-muted-foreground">{isStudio ? "Privacy and downloads" : "Review your progress"}</p></button>
+          <button onClick={() => selectSection("security")} className="rounded-2xl border border-border/60 bg-card p-4 text-left hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary"><Shield className="mb-2 h-5 w-5 text-primary"/><p className="text-xs text-muted-foreground">Email status</p><p className="font-semibold">{user.email_confirmed_at ? "Verified" : "Verification pending"}</p><p className="mt-1 text-xs text-muted-foreground">{authProvider} sign-in · Manage security</p></button>
+          <button onClick={() => selectSection("profile")} className="rounded-2xl border border-border/60 bg-card p-4 text-left hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary"><UserIcon className="mb-2 h-5 w-5 text-primary"/><p className="text-xs text-muted-foreground">Your profile</p><p className="font-semibold">{profileError ? "Unavailable" : profile.display_name ? "Name set" : "Add your name"}</p><p className="mt-1 text-xs text-muted-foreground">Manage personal information</p></button>
+          <button onClick={() => selectSection(isStudio ? "data" : "history")} className="rounded-2xl border border-border/60 bg-card p-4 text-left hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary"><History className="mb-2 h-5 w-5 text-primary"/><p className="text-xs text-muted-foreground">{isStudio ? "Account data" : "Saved assessments"}</p><p className="font-semibold">{isStudio ? "Export personal data" : historyCount == null ? "—" : historyCount.toLocaleString("en-IN")}</p><p className="mt-1 text-xs text-muted-foreground">{isStudio ? "Privacy and downloads" : "Review your progress"}</p></button>
         </div>
         {/* Two-column layout */}
         <div className="flex flex-col md:flex-row gap-6">
@@ -474,7 +519,7 @@ const Settings = () => {
             {NAV_ITEMS.filter(item => !isStudio || item.key !== "history").map((item) => (
               <button
                 key={item.key}
-                aria-current={activeSection === item.key ? "page" : undefined} onClick={() => setActiveSection(item.key)}
+                aria-current={activeSection === item.key ? "page" : undefined} onClick={() => selectSection(item.key)}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors ${
                   activeSection === item.key
                     ? "bg-primary/10 text-primary font-medium"
@@ -576,10 +621,10 @@ const Settings = () => {
                 <Card className="border-border/40">
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2 text-lg"><KeyRound className="h-5 w-5" />Change Password</CardTitle>
-                    <CardDescription>Set a new password for your account. Must be at least 12 characters.</CardDescription>
+                    <CardDescription>Change your email sign-in password. Use at least 12 characters.</CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    {!providers.includes("email") ? (
+                    {!user.identities?.some(identity => identity.provider === "email") ? (
                       <div className="flex items-start gap-3 rounded-lg bg-muted/50 border border-border/40 p-4">
                         <Shield className="h-5 w-5 text-muted-foreground mt-0.5 shrink-0" />
                         <div>
@@ -590,16 +635,30 @@ const Settings = () => {
                     ) : (
                       <>
                         <div className="space-y-2">
+                          <Label htmlFor="current-pw" className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Current Password</Label>
+                          <Input id="current-pw" type="password" autoComplete="current-password" value={passwords.currentPassword} onChange={(e) => setPasswords({ ...passwords, currentPassword: e.target.value })} disabled={changingPassword} />
+                        </div>
+                        <div className="space-y-2">
                           <Label htmlFor="new-pw" className="text-xs font-medium text-muted-foreground uppercase tracking-wider">New Password</Label>
-                          <Input id="new-pw" type="password" placeholder="••••••••" value={passwords.newPassword} onChange={(e) => setPasswords({ ...passwords, newPassword: e.target.value })} />
+                          <Input id="new-pw" type="password" autoComplete="new-password" minLength={12} disabled={changingPassword} placeholder="••••••••" value={passwords.newPassword} onChange={(e) => setPasswords({ ...passwords, newPassword: e.target.value })} />
                         </div>
                         <div className="space-y-2">
                           <Label htmlFor="confirm-pw" className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Confirm Password</Label>
-                          <Input id="confirm-pw" type="password" placeholder="••••••••" value={passwords.confirmPassword} onChange={(e) => setPasswords({ ...passwords, confirmPassword: e.target.value })} />
+                          <Input id="confirm-pw" type="password" autoComplete="new-password" minLength={12} disabled={changingPassword} placeholder="••••••••" value={passwords.confirmPassword} onChange={(e) => setPasswords({ ...passwords, confirmPassword: e.target.value })} />
                         </div>
+                        {passwordChallenge && (
+                          <div className="space-y-2 rounded-lg border border-border/40 p-3">
+                            <Label htmlFor="password-nonce">Verification code</Label>
+                            <div className="flex flex-wrap gap-2">
+                              <Input id="password-nonce" autoComplete="one-time-code" value={passwords.nonce} onChange={e => setPasswords({...passwords,nonce:e.target.value})} disabled={changingPassword} />
+                              <Button variant="outline" onClick={() => void requestPasswordCode()} disabled={sendingPasswordCode || changingPassword || sendingPasswordReset}>{sendingPasswordCode ? "Requesting…" : "Request code"}</Button>
+                            </div>
+                          </div>
+                        )}
                         <Separator />
-                        <div className="flex justify-end">
-                          <Button onClick={handlePasswordChange} disabled={changingPassword || !passwords.newPassword} className="rounded-full px-8">
+                        <div className="flex flex-wrap justify-between gap-3">
+                          <Button variant="outline" onClick={() => void requestPasswordReset()} disabled={sendingPasswordReset || changingPassword || sendingPasswordCode}>{sendingPasswordReset ? "Requesting…" : "Send password reset link"}</Button>
+                          <Button onClick={handlePasswordChange} disabled={changingPassword || sendingPasswordCode || sendingPasswordReset || !passwords.currentPassword || !passwords.newPassword || !passwords.confirmPassword || (passwordChallenge && !passwords.nonce.trim())} className="rounded-full px-8">
                             {changingPassword ? "Updating..." : "Update Password"}
                           </Button>
                         </div>
