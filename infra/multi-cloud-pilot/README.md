@@ -124,3 +124,18 @@ The WorkOS connector's redirect URI dry run accepted the temporary callback whil
 ```sh
 node --test infra/multi-cloud-pilot/gateway/workos-smoke-check.mjs
 ```
+
+
+### Firebase isolated operator smoke test
+
+`gateway/firebase-smoke.mjs` is a standalone operator-run script, not a deployed endpoint. It pins the Firebase project and Supabase staging RPC, requires explicit staging confirmation, and uses only an authorized staging-only Firebase Auth Admin Application Default Credential and the two staging publishable keys. Create the short-lived credential using an approved IAM workflow; do not use a production credential, paste a service-account key into chat, or commit any credential. The script generates one exact synthetic UID/email and random password, uses Admin SDK solely for synthetic creation, claim assignment, signature verification, revocation request and deletion, verifies the client password change using fresh independent password authentication, and tests the native signed JWT against the staging RPC. Email is preverified only for this synthetic account; real email verification/recovery and MFA are not covered. An ambiguous creation is cleaned up only when the exact UID/email match. A cleanup failure prints only the generated synthetic UID/email for operator cleanup. It does not verify revocation propagation or immediate invalidation of already-issued JWTs.
+
+The four mock tests passed, including wrong project, provider failure and ambiguous creation cleanup. **Live execution remains blocked** until a staging-only ADC credential is available via an authorized environment. Do not expose this script as a Worker or Edge Function, install a persistent service-account private key, or open production access.
+
+```sh
+node --test infra/multi-cloud-pilot/gateway/firebase-smoke-check.mjs
+# Run the actual smoke test only in an approved staging environment with firebase-admin installed:
+# FIREBASE_SMOKE_CONFIRM=zertainity-staging
+# FIREBASE_STAGING_WEB_API_KEY and SUPABASE_STAGING_PUBLISHABLE_KEY provided via environment
+# node infra/multi-cloud-pilot/gateway/firebase-smoke.mjs
+```
