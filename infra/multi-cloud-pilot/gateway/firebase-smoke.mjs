@@ -8,6 +8,18 @@ const PROJECT='zertainity-staging';
 const RPC='https://ukkqhhwsshbathamszbi.supabase.co/rest/v1/rpc/zertainity_staging_auth_status';
 const password=()=>randomBytes(32).toString('base64url')+'aA1!';
 const notFound=e=>e?.code==='auth/user-not-found';
+ // Only fixed diagnostic labels may leave this process; never log raw errors.
+const safeError=e=>{
+  const codes=new Set(['auth/insufficient-permission','auth/invalid-credential','auth/internal-error','auth/user-not-found','auth/operation-not-allowed','auth/invalid-email','auth/email-already-exists','auth/uid-already-exists','auth/invalid-argument','auth/id-token-revoked','app/invalid-credential','app/network-error','app/internal-error']);
+  const message=typeof e?.message==='string'?e.message:'';
+  const reason=/iam\.serviceAccounts\.getAccessToken/i.test(message)?'impersonation-permission-denied':
+    /attribute condition|attribute_condition|unauthorized_client/i.test(message)?'federation-condition-rejected':
+    /SERVICE_DISABLED|has not been used in project|API.*disabled/i.test(message)?'api-disabled':
+    /firebaseauth\.users\.(create|get|update|delete)|PERMISSION_DENIED|insufficient permission/i.test(message)?'permission-denied':
+    /invalid_grant|invalid credential|invalid token/i.test(message)?'credential-rejected':
+    /timeout|network|ECONNRESET|ENOTFOUND/i.test(message)?'network-error':'unclassified';
+  return {code:codes.has(e?.code)?e.code:'unclassified',reason};
+};
 const invalidPassword=r=>!r.ok&&r.status===400&&['INVALID_LOGIN_CREDENTIALS','INVALID_PASSWORD'].includes(r.data?.error?.message);
 const unlinked=r=>r.ok&&r.data?.provider==='firebase'&&r.data?.linked===false&&r.data?.canonical_id===null;
 const deny=r=>[401,403].includes(r.status)||(r.status===404&&r.data?.code==='PGRST202');
@@ -30,42 +42,56 @@ export async function runFirebaseSmoke({auth,webKey,publishableKey,confirm,fetch
     ...(t?{authorization:'Bearer '+t}:{}),
   });
   const matches=t=>t?.uid===uid&&t?.aud===PROJECT&&t?.iss==='https://securetoken.google.com/'+PROJECT&&t?.email_verified===true;
+  let stage='create-user';const diagnostics={failure:null,cleanup:null};
   try{
     await auth.createUser({uid,email,password:old,emailVerified:true});
     flags.created=true;
+    stage='sign-in';
     const first=await signIn(old);
     flags.signedIn=first.ok&&first.data?.localId===uid&&typeof first.data?.idToken==='string'&&typeof first.data?.refreshToken==='string';
     if(!flags.signedIn)throw Error('sign-in');
+    stage='verify-initial-token';
     const initial=await auth.verifyIdToken(first.data.idToken,true);
     if(!matches(initial)||initial.role!==undefined)throw Error('unexpected initial claims');
+    stage='missing-claim-check';
     const before=await rpc(first.data.idToken);
     flags.missingClaimDenied=deny(before)||(before.ok&&before.data?.provider===null&&before.data?.linked===false&&before.data?.canonical_id===null);
     if(!flags.missingClaimDenied)throw Error('missing claim not denied');
+    stage='apply-claim';
     await auth.setCustomUserClaims(uid,{role:'authenticated'});
     flags.claimApplied=true;
+    stage='refresh-claim';
     const fresh=await refresh(first.data.refreshToken);
     if(!fresh.ok||fresh.data?.user_id!==uid||typeof fresh.data?.id_token!=='string')throw Error('refresh');
+    stage='verify-fresh-token';
     const verified=await auth.verifyIdToken(fresh.data.id_token,true);
     flags.newClaimVerified=matches(verified)&&verified.role==='authenticated';
     if(!flags.newClaimVerified)throw Error('claim');
+    stage='supabase-rpc';
     const after=await rpc(fresh.data.id_token);
     flags.signedJwtAccepted=after.ok;flags.unlinkedDenied=unlinked(after);
     flags.malformedTokenDenied=deny(await rpc('malformed-token'));
     flags.anonymousDenied=deny(await rpc());
     if(!flags.unlinkedDenied||!flags.malformedTokenDenied||!flags.anonymousDenied)throw Error('registry');
     // The client must independently sign in with the current password before update.
+    stage='wrong-password-check';
     flags.wrongCurrentRejected=invalidPassword(await signIn(password()));
     if(!flags.wrongCurrentRejected)throw Error('wrong current');
+    stage='reauthenticate';
     const reauth=await signIn(old);
     if(!reauth.ok||reauth.data?.localId!==uid||typeof reauth.data?.idToken!=='string')throw Error('reauthentication');
+    stage='password-update';
     const changed=await jsonRequest(fetcher,endpoint('accounts:update'),{idToken:reauth.data.idToken,password:next,returnSecureToken:true});
     flags.passwordChanged=changed.ok&&changed.data?.localId===uid;
     if(!flags.passwordChanged)throw Error('password update');
+    stage='password-check';
     flags.oldPasswordDenied=invalidPassword(await signIn(old));
     const newSession=await signIn(next);
     flags.newPasswordAccepted=newSession.ok&&newSession.data?.localId===uid&&typeof newSession.data?.idToken==='string';
     if(!flags.oldPasswordDenied||!flags.newPasswordAccepted)throw Error('password check');
+    stage='new-session-rpc';
     flags.newSessionUnlinkedDenied=unlinked(await rpc(newSession.data.idToken));
+    stage='new-session-claims';
     const newClaims=await auth.verifyIdToken(newSession.data.idToken,true);
     if(!matches(newClaims)||newClaims.role!=='authenticated'||!Number.isInteger(newClaims.auth_time)
         ||typeof newSession.data.refreshToken!=='string')throw Error('new session claims');
@@ -73,9 +99,11 @@ export async function runFirebaseSmoke({auth,webKey,publishableKey,confirm,fetch
     const wait=(newClaims.auth_time+1)*1000-Date.now();
     if(wait>5000)throw Error('clock skew');
     if(wait>0)await delay(wait);
+    stage='revoke-session';
     await auth.revokeRefreshTokens(uid);
     flags.refreshRevocationRequested=true;
     // Allow the independent Auth endpoints a short window to observe revocation.
+    stage='verify-revocation';
     for(let attempt=0;attempt<5;attempt++){
       if(!flags.revokedIdTokenDenied){
         try{await auth.verifyIdToken(newSession.data.idToken,true);}
@@ -88,7 +116,7 @@ export async function runFirebaseSmoke({auth,webKey,publishableKey,confirm,fetch
       if(flags.revokedIdTokenDenied&&flags.revokedRefreshDenied)break;
       if(attempt<4)await delay(1000);
     }
-  }catch{/* never return raw provider errors, keys, session tokens or passwords */}
+  }catch(e){diagnostics.failure={stage,...safeError(e)};}
   finally{
     // Cleanup even when creation returns ambiguously. Only remove this freshly
     // generated UID if the exact generated email matches; never delete real users.
@@ -100,10 +128,10 @@ export async function runFirebaseSmoke({auth,webKey,publishableKey,confirm,fetch
         }
         await auth.deleteUser(uid);
       }
-    }catch{/* verify independently below */}
-    try{await auth.getUser(uid);}catch(e){flags.cleanupVerified=notFound(e);}
+    }catch(e){if(!notFound(e))diagnostics.cleanup={stage:'lookup-or-delete',...safeError(e)};}
+    try{await auth.getUser(uid);}catch(e){flags.cleanupVerified=notFound(e);if(!flags.cleanupVerified)diagnostics.cleanup={stage:'verify-deletion',...safeError(e)};}
   }
-  return {flags,passed:Object.values(flags).every(Boolean),...(flags.cleanupVerified?{}:{cleanupUid:uid,cleanupEmail:email})};
+  return {flags,diagnostics,passed:Object.values(flags).every(Boolean),...(flags.cleanupVerified?{}:{cleanupUid:uid,cleanupEmail:email})};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   try{
