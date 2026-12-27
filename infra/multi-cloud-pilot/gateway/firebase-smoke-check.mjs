@@ -5,20 +5,30 @@ function fixture(failure=''){
   let record=null,tokenN=0,claim=false,deleted=false,revoked=false;const tokens=new Map(),events=[];
   const auth={app:{options:{projectId:'zertainity-staging'}},
     async createUser(u){record={...u};events.push('create');if(failure==='ambiguous-create')throw Error('network')},
-    async verifyIdToken(t){let v=tokens.get(t);return {uid:record.uid,aud:'zertainity-staging',iss:'https://securetoken.google.com/zertainity-staging',email_verified:true,...v}},
+    async verifyIdToken(t){if(revoked)throw Object.assign(Error('revoked'),{code:'auth/id-token-revoked'});let v=tokens.get(t);return {uid:record.uid,aud:'zertainity-staging',iss:'https://securetoken.google.com/zertainity-staging',email_verified:true,auth_time:Math.floor(Date.now()/1000)-1,...v}},
     async setCustomUserClaims(uid,c){assert.equal(uid,record.uid);assert.deepEqual(c,{role:'authenticated'});claim=true;events.push('claim');},
     async getUser(uid){if(!record||record.uid!==uid)throw Object.assign(Error('missing'),{code:'auth/user-not-found'});return {...record}},
     async revokeRefreshTokens(uid){assert.equal(record.uid,uid);revoked=true;events.push('revoke')},
     async deleteUser(uid){assert.equal(record.uid,uid);deleted=true;record=null;events.push('delete')}
   };
   const fetcher=async(url,options)=>{
+    const requestUrl=new URL(url);
+    if(requestUrl.origin==='https://securetoken.googleapis.com'&&requestUrl.pathname==='/v1/token'){
+      const b=new URLSearchParams(options.body);
+      assert.equal(b.get('grant_type'),'refresh_token');
+      assert.ok(tokens.has(b.get('refresh_token')?.replace('refresh-','')));
+      if(revoked)return Response.json({error:{message:'TOKEN_EXPIRED'}},{status:400});
+      const id_token='token-'+(++tokenN);
+      tokens.set(id_token,claim?{role:'authenticated'}:{});
+      return Response.json({user_id:record.uid,id_token});
+    }
     const b=JSON.parse(options.body);
-    if(url.includes('identitytoolkit.googleapis.com')){
-      if(url.includes('accounts:signInWithPassword')){
+    if(requestUrl.origin==='https://identitytoolkit.googleapis.com'){
+      if(requestUrl.pathname==='/v1/accounts:signInWithPassword'){
         if(b.email!==record.email||b.password!==record.password)return Response.json({error:{message:'INVALID_LOGIN_CREDENTIALS'}},{status:400});
-        const idToken='token-'+(++tokenN);tokens.set(idToken,claim?{role:'authenticated'}:{});return Response.json({localId:record.uid,idToken});
+        const idToken='token-'+(++tokenN);tokens.set(idToken,claim?{role:'authenticated'}:{});return Response.json({localId:record.uid,idToken,refreshToken:'refresh-'+idToken});
       }
-      if(url.includes('accounts:update')){
+      if(requestUrl.pathname==='/v1/accounts:update'){
         assert.ok(tokens.has(b.idToken));events.push('password-client');record.password=b.password;return Response.json({localId:record.uid});
       }
     }

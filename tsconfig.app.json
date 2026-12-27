@@ -39,7 +39,8 @@
     }
   },
   "include": [
-    "src"
+    "src",
+    "supabase/functions/_shared/support-budget.ts"
   ],
   "exclude": [
     "src/**/*.test.ts",

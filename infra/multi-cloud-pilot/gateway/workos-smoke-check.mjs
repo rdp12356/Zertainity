@@ -30,7 +30,9 @@ test('PKCE and mismatch fail closed without token exchange',async()=>{
 test('live flow forwards only the signed synthetic token and shows flags',async()=>{
   const original=globalThis.fetch;const calls=[];
   globalThis.fetch=async(url,options)=>{
-    calls.push([url,options]);if(url.includes('workos.com'))return Response.json({access_token:'mock-signed-token',user:{id:env.TEST_USER_ID,email:env.TEST_EMAIL,email_verified:true}});
+    calls.push([url,options]);
+    if(url==='https://api.workos.com/user_management/authenticate')return Response.json({access_token:'mock-signed-token',user:{id:env.TEST_USER_ID,email:env.TEST_EMAIL,email_verified:true}});
+    assert.equal(url,'https://ukkqhhwsshbathamszbi.supabase.co/rest/v1/rpc/zertainity_staging_auth_status');
     if(options.headers.authorization==='Bearer invalid-token')return new Response(null,{status:401});
     return Response.json({provider:'workos',linked:false,canonical_id:null});
   };

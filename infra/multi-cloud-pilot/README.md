@@ -1,6 +1,6 @@
 # Zertainity multi-cloud policy pilot (staging only)
 
-The isolated policy foundation has no HTTP endpoint, deployment workflow, credentials, production migrations or application imports. This draft also improves the existing Supabase security-settings UI; changes are not deployed. Existing Supabase authentication and database traffic are unchanged. Firebase and WorkOS staging remain separate. Policy tests use synthetic inputs, not live provider tokens or real users.
+The isolated policy foundation has no deployed authentication endpoint, credentials, production migrations or application imports. The Firebase staging workflow runs validation only. This draft also improves the existing Supabase security-settings UI; changes are not deployed. Existing Supabase authentication and database traffic are unchanged. Firebase and WorkOS staging remain separate. Policy tests use synthetic inputs, not live provider tokens or real users.
 
 ## Authentication
 
@@ -128,26 +128,40 @@ node --test infra/multi-cloud-pilot/gateway/workos-smoke-check.mjs
 
 ### Firebase isolated operator smoke test
 
-`gateway/firebase-smoke.mjs` is a standalone operator-run script, not a deployed endpoint. It pins the Firebase project and Supabase staging RPC, requires explicit staging confirmation, and uses only an authorized staging-only Firebase Auth Admin Application Default Credential and the two staging publishable keys. Create the short-lived credential using an approved IAM workflow; do not use a production credential, paste a service-account key into chat, or commit any credential. The script generates one exact synthetic UID/email and random password, uses Admin SDK solely for synthetic creation, claim assignment, signature verification, revocation request and deletion, verifies the client password change using fresh independent password authentication, and tests the native signed JWT against the staging RPC. Email is preverified only for this synthetic account; real email verification/recovery and MFA are not covered. An ambiguous creation is cleaned up only when the exact UID/email match. A cleanup failure prints only the generated synthetic UID/email for operator cleanup. It does not verify revocation propagation or immediate invalidation of already-issued JWTs.
+The [Firebase staging workflow](../../.github/workflows/firebase-staging-smoke.yml) runs the standalone Node smoke script. The Admin SDK is pinned in a separate locked package outside the application and closed Worker. The script uses Application Default Credentials and pins the Firebase project and isolated Supabase RPC. It refuses the Firebase emulator. It sends passwords only to Firebase.
 
-The four mock tests passed, including wrong project, provider failure and ambiguous creation cleanup. **Live execution remains blocked** until a staging-only ADC credential is available via an authorized environment. Do not expose this script as a Worker or Edge Function, install a persistent service-account private key, or open production access.
+The test creates a random synthetic Firebase user with a preverified fixture email. It checks original sign-in, denial without the custom role, refresh into a signed `authenticated` token, unlinked and malformed token handling in Supabase, rejection of an incorrect current password, a client-side password change, and revocation of both Firebase ID and refresh token access. Cleanup verifies user deletion and reports the generated UID and email only if it cannot confirm deletion. The smoke test covers a narrow read-only RPC. Live registration, email verification and recovery completion, authenticated linking and cross-account RLS with linked fixtures, WorkOS end-to-end, and expiration and logout are separate gates. Revocation-aware Firebase verification does not establish immediate revocation in Supabase's independent JWT verifier.
 
-```sh
-node --test infra/multi-cloud-pilot/gateway/firebase-smoke-check.mjs
-# Run the actual smoke test only in an approved staging environment with firebase-admin installed:
-# FIREBASE_SMOKE_CONFIRM=zertainity-staging
-# FIREBASE_STAGING_WEB_API_KEY and SUPABASE_STAGING_PUBLISHABLE_KEY provided via environment
-# node infra/multi-cloud-pilot/gateway/firebase-smoke.mjs
+#### Temporary GitHub Actions access
+
+A GitHub repository administrator creates the `firebase-staging` environment with required reviewers (prevent self-review where supported) and a selected deployment branch rule for `staging/multi-cloud-policy-pilot`. Set the following on that environment:
+
+- Variables `FIREBASE_STAGING_WIF_PROVIDER` (the provider resource name using the numeric Google project number) and `FIREBASE_STAGING_SERVICE_ACCOUNT` (an existing dedicated staging service account).
+- Secrets `FIREBASE_STAGING_WEB_API_KEY` (the staging Firebase web API key) and `SUPABASE_STAGING_PUBLISHABLE_KEY` (the publishable key for `https://ukkqhhwsshbathamszbi.supabase.co`).
+
+A Google Cloud IAM administrator with permission to manage workload identity pools/providers, custom roles, project IAM bindings and the staging service account IAM policy configures a dedicated pool and GitHub OIDC provider in `zertainity-staging`, using issuer `https://token.actions.githubusercontent.com`, the default provider audience and mapping `google.subject=assertion.sub`. Use the complete provider attribute condition:
+
+```cel
+assertion.repository_id == '1079783455' &&
+assertion.repository_owner_id == '216888158' &&
+assertion.sub == 'repo:rdp12356/Zertainity:environment:firebase-staging' &&
+assertion.ref == 'refs/heads/staging/multi-cloud-policy-pilot' &&
+assertion.workflow_ref == 'rdp12356/Zertainity/.github/workflows/firebase-staging-smoke.yml@refs/heads/staging/multi-cloud-policy-pilot' &&
+(assertion.event_name == 'push' || assertion.event_name == 'workflow_dispatch')
 ```
 
+Keep the pool dedicated to this provider. On the staging service account, grant `roles/iam.workloadIdentityUser` to exactly `principal://iam.googleapis.com/projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/POOL_ID/subject/repo:rdp12356/Zertainity:environment:firebase-staging`. Create a custom role in that project with only `firebaseauth.users.create`, `firebaseauth.users.get`, `firebaseauth.users.update`, and `firebaseauth.users.delete`. Bind it only to that service account in the staging project for the test window. Use a time-limited grant where supported. No service account key is required.
 
-### Phase 7 retry: actual recovery delivery and safe teardown
+After reviewing the branch commit and restricting the environment, temporarily set the repository Actions variable `FIREBASE_STAGING_SMOKE_ENABLED` to `true` and trigger a push to the staging branch. Manual dispatch requires the workflow to exist on the default branch. The staging workflow has no pull-request trigger. Its only job grants read-only contents access and OIDC, and uses immutable action revisions and a nonpersisted checkout credential.
 
-The staging-only, gated WorkOS harness reached the real hosted sign-in flow after two browser compatibility fixes: same-origin referrer policy preserves the real POST Origin while the authorization interstitial suppresses referrer transmission, and an explicit link to the hosted authorization endpoint avoids a CSP form-action redirect incompatibility. The gate, Origin check, PKCE, state cookies and exact synthetic subject restriction stay in place.
+After completion, verify `cleanupVerified` in the job output. If deletion cannot be confirmed, check the reported synthetic UID and email before deleting it, while the staging access is still available. Disable the repository opt-in, remove the temporary custom-role and impersonation bindings, and disable the dedicated provider unless ongoing staging access has been approved.
 
-A real synthetic WorkOS sandbox account was created using a disposable mailbox alias. Hosted sign-in rejected the submitted password; password recovery accepted the request and a genuine staging password-reset email was confirmed delivered. This verifies recovery initiation and delivery, **not** password reset completion, subsequent sign-in, or a real signed JWT against Supabase. No real account password was modified. No alternate mailbox is required to prove this single delivery.
-
-The synthetic account was deleted, the temporary redirect was removed, the original default redirect was independently re-read, and the test Worker was replaced with a closed handler and verified disabled for both workers.dev and preview URLs. No production route was enabled. Both harness test suites passed again (8/8 mocked/local tests). Firebase live execution still requires the approved isolated Admin SDK credential and was not attempted with production access. Keep this PR as a draft until genuine signed-provider JWT and password-management checks, canonical-account linking and failover/revocation tests pass.
+```bash
+npm ci --prefix infra/multi-cloud-pilot/firebase-admin --omit=optional --ignore-scripts
+node --test infra/multi-cloud-pilot/gateway/firebase-smoke-check.mjs
+# With authorized staging ADC and the configuration above:
+# FIREBASE_SMOKE_CONFIRM=zertainity-staging node infra/multi-cloud-pilot/gateway/firebase-smoke.mjs
+```
 
 ## Phase 8: custom sign-in recovery, Google branding, and email plan
 
