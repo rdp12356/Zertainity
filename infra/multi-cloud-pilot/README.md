@@ -84,3 +84,13 @@ The dedicated Cloudflare Worker `zertainity-auth-pilot` is deployed, with its wo
 node --experimental-strip-types --test infra/multi-cloud-pilot/gateway/database-check.mjs
 npx tsc --noEmit --strict --skipLibCheck --target es2022 --module esnext --moduleResolution bundler --allowImportingTsExtensions --lib es2022,dom infra/multi-cloud-pilot/gateway/{worker,database}.ts
 ```
+
+## Phase 5: verified CA and Supabase SDK adapter (partial)
+
+Downloaded the official Supabase Root 2021 CA directly from the dedicated staging project's dashboard and uploaded the CA-only certificate to Cloudflare as `zertainity-auth-pilot-supabase-ca`. Fingerprint SHA-256: `80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA`. The intended separate Hyperdrive uses `verify-full`, disabled cache and five origin connections. Credential bootstrap execution was rejected by the database connector, so the temporary function was removed and the role was verified NOLOGIN. No new Hyperdrive config or public route exists.
+
+A staged least-privilege session-gate migration was tried: RLS SELECT policies for a dedicated non-login bridge and exact eligible session/user lookup, with a five-minute age limit and server-owned eligibility marker. Although migration execution succeeded, the live test returned permission denied for managed schema auth. All changes from that migration were rolled back by a separate cleanup migration. No bypass-RLS or broad auth grants were used. The proposed SQL is not part of this PR; the pending database adapter is intentionally not wired into the Worker. A supported live session validation interface must be established and verified before account linking can be enabled.
+
+The new Supabase SDK adapter pins the actual staging project, requires a publishable key, disables browser session persistence/refresh and composes the SDK's getClaims/getUser with a required, trusted session lookup. It is not yet deployed or tested against real sessions. The Worker remains closed and unchanged. Local pilot tests: 40 passed, including input rejection, session adapter result validation and earlier tests. Actual provider credentials, verified database connection and live provider login tests are still required.
+
+Official references: https://supabase.com/docs/guides/platform/ssl-enforcement and https://developers.cloudflare.com/hyperdrive/configuration/tls-ssl-certificates-for-hyperdrive/.

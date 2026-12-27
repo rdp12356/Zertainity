@@ -11,6 +11,7 @@ const SQL = {
   link: "select zertainity_auth_pilot.gateway_link($1::text,$2::text,$3::text,$4::uuid) as ok",
   start: "select zertainity_auth_pilot.gateway_start($1::text,$2::text,$3::text,$4::uuid,$5::uuid) as ok",
   consume: "select * from zertainity_auth_pilot.gateway_consume($1::text,$2::text)",
+  session: "select * from zertainity_auth_pilot.gateway_session($1::uuid,$2::uuid)",
   role: "select current_user as role, has_schema_privilege(current_user,'auth','USAGE') as auth_access, has_schema_privilege(current_user,'storage','USAGE') as storage_access, has_table_privilege(current_user,'zertainity_auth_pilot.approvals','SELECT') as approval_read, has_table_privilege(current_user,'zertainity_auth_pilot.links','INSERT') as direct_link, has_table_privilege(current_user,'zertainity_auth_pilot.challenges','UPDATE') as direct_challenge, has_function_privilege(current_user,'zertainity_auth_pilot.gateway_link(text,text,text,uuid)','EXECUTE') as can_link, has_function_privilege(current_user,'zertainity_auth_pilot.gateway_start(text,text,text,uuid,uuid)','EXECUTE') as can_start, has_function_privilege(current_user,'zertainity_auth_pilot.gateway_consume(text,text)','EXECUTE') as can_consume, has_function_privilege(current_user,'zertainity_auth_pilot.link_approved_identity(text,text,text,uuid)','EXECUTE') as direct_function"
 };
 export function makeDatabase(connect: Connect) {
@@ -43,6 +44,16 @@ export function makeDatabase(connect: Connect) {
   };
   return {
     challenges,
+    // Proposed session gate is not deployed. Until a supported lookup is
+    // verified, callers must deny linking on errors.
+    lookupSession: async (sessionId:string,userId:string) => {
+      const rows=await query(SQL.session,[sessionId,userId]);
+      const row=rows[0];
+      if(rows.length!==1 || row?.active!==true || row.privileged!==false || !(typeof row.created_at==="string" || row.created_at instanceof Date)) return null;
+      const createdAtMs=new Date(row.created_at).getTime();
+      if(!Number.isFinite(createdAtMs))return null;
+      return {active:true,privileged:false,createdAtMs};
+    },
     link: (link:Link) => boolean(SQL.link,[link.provider,link.issuer,link.subject,link.canonicalId]),
     // Fixed denial-only check. No real user identifier, no data returned.
     probe: async () => {

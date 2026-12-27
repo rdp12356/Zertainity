@@ -57,3 +57,13 @@ test("diagnostic requires explicit denial and all function privileges",async()=>
     assert.equal(await db.probe(),expected);
   }
 });
+
+test("session lookup is exact and requires an eligible active nonprivileged row",async()=>{
+  const timestamp="2026-12-27T05:00:00Z";
+  const {db,calls}=fixture([{active:true,privileged:false,created_at:timestamp}]);
+  assert.deepEqual(await db.lookupSession("session","user"),{active:true,privileged:false,createdAtMs:Date.parse(timestamp)});
+  assert.deepEqual(calls[1].args,["session","user"]);
+  for(const rows of [[],[{active:true,privileged:true,created_at:timestamp}],[{active:true,privileged:false,created_at:"bad"}],[{active:"true",privileged:false,created_at:timestamp}]]) {
+    assert.equal(await fixture(rows).db.lookupSession("session","user"),null);
+  }
+});
