@@ -1,0 +1,46 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Zertainity staging authentication test</title><style>body{margin:3rem auto;max-width:38rem;padding:0 1rem;font:16px system-ui;color:#162821}label{display:block;margin:1rem 0}input{display:block;width:100%;box-sizing:border-box;padding:.8rem;border:1px solid #80978b;border-radius:6px}button{background:#186548;color:white;padding:.85rem 1.2rem;border:0;border-radius:6px}pre{background:#eff6f2;padding:1rem;white-space:pre-wrap}</style></head><body><main><h1>Staging authentication test</h1><p>Use only the temporary synthetic staging account. Credentials go directly to the staging Supabase Auth API and are never submitted to the worker.</p><form id="test"><label>Test email<input id="email" type="email" required autocomplete="off"></label><label>Current password<input id="current" type="password" required autocomplete="off"></label><label>New password<input id="next" type="password" required autocomplete="off"></label><button type="submit">Run sign-in and password checks</button></form><pre id="result" aria-live="polite">Ready</pre></main><script nonce="staging-check">
+const URL="https://ukkqhhwsshbathamszbi.supabase.co";
+const KEY="__STAGING_PUBLISHABLE_KEY__";
+const input=id=>document.getElementById(id);
+async function api(path,body,token,method="POST"){
+  const r=await fetch(URL+path,{method,cache:"no-store",redirect:"error",headers:{"apikey":KEY,"content-type":"application/json",...(token?{"Authorization":"Bearer "+token}:{})},body:JSON.stringify(body)});
+  let data=null;
+  try{data=await r.json()}catch{/* no response body */}
+  return {ok:r.ok,status:r.status,data};
+}
+const signIn=(email,password)=>api("/auth/v1/token?grant_type=password",{email,password});
+const logout=token=>api("/auth/v1/logout?scope=local",{},token);
+input("test").addEventListener("submit",async(e)=>{
+  e.preventDefault();
+  const email=input("email").value.trim(),old=input("current").value,next=input("next").value;
+  if(!/^auth-pilot-[0-9]+@example\.invalid$/.test(email)||old.length<12||next.length<12||old===next){input("result").textContent="Invalid synthetic account details";return}
+  input("test").querySelector("button").disabled=true;
+  const out={signedIn:false,unlinkedDenied:false,wrongCurrentPasswordDenied:false,passwordChanged:false,oldPasswordDenied:false,newPasswordAccepted:false};
+  let token,freshToken;
+  try{
+    const first=await signIn(email,old);token=first.data?.access_token;
+    out.signedIn=first.ok&&typeof token==="string";
+    if(!out.signedIn)throw Error("login");
+    const status=await api("/rest/v1/rpc/zertainity_staging_auth_status",{},token);
+    out.unlinkedDenied=status.ok&&status.data?.provider==="supabase"&&status.data.linked===false&&status.data.canonical_id===null;
+    const wrong=await api("/auth/v1/user",{password:next,current_password:"Wrong-"+crypto.randomUUID()},token,"PUT");
+    out.wrongCurrentPasswordDenied=wrong.status>=400&&wrong.status<500&&wrong.status!==429;
+    if(!out.wrongCurrentPasswordDenied)throw Error("wrong password");
+    const change=await api("/auth/v1/user",{password:next,current_password:old},token,"PUT");
+    out.passwordChanged=change.ok;
+    if(!out.passwordChanged)throw Error("change");
+    const invalid=await signIn(email,old);
+    out.oldPasswordDenied=invalid.status>=400&&invalid.status<500&&invalid.status!==429&&!invalid.data?.access_token;
+    const fresh=await signIn(email,next);freshToken=fresh.data?.access_token;
+    out.newPasswordAccepted=fresh.ok&&typeof freshToken==="string";
+    if(out.newPasswordAccepted){const status2=await api("/rest/v1/rpc/zertainity_staging_auth_status",{},freshToken);out.newSessionUnlinkedDenied=status2.ok&&status2.data?.provider==="supabase"&&status2.data.linked===false&&status2.data.canonical_id===null;}
+  }catch{/* report flags only */}
+  finally{
+    if(token)await logout(token).catch(()=>{});
+    if(freshToken)await logout(freshToken).catch(()=>{});
+    input("current").value="";input("next").value="";
+    input("result").textContent=JSON.stringify(out,null,2);
+    input("test").querySelector("button").disabled=false;
+  }
+});
+</script></body></html>

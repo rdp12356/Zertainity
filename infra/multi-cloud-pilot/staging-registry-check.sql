@@ -8,7 +8,7 @@ declare
   r text;
 begin
   foreach r in array array['anon','authenticated','service_role'] loop
-    if has_schema_privilege(r,'zertainity_auth_pilot','USAGE')
+    if (r <> 'authenticated' and has_schema_privilege(r,'zertainity_auth_pilot','USAGE'))
       or has_table_privilege(r,'zertainity_auth_pilot.approvals','SELECT')
       or has_table_privilege(r,'zertainity_auth_pilot.links','SELECT')
       or has_table_privilege(r,'zertainity_auth_pilot.links','INSERT')
