@@ -44,3 +44,16 @@ test("strict boolean result",async()=>{
   const {db}=fixture([{ok:"true"}]);
   assert.equal(await db.challenges.create("s","b","firebase","c","id"),false);
 });
+
+test("multiple consumed rows fail closed",async()=>{
+  const row={provider:"firebase",canonical_id:"id",session_id:"id",started_at:"date",expires_at:"date"};
+  const {db}=fixture([row,{provider:"other"}]);
+  assert.deepEqual(await db.challenges.consume("state","binding"),[]);
+});
+test("diagnostic requires explicit denial and all function privileges",async()=>{
+  const role={role:"zertainity_auth_gateway",auth_access:false,storage_access:false,approval_read:false,direct_link:false,direct_challenge:false,direct_function:false,can_link:true,can_start:true,can_consume:true};
+  for(const [result,expected] of [[[],false],[[{ok:"false"}],false],[[{ok:true}],false],[[{ok:false}],true]]) {
+    const db=makeDatabase(()=>({connect:async()=>{},query:async(sql)=>({rows:sql.includes("current_user")?[role]:result}),end:async()=>{}}));
+    assert.equal(await db.probe(),expected);
+  }
+});

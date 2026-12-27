@@ -11,7 +11,7 @@ const SQL = {
   link: "select zertainity_auth_pilot.gateway_link($1::text,$2::text,$3::text,$4::uuid) as ok",
   start: "select zertainity_auth_pilot.gateway_start($1::text,$2::text,$3::text,$4::uuid,$5::uuid) as ok",
   consume: "select * from zertainity_auth_pilot.gateway_consume($1::text,$2::text)",
-  role: "select current_user as role, has_schema_privilege(current_user,'auth','USAGE') as auth_access, has_schema_privilege(current_user,'storage','USAGE') as storage_access, has_table_privilege(current_user,'zertainity_auth_pilot.approvals','SELECT') as approval_read, has_table_privilege(current_user,'zertainity_auth_pilot.links','INSERT') as direct_link, has_table_privilege(current_user,'zertainity_auth_pilot.challenges','UPDATE') as direct_challenge"
+  role: "select current_user as role, has_schema_privilege(current_user,'auth','USAGE') as auth_access, has_schema_privilege(current_user,'storage','USAGE') as storage_access, has_table_privilege(current_user,'zertainity_auth_pilot.approvals','SELECT') as approval_read, has_table_privilege(current_user,'zertainity_auth_pilot.links','INSERT') as direct_link, has_table_privilege(current_user,'zertainity_auth_pilot.challenges','UPDATE') as direct_challenge, has_function_privilege(current_user,'zertainity_auth_pilot.gateway_link(text,text,text,uuid)','EXECUTE') as can_link, has_function_privilege(current_user,'zertainity_auth_pilot.gateway_start(text,text,text,uuid,uuid)','EXECUTE') as can_start, has_function_privilege(current_user,'zertainity_auth_pilot.gateway_consume(text,text)','EXECUTE') as can_consume, has_function_privilege(current_user,'zertainity_auth_pilot.link_approved_identity(text,text,text,uuid)','EXECUTE') as direct_function"
 };
 export function makeDatabase(connect: Connect) {
   async function query(sql:string, args:string[] = []): Promise<Row[]> {
@@ -29,13 +29,17 @@ export function makeDatabase(connect: Connect) {
   }
   const challenges: ChallengeDatabase = {
     create: (state,binding,provider,canonical,session) => boolean(SQL.start,[state,binding,provider,canonical,session]),
-    consume: async (state,binding) => (await query(SQL.consume,[state,binding])).flatMap(row =>
+    consume: async (state,binding) => {
+      const rows=await query(SQL.consume,[state,binding]);
+      if(rows.length!==1) return [];
+      return rows.flatMap(row =>
       (row.provider === "firebase" || row.provider === "workos") &&
       typeof row.canonical_id === "string" && typeof row.session_id === "string" &&
       (typeof row.started_at === "string" || row.started_at instanceof Date) &&
       (typeof row.expires_at === "string" || row.expires_at instanceof Date)
       ? [{provider:row.provider,canonical_id:row.canonical_id,session_id:row.session_id,started_at:row.started_at,expires_at:row.expires_at}] : []
-    )
+      );
+    }
   };
   return {
     challenges,
@@ -43,8 +47,9 @@ export function makeDatabase(connect: Connect) {
     // Fixed denial-only check. No real user identifier, no data returned.
     probe: async () => {
       const rows=await query(SQL.role), p=rows[0];
-      if(rows.length!==1 || p.role!=="zertainity_auth_gateway" || ["auth_access","storage_access","approval_read","direct_link","direct_challenge"].some(k=>p[k]!==false)) return false;
-      return !await boolean(SQL.link,["firebase","https://securetoken.google.com/zertainity-staging","probe-"+crypto.randomUUID(),crypto.randomUUID()]);
+      if(rows.length!==1 || p.role!=="zertainity_auth_gateway" || ["auth_access","storage_access","approval_read","direct_link","direct_challenge","direct_function"].some(k=>p[k]!==false) || ["can_link","can_start","can_consume"].some(k=>p[k]!==true)) return false;
+      const denied=await query(SQL.link,["firebase","https://securetoken.google.com/zertainity-staging","probe-"+crypto.randomUUID(),crypto.randomUUID()]);
+      return denied.length===1 && denied[0]?.ok===false;
     }
   };
 }
