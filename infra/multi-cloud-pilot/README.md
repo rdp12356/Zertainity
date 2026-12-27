@@ -134,7 +134,7 @@ The test creates a random synthetic Firebase user with a preverified fixture ema
 
 #### Temporary GitHub Actions access
 
-A GitHub repository administrator creates the `firebase-staging` environment with required reviewers (prevent self-review where supported) and a selected deployment branch rule for `staging/multi-cloud-policy-pilot`. Set the following on that environment:
+A GitHub repository administrator creates the `firebase-staging` environment with required reviewer `rdp12356` (owner-approved self-review permitted for this temporary staging pilot, administrator bypass disabled) and a selected deployment branch rule for `staging/multi-cloud-policy-pilot`. Set the following on that environment:
 
 - Variables `FIREBASE_STAGING_WIF_PROVIDER` (the provider resource name using the numeric Google project number) and `FIREBASE_STAGING_SERVICE_ACCOUNT` (an existing dedicated staging service account).
 - Secrets `FIREBASE_STAGING_WEB_API_KEY` (the staging Firebase web API key) and `SUPABASE_STAGING_PUBLISHABLE_KEY` (the publishable key for `https://ukkqhhwsshbathamszbi.supabase.co`).
