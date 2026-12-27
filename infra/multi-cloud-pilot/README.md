@@ -71,3 +71,16 @@ npx tsc --noEmit --strict --skipLibCheck --target es2022 --module esnext --modul
 ```
 
 Reference: https://workos.com/docs/authkit/reauthentication and https://workos.com/docs/authkit/sessions.
+
+## Phase 4: closed serverless gateway and function-only role
+
+The dedicated Cloudflare Worker `zertainity-auth-pilot` is deployed, with its workers.dev route and preview URLs disabled; its current handler rejects every path with HTTP 404 and no-store. No callback or public authentication endpoint is active. No production Worker, old WorkOS pilot, or production Supabase project was changed.
+
+`staging-gateway-role.sql` was applied only to isolated staging. The gateway role is NOLOGIN, NOSUPERUSER, NOINHERIT, NOBYPASSRLS, has a 6-connection limit and can execute exactly the three dedicated wrapper functions in the pilot schema. Wrappers have a pinned empty search path and their respective non-login restricted bridge owners, not postgres. Live privilege checks confirmed that the gateway cannot access auth/storage schemas, directly read approvals, insert links, update challenges, or invoke the underlying link function; anon/authenticated/service_role cannot execute the wrappers. No runtime password or new Hyperdrive configuration was created. The actual TLS-verified connection, role activation and independent live denial tests are still pending; do not reuse the prior WorkOS pilot's credentials. A secure credential handoff and origin certificate verification are next-stage gates.
+
+`gateway/database.ts` provides parameterized function-only DB adapters for the staged challenge and linking logic, with strict result handling and guaranteed connection cleanup. It accepts a connection factory; the deployed Worker does not instantiate the adapter yet. The local six-test suite checks fail-closed routes, parameterization, teardown, strict booleans, malformed rows and excessive privileges. Before opening the Worker, integrate the actual PostgreSQL/Hyperdrive connection with verified TLS, fresh Supabase session and role lookup, Firebase token/account verification, WorkOS PKCE and JWT verification, request origin checks and rate limits, and execute real synthetic end-to-end tests. No user-facing provider or password-management rollout is implied.
+
+```sh
+node --experimental-strip-types --test infra/multi-cloud-pilot/gateway/database-check.mjs
+npx tsc --noEmit --strict --skipLibCheck --target es2022 --module esnext --moduleResolution bundler --allowImportingTsExtensions --lib es2022,dom infra/multi-cloud-pilot/gateway/{worker,database}.ts
+```

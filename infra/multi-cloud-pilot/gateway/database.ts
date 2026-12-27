@@ -1,0 +1,50 @@
+import type { ChallengeDatabase } from "../challenge-store.ts";
+type Row = Record<string, unknown>;
+export type Connection = {
+  connect(): Promise<void>;
+  query(sql: string, args?: string[]): Promise<{rows: Row[]}>;
+  end(): Promise<void>;
+};
+export type Connect = () => Connection;
+type Link = {provider:"firebase"|"workos"; issuer:string; subject:string; canonicalId:string};
+const SQL = {
+  link: "select zertainity_auth_pilot.gateway_link($1::text,$2::text,$3::text,$4::uuid) as ok",
+  start: "select zertainity_auth_pilot.gateway_start($1::text,$2::text,$3::text,$4::uuid,$5::uuid) as ok",
+  consume: "select * from zertainity_auth_pilot.gateway_consume($1::text,$2::text)",
+  role: "select current_user as role, has_schema_privilege(current_user,'auth','USAGE') as auth_access, has_schema_privilege(current_user,'storage','USAGE') as storage_access, has_table_privilege(current_user,'zertainity_auth_pilot.approvals','SELECT') as approval_read, has_table_privilege(current_user,'zertainity_auth_pilot.links','INSERT') as direct_link, has_table_privilege(current_user,'zertainity_auth_pilot.challenges','UPDATE') as direct_challenge"
+};
+export function makeDatabase(connect: Connect) {
+  async function query(sql:string, args:string[] = []): Promise<Row[]> {
+    const conn = connect();
+    try {
+      await conn.connect();
+      return (await conn.query(sql,args)).rows;
+    } finally {
+      await conn.end().catch(()=>undefined);
+    }
+  }
+  async function boolean(sql:string,args:string[]) {
+    const rows = await query(sql,args);
+    return rows.length === 1 && rows[0]?.ok === true;
+  }
+  const challenges: ChallengeDatabase = {
+    create: (state,binding,provider,canonical,session) => boolean(SQL.start,[state,binding,provider,canonical,session]),
+    consume: async (state,binding) => (await query(SQL.consume,[state,binding])).flatMap(row =>
+      (row.provider === "firebase" || row.provider === "workos") &&
+      typeof row.canonical_id === "string" && typeof row.session_id === "string" &&
+      (typeof row.started_at === "string" || row.started_at instanceof Date) &&
+      (typeof row.expires_at === "string" || row.expires_at instanceof Date)
+      ? [{provider:row.provider,canonical_id:row.canonical_id,session_id:row.session_id,started_at:row.started_at,expires_at:row.expires_at}] : []
+    )
+  };
+  return {
+    challenges,
+    link: (link:Link) => boolean(SQL.link,[link.provider,link.issuer,link.subject,link.canonicalId]),
+    // Fixed denial-only check. No real user identifier, no data returned.
+    probe: async () => {
+      const rows=await query(SQL.role), p=rows[0];
+      if(rows.length!==1 || p.role!=="zertainity_auth_gateway" || ["auth_access","storage_access","approval_read","direct_link","direct_challenge"].some(k=>p[k]!==false)) return false;
+      return !await boolean(SQL.link,["firebase","https://securetoken.google.com/zertainity-staging","probe-"+crypto.randomUUID(),crypto.randomUUID()]);
+    }
+  };
+}
