@@ -25,8 +25,10 @@ export async function resolveCanonicalIdentity(
   provider: AuthProvider, token: string, trusted: Partial<Record<AuthProvider, Trust>>,
   dependencies: Dependencies, now: number,
 ): Promise<string | null> {
+  if (!["supabase", "firebase", "workos"].includes(provider) || !trusted ||
+    typeof token !== "string") return null;
   const trust = trusted[provider];
-  if (!trust || !trust.issuer || !trust.audience || !token || token.length > 16_384 ||
+  if (!trust || typeof trust.issuer !== "string" || !trust.issuer.trim() || typeof trust.audience !== "string" || !trust.audience.trim() || !token || token.length > 16_384 ||
     !Number.isFinite(now)) return null;
   try {
     const verified = await dependencies.verify(provider, token, trust);
@@ -37,10 +39,11 @@ export async function resolveCanonicalIdentity(
     // Ambiguous results and unlinked identities fail closed. No role assignment.
     if (mappings.length !== 1) return null;
     const mapping = mappings[0];
-    if (!UUID.test(mapping.canonicalId) || mapping.status !== "active" ||
+    if (!mapping || typeof mapping.canonicalId !== "string" || !UUID.test(mapping.canonicalId) || mapping.status !== "active" ||
       typeof mapping.privileged !== "boolean" || (mapping.privileged && provider !== "supabase")) return null;
     return mapping.canonicalId;
   } catch {
     return null;
   }
 }
+

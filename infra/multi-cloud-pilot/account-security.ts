@@ -9,6 +9,12 @@ export type SecurityRoute = "supabase-native" | "firebase-native" | "workos-host
 export function accountSecurityRoute(
   provider: AuthProvider, intent: SecurityIntent, links: readonly Identity[], privileged: boolean,
 ): SecurityRoute {
+  if (!["supabase", "firebase", "workos"].includes(provider) ||
+    !["change-password", "recover-password", "verify-email", "manage-mfa", "manage-sessions"].includes(intent) ||
+    typeof privileged !== "boolean" || !Array.isArray(links) ||
+    links.some(link => !link || !["supabase", "firebase", "workos"].includes(link.provider) ||
+      typeof link.subject !== "string" || !link.subject.trim() ||
+      typeof link.passwordEnabled !== "boolean")) return "unavailable";
   const matches = links.filter(link => link.provider === provider);
   if (matches.length !== 1 || !matches[0].subject || (privileged && provider !== "supabase")) return "unavailable";
   if ((intent === "change-password" || intent === "recover-password") && !matches[0].passwordEnabled)
@@ -32,7 +38,9 @@ type FirebaseAdapter = {
 export async function changeFirebasePassword(
   auth: FirebaseAdapter, subject: string, currentPassword: string, next: string, confirmation: string,
 ): Promise<boolean> {
-  if (!subject || !currentPassword || next.length < 12 || next !== confirmation || next === currentPassword) return false;
+  if (typeof subject !== "string" || !subject.trim() || typeof currentPassword !== "string" ||
+    !currentPassword || typeof next !== "string" || next.length < 12 ||
+    next !== confirmation || next === currentPassword) return false;
   try {
     const user = auth.currentUser();
     if (!user || user.uid !== subject || !user.email || !user.providerData.some(p => p.providerId === "password")) return false;
@@ -46,3 +54,4 @@ export async function changeFirebasePassword(
     return false;
   }
 }
+

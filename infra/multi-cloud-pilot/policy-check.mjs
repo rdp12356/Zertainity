@@ -93,3 +93,42 @@ test("Firebase denies social-only account, wrong account, failed fresh proof and
   assert.equal(await changeFirebasePassword({...base,currentUser:()=>++calls===1?fUser:{...fUser,uid:"other"}},fUser.uid,oldPassword,newPassword,newPassword),false);
   assert.equal(updated,0);
 });
+
+
+import { suggestLinkedRecovery } from "./routing.ts";
+test("malformed serialized routing contexts cannot select an issuer", () => {
+  for (const context of [null, {}, {kind:"public-entry",purpose:"unknown"},
+    {kind:"linked-recovery", linkedProviders:all, privileged:"false"},
+    {kind:"linked-recovery", linkedProviders:["firebase","firebase"], privileged:false},
+    {kind:"linked-recovery", linkedProviders:["unknown","firebase"], privileged:false},
+    {kind:"linked-recovery", linkedProviders:"firebase", privileged:false}])
+    assert.equal(chooseAuthProvider(context,authHealth,all,now),null);
+  assert.equal(chooseAuthProvider(linked(),authHealth,["firebase","unknown"],now),null);
+});
+test("outage recovery excludes the failed issuer and is not a login retry", () => {
+  assert.equal(suggestLinkedRecovery(linked(),"firebase","provider-unavailable",authHealth,all,now),"supabase");
+  assert.equal(suggestLinkedRecovery(linked(["firebase"]),"firebase","provider-unavailable",authHealth,all,now),null);
+  assert.equal(suggestLinkedRecovery(linked(["supabase"]),"firebase","provider-unavailable",authHealth,all,now),null);
+  assert.equal(suggestLinkedRecovery(linked(all,true),"supabase","provider-unavailable",authHealth,all,now),null);
+  for (const failure of ["bad-credentials","mfa-required","account-disabled","unauthorized","unknown","user-cancelled"])
+    assert.equal(suggestLinkedRecovery(linked(),"firebase",failure,authHealth,all,now),null);
+});
+test("synthetic pressure sweep never routes recovery to a failed, disabled, unlinked or exhausted provider", () => {
+  for (let i=0;i<1000;i++) {
+    const quota=i/999;
+    const health={supabase:ok({quotaUsedRatio:quota}),firebase:ok({latencyMs:i}),workos:ok({quotaUsedRatio:1})};
+    const result=suggestLinkedRecovery(linked(),"firebase","provider-unavailable",health,all,now);
+    assert.equal(result,quota===1?null:"supabase");
+    assert.equal(suggestLinkedRecovery(linked(["firebase","workos"]),"firebase","provider-unavailable",health,all,now),null);
+    assert.equal(suggestLinkedRecovery(linked(),"firebase","provider-unavailable",health,["firebase","workos"],now),null);
+  }
+});
+test("malformed account security contracts and database identifiers fail closed",async()=>{
+  for(const invalid of [null,[{provider:"firebase",subject:"u",passwordEnabled:"false"}],[{provider:"firebase",subject:" ",passwordEnabled:true}]])
+    assert.equal(accountSecurityRoute("firebase","change-password",invalid,false),"unavailable");
+  assert.equal(accountSecurityRoute("firebase","other",identities,false),"unavailable");
+  assert.equal(accountSecurityRoute("firebase","change-password",identities,"false"),"unavailable");
+  assert.equal(await resolve(verified,[{...mapping,canonicalId:[canonicalId]}]),null);
+  assert.equal(await resolve(verified,[null]),null);
+  assert.equal(await changeFirebasePassword(null,"uid","old",null,null),false);
+});
