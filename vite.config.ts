@@ -19,12 +19,24 @@ export default defineConfig(({ mode }) => {
     } catch { previewBackendBlocked = true; }
   }
 
+  // Standalone staging page is absent from ordinary/production builds.
+  const stagingAuthHost = process.env.VERCEL_URL || "";
+  const stagingAuthPage = process.env.VERCEL_ENV === "preview" &&
+    process.env.VERCEL_GIT_COMMIT_REF === "staging/multi-cloud-policy-pilot" &&
+    process.env.VITE_AUTH_STAGING_ENABLED === "true" &&
+    /^zertainity-[a-z0-9-]+-johans-projects-8eb6501a\.vercel\.app$/.test(stagingAuthHost) &&
+    /^sb_publishable_[a-zA-Z0-9_-]+$/.test(process.env.VITE_AUTH_STAGING_PUBLISHABLE_KEY || "");
+
   return {
     base: basePath,
-    ...(previewBackendBlocked ? { define: {
-      "import.meta.env.VITE_SUPABASE_URL": JSON.stringify(""),
-      "import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY": JSON.stringify(""),
-    } } : {}),
+    define: {
+      ...(previewBackendBlocked ? {
+        "import.meta.env.VITE_SUPABASE_URL": JSON.stringify(""),
+        "import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY": JSON.stringify(""),
+      } : {}),
+      "import.meta.env.VITE_AUTH_STAGING_HOST": JSON.stringify(stagingAuthPage ? stagingAuthHost : ""),
+      "import.meta.env.VITE_AUTH_STAGING_PUBLISHABLE_KEY": JSON.stringify(stagingAuthPage ? process.env.VITE_AUTH_STAGING_PUBLISHABLE_KEY : ""),
+    },
     server: {
       host: "127.0.0.1",
       port: 8080,
@@ -61,6 +73,7 @@ export default defineConfig(({ mode }) => {
         polyfill: true,
       },
       rollupOptions: {
+        ...(stagingAuthPage ? { input: { main: path.resolve(process.cwd(), 'index.html'), stagingAuth: path.resolve(process.cwd(), 'staging-auth.html') } } : {}),
         output: {
           manualChunks(id) {
             if (id.includes("node_modules")) {

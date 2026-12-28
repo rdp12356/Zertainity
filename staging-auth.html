@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src https://ukkqhhwsshbathamszbi.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>Zertainity | Staging authentication</title>
+  <link rel="icon" href="/favicon.svg">
+</head>
+<body>
+  <main class="z-auth">
+    <aside class="z-auth-brand">
+      <div class="z-auth-logo"><img src="/favicon.svg" alt="" width="42" height="42"><span>Zertainity<small>Career guidance</small></span></div>
+      <div class="z-auth-art" aria-hidden="true"><div class="z-auth-orbit z-auth-orbit-outer"></div><div class="z-auth-orbit z-auth-orbit-inner"></div><div class="z-auth-orbit z-auth-orbit-cross"></div><div class="z-auth-orbit-core">✦</div></div>
+      <div class="z-auth-brand-content"><p class="z-auth-brand-title">Your future,<br> beyond guesswork.</p><p class="z-auth-brand-description">Discover the pathways that fit you.</p></div>
+      <p class="z-auth-brand-footer">Isolated staging authentication</p>
+    </aside>
+    <section class="z-auth-main" aria-labelledby="auth-heading">
+      <div class="z-auth-top"><div class="z-auth-logo z-auth-mobile-logo"><img src="/favicon.svg" alt="" width="38" height="38"><span>Zertainity</span></div></div>
+      <div class="z-auth-card">
+        <header class="z-auth-heading"><p class="stage-label">Staging · synthetic accounts only</p><h1 id="auth-heading">Welcome back</h1><p>Test sign-in without accessing the production website.</p></header>
+        <p id="availability" role="status">Checking staging configuration…</p>
+        <form id="stage-form" class="z-auth-form" hidden>
+          <div class="z-auth-field"><label for="test-email">Synthetic email</label><input id="test-email" type="email" placeholder="auth-pilot-123@example.invalid" autocomplete="off" required maxlength="100"></div>
+          <div class="z-auth-field"><label for="test-password">Test password</label><input id="test-password" type="password" autocomplete="off" required minlength="12" maxlength="256"></div>
+          <button id="stage-submit" type="submit" class="z-auth-primary">Test sign in</button>
+        </form>
+        <p id="result" class="z-auth-help-copy" role="status" aria-live="polite"></p>
+        <p class="stage-note">Use only an operator-created, temporary staging account. Do not enter your personal email or password. A successful test checks account isolation and signs out automatically.</p>
+        <div class="z-auth-help"><p class="z-auth-help-copy">Other authentication methods</p><ul class="z-auth-pilot-methods"><li><span>Firebase</span><span>Live smoke verified; UI pending</span></li><li><span>WorkOS</span><span>Live verification pending</span></li><li><span>Google, GitHub, registration and recovery</span><span>Not enabled in this test</span></li></ul></div>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="/src/stagingAuth/main.ts"></script>
+</body>
+</html>
