@@ -15,14 +15,14 @@ psql_local() {
 psql_local < ci-local-auth-schema.sql
 for file in staging-registry.sql staging-challenges.sql staging-gateway-role.sql \
   staging-native-auth.sql staging-revocation-intents.sql staging-workos-session-intents.sql \
-  staging-newsletter-consent.sql staging-session-gate.sql staging-newsletter-deliveries.sql staging-link-rate-limit.sql staging-newsletter-outbox.sql; do
+  staging-newsletter-consent.sql staging-session-gate.sql staging-newsletter-deliveries.sql staging-link-rate-limit.sql staging-newsletter-outbox.sql staging-disconnect.sql; do
   echo "::group::Apply isolated $file"
   psql_local < "$file"
   echo "::endgroup::"
 done
 for file in staging-registry-check.sql staging-challenges-check.sql staging-native-auth-check.sql \
   staging-revocation-intents-check.sql staging-workos-session-intents-check.sql \
-  staging-newsletter-consent-check.sql staging-session-gate-check.sql staging-newsletter-deliveries-check.sql staging-link-rate-limit-check.sql staging-newsletter-outbox-check.sql; do
+  staging-newsletter-consent-check.sql staging-session-gate-check.sql staging-newsletter-deliveries-check.sql staging-link-rate-limit-check.sql staging-newsletter-outbox-check.sql staging-disconnect-check.sql; do
   echo "::group::Execute $file"
   psql_local < "$file"
   echo "::endgroup::"
@@ -32,6 +32,12 @@ done
 psql_local <<'SQL'
 insert into auth.users(id,email,email_confirmed_at,created_at,updated_at,aud,role)
 values('00000000-0000-4000-8000-000000001901','ci-race@example.invalid',now(),now(),now(),'authenticated','authenticated');
+insert into auth.sessions(id,user_id,created_at,updated_at)
+values('00000000-0000-4000-8000-000000001902','00000000-0000-4000-8000-000000001901',now(),now());
+insert into zertainity_auth_pilot.native_eligible(canonical_id,enabled)
+values('00000000-0000-4000-8000-000000001901',true);
+insert into zertainity_auth_pilot.approvals(provider,issuer,subject,canonical_id)
+values('firebase','https://securetoken.google.com/zertainity-staging','ci-race-provider','00000000-0000-4000-8000-000000001901');
 grant zertainity_auth_gateway to postgres with set true;
 set role zertainity_auth_gateway;
 select zertainity_auth_pilot.gateway_start(repeat('a',64),repeat('b',64),'firebase',
@@ -53,14 +59,6 @@ test "$(sort "$tmp"/consume-* | xargs)" = "0 1"
 echo "Concurrent challenge consumption: exactly one winner"
 # Prepare a session and exact approved link; the next transaction revokes
 # the session before committing. The racing link must never return success.
-psql_local <<'SQL'
-insert into auth.sessions(id,user_id,created_at,updated_at)
-values('00000000-0000-4000-8000-000000001902','00000000-0000-4000-8000-000000001901',now(),now());
-insert into zertainity_auth_pilot.native_eligible(canonical_id,enabled)
-values('00000000-0000-4000-8000-000000001901',true);
-insert into zertainity_auth_pilot.approvals(provider,issuer,subject,canonical_id)
-values('firebase','https://securetoken.google.com/zertainity-staging','ci-race-provider','00000000-0000-4000-8000-000000001901');
-SQL
 psql_local -Atq >"$tmp/revoke" <<'SQL' &
 begin;
 delete from auth.sessions where id='00000000-0000-4000-8000-000000001902';
@@ -83,6 +81,38 @@ SQL
 wait "$revoker"
 test "$decision" = f
 echo "Concurrent session revocation: link denied"
+# Race disconnect against the same canonical link.
+psql_local -Atq <<'SQL'
+insert into auth.sessions(id,user_id,created_at,updated_at)
+values('00000000-0000-4000-8000-000000001902','00000000-0000-4000-8000-000000001901',now(),now());
+set role zertainity_auth_gateway;
+select zertainity_auth_pilot.gateway_link('firebase','https://securetoken.google.com/zertainity-staging',
+ 'ci-race-provider','00000000-0000-4000-8000-000000001901','00000000-0000-4000-8000-000000001902');
+SQL
+psql_local -Atq >"$tmp/disconnect" <<'SQL' &
+begin;
+set role zertainity_auth_gateway;
+select zertainity_auth_pilot.gateway_disconnect('firebase','00000000-0000-4000-8000-000000001901','00000000-0000-4000-8000-000000001902');
+\echo disconnect-locked
+select pg_sleep(1);
+commit;
+SQL
+disconnector=$!
+for i in {1..50}; do
+  if grep -q '^disconnect-locked$' "$tmp/disconnect"; then break; fi
+  sleep .05
+done
+grep -q '^disconnect-locked$' "$tmp/disconnect"
+decision="$(psql_local -Atq <<'SQL'
+set role zertainity_auth_gateway;
+select zertainity_auth_pilot.gateway_link('firebase','https://securetoken.google.com/zertainity-staging',
+ 'ci-race-provider','00000000-0000-4000-8000-000000001901','00000000-0000-4000-8000-000000001902');
+SQL
+)"
+wait "$disconnector"
+grep -q '^t$' "$tmp/disconnect"
+test "$decision" = f
+echo "Concurrent disconnect: racing link denied"
 # Concurrent reservations against one key: prefill to one below limit, then
 # assert exactly one winner across independent DB connections. Prevent a test
 # starting in the last seconds of a fixed minute (not production behavior).
@@ -136,6 +166,7 @@ begin
     or exists(select 1 from zertainity_auth_pilot.links)
     or exists(select 1 from zertainity_auth_pilot.challenges)
     or exists(select 1 from zertainity_auth_pilot.native_eligible)
+    or exists(select 1 from zertainity_auth_pilot.reconnect_blocks)
     or exists(select 1 from zertainity_auth_pilot.link_rate_windows)
     or exists(select 1 from zertainity_auth_pilot.revocation_intents)
     or exists(select 1 from zertainity_auth_pilot.workos_session_intents)
