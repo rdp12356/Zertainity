@@ -15,14 +15,14 @@ psql_local() {
 psql_local < ci-local-auth-schema.sql
 for file in staging-registry.sql staging-challenges.sql staging-gateway-role.sql \
   staging-native-auth.sql staging-revocation-intents.sql staging-workos-session-intents.sql \
-  staging-newsletter-consent.sql staging-session-gate.sql staging-newsletter-deliveries.sql staging-link-rate-limit.sql staging-newsletter-outbox.sql staging-disconnect.sql staging-revocation-gate.sql staging-newsletter-campaign.sql; do
+  staging-newsletter-consent.sql staging-session-gate.sql staging-newsletter-deliveries.sql staging-link-rate-limit.sql staging-newsletter-outbox.sql staging-disconnect.sql staging-revocation-gate.sql staging-newsletter-campaign.sql staging-email-router.sql; do
   echo "::group::Apply isolated $file"
   psql_local < "$file"
   echo "::endgroup::"
 done
 for file in staging-registry-check.sql staging-challenges-check.sql staging-native-auth-check.sql \
   staging-revocation-intents-check.sql staging-workos-session-intents-check.sql \
-  staging-newsletter-consent-check.sql staging-session-gate-check.sql staging-newsletter-deliveries-check.sql staging-link-rate-limit-check.sql staging-newsletter-outbox-check.sql staging-disconnect-check.sql staging-revocation-gate-check.sql staging-newsletter-campaign-check.sql; do
+  staging-newsletter-consent-check.sql staging-session-gate-check.sql staging-newsletter-deliveries-check.sql staging-link-rate-limit-check.sql staging-newsletter-outbox-check.sql staging-disconnect-check.sql staging-revocation-gate-check.sql staging-newsletter-campaign-check.sql staging-email-router-check.sql; do
   echo "::group::Execute $file"
   psql_local < "$file"
   echo "::endgroup::"
@@ -281,6 +281,31 @@ psql_local -Atq <<'SQL'
 delete from zertainity_newsletter_pilot.consents where email='ci-campaign@example.invalid';
 delete from zertainity_newsletter_pilot.campaigns where id='00000000-0000-4000-8000-000000002621';
 SQL
+
+# Race two independent jobs against the final quota slot.
+psql_local -Atq <<'SQL'
+update zertainity_email_pilot.providers set enabled=true,attested_at=now()-interval '1 minute',attested_until=now()+interval '1 hour',quota_hour=1 where id='sendpulse';
+insert into zertainity_email_pilot.jobs(id,email,kind,content_hash,expires_at) values
+('00000000-0000-4000-8000-000000002891','quota-one@example.invalid','transactional',repeat('a',64),now()+interval '10 minutes'),
+('00000000-0000-4000-8000-000000002892','quota-two@example.invalid','transactional',repeat('a',64),now()+interval '10 minutes');
+grant zertainity_email_dispatch to postgres with set true;
+SQL
+for i in 1 2; do
+  psql_local -Atq <<SQL >"$tmp/email-quota-$i" &
+set role zertainity_email_dispatch;
+select zertainity_email_pilot.reserve('00000000-0000-4000-8000-00000000289$i',repeat('a',64),'sendpulse','00000000-0000-4000-8000-00000000290$i');
+SQL
+  pids[$i]=$!
+done
+wait "${pids[1]}"
+wait "${pids[2]}"
+test "$(sort "$tmp"/email-quota-* | xargs)" = "reserved unavailable"
+echo "Concurrent email quota reservation: exactly one winner"
+psql_local -Atq <<'SQL'
+delete from zertainity_email_pilot.attempts where job_id in ('00000000-0000-4000-8000-000000002891','00000000-0000-4000-8000-000000002892');
+delete from zertainity_email_pilot.jobs where id in ('00000000-0000-4000-8000-000000002891','00000000-0000-4000-8000-000000002892');
+update zertainity_email_pilot.providers set enabled=false,attested_at=null,attested_until=null,quota_hour=max_hour where id='sendpulse';
+SQL
 # Remove only the exact synthetic CI identity. Its FK-based pilot rows cascade.
 psql_local <<'SQL'
 delete from auth.users where id='00000000-0000-4000-8000-000000001901';
@@ -302,9 +327,14 @@ begin
     or exists(select 1 from zertainity_newsletter_pilot.consent_events)
     or exists(select 1 from zertainity_newsletter_pilot.deliveries)
     or exists(select 1 from zertainity_newsletter_pilot.suppression_events)
-    or exists(select 1 from pg_roles where (rolname like 'zertainity_auth_%' or rolname like 'zertainity_newsletter_%' or rolname='zertainity_workos_session_bridge') and rolcanlogin)
+    or exists(select 1 from zertainity_email_pilot.jobs)
+    or exists(select 1 from zertainity_email_pilot.attempts)
+    or exists(select 1 from zertainity_email_pilot.suppressions)
+    or exists(select 1 from zertainity_email_pilot.providers where enabled)
+    or exists(select 1 from pg_roles where (rolname like 'zertainity_email_%' or rolname like 'zertainity_auth_%' or rolname like 'zertainity_newsletter_%' or rolname='zertainity_workos_session_bridge') and rolcanlogin)
     then raise exception 'CI fixture cleanup or NOLOGIN boundary failed'; end if;
 end;
 $verify$;
 SQL
 echo "All isolated SQL regressions and cleanup passed"
+

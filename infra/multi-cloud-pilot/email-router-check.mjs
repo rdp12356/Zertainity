@@ -1,0 +1,66 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {PROVIDERS,validateEmail,messageDigest,buildProviderRequest,sendPrepared} from './email-providers.mjs';
+import {routeEmail,createEmailRouterStore} from './email-router.mjs';
+const fixture={jobId:'00000000-0000-4000-8000-000000002800',to:'router@example.invalid',kind:'transactional',subject:'[TEST] Zertainity',text:'Synthetic fixture only',html:'<p>Synthetic fixture only</p>'};
+const key={key:'fixture-not-a-secret',secret:'fixture-not-a-secret',domain:'zertainity.in',region:'us'};
+const responses={
+ sendpulse:{result:true,id:'receipt'},brevo:{messageId:'receipt'},mailjet:{Messages:[{Status:'success',To:[{MessageUUID:'receipt'}]}]},mailtrap:{success:true,message_ids:['receipt']},resend:{id:'receipt'},mailgun:{id:'receipt'},smtp2go:{data:{succeeded:1,failed:0,email_id:'receipt'}},plunk:{success:true,data:{emails:[{email:'receipt',status:'queued'}]}},postmark:{ErrorCode:0,MessageID:'receipt'}};
+const hosts=['api.sendpulse.com','api.brevo.com','api.mailjet.com','send.api.mailtrap.io','api.resend.com','api.mailgun.net','api.smtp2go.com','next-api.useplunk.com','api.mailersend.com','api.postmarkapp.com'];
+const success=p=>p==='mailersend'?new Response(null,{status:202,headers:{'x-message-id':'receipt'}}):new Response(JSON.stringify(responses[p]),{status:200});
+for(const [i,p] of PROVIDERS.entries())test(p.id+' request and acknowledgement fixture',async()=>{
+ const m=validateEmail(fixture),req=buildProviderRequest(p.id,m,key);
+ assert.equal(new URL(req.url).hostname,hosts[i]);assert.equal(new URL(req.url).protocol,'https:');
+ const body=req.body instanceof FormData?JSON.stringify(Object.fromEntries(req.body)):req.body;
+ assert.match(body,/router@example\.invalid/);assert.match(body,/noreply@zertainity\.in/);
+ assert.deepEqual(await sendPrepared(p.id,req,async(url,opts)=>{assert.equal(url,req.url);assert.equal(opts.redirect,'manual');assert.equal(opts.method,'POST');return success(p.id);}),{status:'accepted',receipt:'receipt'});
+});
+test('catalog matches SQL caps and default disabled',()=>{
+ const sql=readFileSync(new URL('./staging-email-router.sql',import.meta.url),'utf8');
+ for(const p of PROVIDERS)assert.ok(sql.includes("('"+p.id+"',"+p.hour+','+p.day+','+p.month+','+p.newsletter+','+p.hour+','+p.day+','+p.month+')'));
+ assert.equal(PROVIDERS.reduce((n,p)=>n+p.month,0),39600);
+ assert.match(sql,/enabled boolean not null default false/);
+});
+test('newsletter only dedicated streams with fixture unsubscribe',()=>{
+ const m=validateEmail({...fixture,kind:'newsletter'});
+ for(const p of PROVIDERS){const req=buildProviderRequest(p.id,m,key);assert.equal(!!req,p.newsletter);if(req){assert.match(req.body,/newsletter@zertainity\.in/);assert.match(req.body,/List-Unsubscribe/);assert.match(req.body,/example\.invalid\/unsubscribe/);}}
+ assert.match(buildProviderRequest('mailtrap',m,key).url,/bulk\.api/);
+ assert.equal(JSON.parse(buildProviderRequest('postmark',m,key).body).MessageStream,'broadcast');
+});
+test('invalid emails, subject, mode, credential and host refused',async()=>{
+ for(const input of [{...fixture,to:'real@example.com'},{...fixture,to:['router@example.invalid']},{...fixture,subject:'[TEST] Zertainity\r\nBcc: x'},{...fixture,text:'real content'}])assert.equal(validateEmail(input),null);
+ assert.equal(await routeEmail(fixture,{}),'denied');
+ assert.equal(buildProviderRequest('mailgun',validateEmail(fixture),{...key,domain:'evil.example'}),null);
+ assert.equal(buildProviderRequest('resend',validateEmail(fixture),{key:'fake\r\nvalue'}),null);
+});
+test('digest binds exact content and recipient',async()=>{
+ assert.notEqual(await messageDigest(validateEmail(fixture)),await messageDigest(validateEmail({...fixture,to:'other@example.invalid'})));
+});
+function harness({decisions={},outcomes={},finish=true,secret=true}={}){
+ const calls=[],sent=[],finished=[];
+ const options={mode:'isolated-fixture-only',readSecret:async()=>secret?key:null,store:{
+  reserve:async(job,digest,p,lease)=>{calls.push(p);assert.match(digest,/^[a-f0-9]{64}$/);return decisions[p]??'reserved';},
+  finish:async(job,p,lease,status,receipt)=>{finished.push({p,status,receipt});return finish;}
+ },transport:async(url)=>{const p=PROVIDERS.find((v,i)=>new URL(url).hostname===hosts[i]||v.id==='mailtrap'&&url.includes('bulk.api.mailtrap'));sent.push(p.id);const response=outcomes[p.id];if(response==='throw')throw Error('secret should not leak');return response??success(p.id);}};
+ return {options,calls,sent,finished};
+}
+test('quota skips and 401 advances with reservation and hashed receipt',async()=>{
+ const h=harness({decisions:{sendpulse:'unavailable'},outcomes:{brevo:new Response(null,{status:401})}});
+ assert.equal(await routeEmail(fixture,h.options),'accepted');assert.deepEqual(h.calls,['sendpulse','brevo','mailjet']);assert.deepEqual(h.sent,['brevo','mailjet']);assert.equal(h.finished[0].status,'rejected');assert.match(h.finished[1].receipt,/^[a-f0-9]{64}$/);
+});
+for(const [label,outcome] of [['429',new Response(null,{status:429})],['403',new Response(null,{status:403})],['500',new Response(null,{status:500})],['redirect',new Response(null,{status:302})],['malformed',new Response('not json')],['throw','throw'],['missing receipt',new Response('{}')]])test('ambiguous '+label+' never retries',async()=>{
+ const h=harness({outcomes:{sendpulse:outcome}});assert.equal(await routeEmail(fixture,h.options),'uncertain');assert.deepEqual(h.sent,['sendpulse']);assert.equal(h.finished[0].status,'unknown');
+});
+test('failed commit after acknowledgement never retries',async()=>{const h=harness({finish:false});assert.equal(await routeEmail(fixture,h.options),'uncertain');assert.deepEqual(h.sent,['sendpulse']);});
+test('denied admission stops all dispatch; missing credentials send nothing',async()=>{
+ const h=harness({decisions:{sendpulse:'denied'}});assert.equal(await routeEmail(fixture,h.options),'denied');assert.deepEqual(h.sent,[]);
+ const k=harness({secret:false});assert.equal(await routeEmail(fixture,k.options),'unavailable');assert.deepEqual(k.calls,[]);
+});
+test('newsletter uses only bulk stream',async()=>{const h=harness();assert.equal(await routeEmail({...fixture,kind:'newsletter'},h.options),'accepted');assert.deepEqual(h.calls,['mailtrap']);});
+test('store parameterizes database and closes connection',async()=>{
+ const calls=[];let closed=0;
+ const s=createEmailRouterStore(()=>({connect:async()=>{},end:async()=>{closed++;},query:async(sql,args)=>{calls.push({sql,args});return {rows:[{decision:'reserved',ok:true}]};}}));
+ assert.equal(await s.reserve(fixture.jobId,'hash','sendpulse','lease'),'reserved');assert.equal(await s.finish(fixture.jobId,'sendpulse','lease','accepted','receipt'),true);await s.monitor();await s.suppress('sendpulse','receipt','hard-bounce');
+ assert.equal(closed,4);assert.equal(calls[0].args[0],fixture.jobId);assert.ok(!calls[0].sql.includes(fixture.jobId));
+});
