@@ -38,9 +38,11 @@ begin
       then raise exception 'Replay was not deduplicated'; end if;
     if zertainity_newsletter_pilot.apply_delivery_suppression('msg_fixture001',eb,b,'complaint') <> 'denied'
       then raise exception 'Event ID conflict accepted'; end if;
+    execute 'reset role';
     if exists(select 1 from zertainity_newsletter_pilot.consents where email=a and state<>'suppressed')
       or exists(select 1 from zertainity_newsletter_pilot.consents where email=b and state<>'pending')
       then raise exception 'Incorrect consent state'; end if;
+    execute 'set local role zertainity_newsletter_bridge';
     if zertainity_newsletter_pilot.confirm_consent(repeat('1',64))
       then raise exception 'Suppressed consent regained eligibility'; end if;
     execute 'reset role';

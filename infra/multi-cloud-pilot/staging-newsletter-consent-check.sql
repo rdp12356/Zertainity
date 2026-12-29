@@ -20,8 +20,10 @@ begin
     if zertainity_newsletter_pilot.request_consent(e,g2,c2,u2,true) then raise exception 'cooldown failed'; end if;
     if zertainity_newsletter_pilot.confirm_consent(c2) then raise exception 'wrong code accepted'; end if;
     if not zertainity_newsletter_pilot.confirm_consent(c) or zertainity_newsletter_pilot.confirm_consent(c) then raise exception 'one-time confirmation failed'; end if;
+    execute 'reset role';
     if not exists(select 1 from zertainity_newsletter_pilot.consents where email=e and state='confirmed' and confirmation_hash is null)
       then raise exception 'confirmed state absent'; end if;
+    execute 'set local role zertainity_newsletter_bridge';
     if zertainity_newsletter_pilot.request_consent(e,g2,c2,u2,true) then raise exception 'confirmed consent overwritten'; end if;
     if not zertainity_newsletter_pilot.withdraw_consent(u) or zertainity_newsletter_pilot.withdraw_consent(u) then raise exception 'withdrawal failed'; end if;
     if not zertainity_newsletter_pilot.suppress_consent(e) then raise exception 'suppression failed'; end if;

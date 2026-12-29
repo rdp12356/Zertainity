@@ -15,14 +15,14 @@ psql_local() {
 psql_local < ci-local-auth-schema.sql
 for file in staging-registry.sql staging-challenges.sql staging-gateway-role.sql \
   staging-native-auth.sql staging-revocation-intents.sql staging-workos-session-intents.sql \
-  staging-newsletter-consent.sql staging-session-gate.sql staging-newsletter-deliveries.sql staging-link-rate-limit.sql staging-newsletter-outbox.sql staging-disconnect.sql staging-revocation-gate.sql; do
+  staging-newsletter-consent.sql staging-session-gate.sql staging-newsletter-deliveries.sql staging-link-rate-limit.sql staging-newsletter-outbox.sql staging-disconnect.sql staging-revocation-gate.sql staging-newsletter-campaign.sql; do
   echo "::group::Apply isolated $file"
   psql_local < "$file"
   echo "::endgroup::"
 done
 for file in staging-registry-check.sql staging-challenges-check.sql staging-native-auth-check.sql \
   staging-revocation-intents-check.sql staging-workos-session-intents-check.sql \
-  staging-newsletter-consent-check.sql staging-session-gate-check.sql staging-newsletter-deliveries-check.sql staging-link-rate-limit-check.sql staging-newsletter-outbox-check.sql staging-disconnect-check.sql staging-revocation-gate-check.sql; do
+  staging-newsletter-consent-check.sql staging-session-gate-check.sql staging-newsletter-deliveries-check.sql staging-link-rate-limit-check.sql staging-newsletter-outbox-check.sql staging-disconnect-check.sql staging-revocation-gate-check.sql staging-newsletter-campaign-check.sql; do
   echo "::group::Execute $file"
   psql_local < "$file"
   echo "::endgroup::"
@@ -231,6 +231,56 @@ echo "Concurrent canonical logout: both provider revocation intents denied"
 psql_local -Atq <<'SQL'
 delete from auth.users where id='00000000-0000-4000-8000-000000002501';
 SQL
+# A real withdrawal transaction wins against a racing authorization.
+psql_local -Atq <<'SQL'
+insert into zertainity_newsletter_pilot.campaigns(id,content_hash,enabled) values('00000000-0000-4000-8000-000000002621',repeat('a',64),true);
+do $setup$
+begin
+ if not zertainity_newsletter_pilot.request_consent('ci-campaign@example.invalid','00000000-0000-4000-8000-000000002622',repeat('1',64),repeat('2',64),true)
+ or not zertainity_newsletter_pilot.confirm_consent(repeat('1',64))
+ or not zertainity_newsletter_pilot.enqueue_campaign('00000000-0000-4000-8000-000000002621','ci-campaign@example.invalid') then
+ raise exception 'Campaign race fixture failed'; end if;
+end;
+$setup$;
+grant zertainity_newsletter_campaign_dispatch to postgres with set true;
+SQL
+for i in 1 2; do
+  psql_local -Atq <<SQL >"$tmp/campaign-claim-$i" &
+set role zertainity_newsletter_campaign_dispatch;
+select job_id||'|'||'00000000-0000-4000-8000-00000000263$i' from zertainity_newsletter_pilot.claim_campaign('00000000-0000-4000-8000-000000002621',repeat('a',64),'00000000-0000-4000-8000-00000000263$i');
+SQL
+  pids[$i]=$!
+done
+wait "${pids[1]}"
+wait "${pids[2]}"
+test "$(cat "$tmp"/campaign-claim-* | wc -l | xargs)" = 1
+IFS='|' read -r campaign_job campaign_lease < <(cat "$tmp"/campaign-claim-*)
+echo "Concurrent campaign claim: exactly one winner"
+psql_local -Atq >"$tmp/campaign-withdraw" <<'SQL' &
+begin;
+select zertainity_newsletter_pilot.withdraw_consent(repeat('2',64));
+\echo campaign-withdraw-locked
+select pg_sleep(1);
+commit;
+SQL
+withdrawer=$!
+for i in {1..50}; do
+  if grep -q '^campaign-withdraw-locked$' "$tmp/campaign-withdraw"; then break; fi
+  sleep .05
+done
+grep -q '^campaign-withdraw-locked$' "$tmp/campaign-withdraw"
+decision="$(psql_local -Atq -v job="$campaign_job" -v lease="$campaign_lease" <<'SQL'
+set role zertainity_newsletter_campaign_dispatch;
+select zertainity_newsletter_pilot.authorize_campaign(:'job'::uuid,'00000000-0000-4000-8000-000000002621',repeat('a',64),:'lease'::uuid,repeat('2',64));
+SQL
+)"
+wait "$withdrawer"
+test "$decision" = f
+echo "Concurrent newsletter withdrawal: campaign authorization denied"
+psql_local -Atq <<'SQL'
+delete from zertainity_newsletter_pilot.consents where email='ci-campaign@example.invalid';
+delete from zertainity_newsletter_pilot.campaigns where id='00000000-0000-4000-8000-000000002621';
+SQL
 # Remove only the exact synthetic CI identity. Its FK-based pilot rows cascade.
 psql_local <<'SQL'
 delete from auth.users where id='00000000-0000-4000-8000-000000001901';
@@ -246,6 +296,8 @@ begin
     or exists(select 1 from zertainity_auth_pilot.revocation_intents)
     or exists(select 1 from zertainity_auth_pilot.workos_session_intents)
     or exists(select 1 from zertainity_newsletter_pilot.consents)
+    or exists(select 1 from zertainity_newsletter_pilot.campaigns)
+    or exists(select 1 from zertainity_newsletter_pilot.campaign_messages)
     or exists(select 1 from zertainity_newsletter_pilot.confirmation_outbox)
     or exists(select 1 from zertainity_newsletter_pilot.consent_events)
     or exists(select 1 from zertainity_newsletter_pilot.deliveries)
