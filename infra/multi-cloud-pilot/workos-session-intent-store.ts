@@ -29,7 +29,7 @@ export function createWorkosSessionIntentStore(connect:Connect){
     return call("select zertainity_auth_pilot."+prefix+"($1::text,$2::text,$3::text,$4::uuid,$5::uuid,$6::text,$7::text,$8::text) as ok",args);
   }
   return {
-    checkLink:(b:Binding)=>valid(b)?call("select zertainity_auth_pilot.workos_session_link_allowed($1::uuid,$2::text,$3::text) as ok",[b.canonicalId,b.issuer,b.subject]):Promise.resolve(false),
+    checkLink:(b:Binding)=>valid(b)?call("select zertainity_auth_pilot.workos_session_link_allowed($1::uuid,$2::uuid,$3::text,$4::text) as ok",[b.canonicalId,b.canonicalSessionId,b.issuer,b.subject]):Promise.resolve(false),
     create:(i:Intent)=>operate("create",i),
     consumeIntent:(i:Intent)=>operate("consume",i),
   };

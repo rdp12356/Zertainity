@@ -13,12 +13,13 @@ begin
  end loop;
  begin
   insert into auth.users(id,email,email_confirmed_at,created_at,updated_at,aud,role) values(u,'workos-session-fixture@example.invalid',now(),now(),now(),'authenticated','authenticated');
+  insert into auth.sessions(id,user_id,created_at,updated_at) values(s,u,now(),now());
   insert into zertainity_auth_pilot.native_eligible(canonical_id,enabled) values(u,true);
   insert into zertainity_auth_pilot.approvals(provider,issuer,subject,canonical_id) values('workos',w,'user_synthetic',u);
   insert into zertainity_auth_pilot.links(provider,issuer,subject,canonical_id) values('workos',w,'user_synthetic',u);
   execute 'grant zertainity_workos_session_bridge to postgres with set true';
   execute 'set local role zertainity_workos_session_bridge';
-  if not zertainity_auth_pilot.workos_session_link_allowed(u,w,'user_synthetic') or zertainity_auth_pilot.workos_session_link_allowed(u,w,'user_other') then raise exception 'link check failed';end if;
+  if not zertainity_auth_pilot.workos_session_link_allowed(u,s,w,'user_synthetic') or zertainity_auth_pilot.workos_session_link_allowed(u,s,w,'user_other') then raise exception 'link check failed';end if;
   if not zertainity_auth_pilot.create_workos_session_intent(h,b,a,u,s,w,'user_synthetic','session_fixture')
    or zertainity_auth_pilot.create_workos_session_intent(h2,b,a,u,s,w,'user_other','session_fixture') then raise exception 'creation failed';end if;
   if zertainity_auth_pilot.consume_workos_session_intent(h,b,a,u,s,w,'user_synthetic','session_other') or

@@ -20,6 +20,7 @@ begin
     insert into auth.users(id,email,email_confirmed_at,created_at,updated_at,aud,role)
       values(u,'revocation-fixture-1@example.invalid',now(),now(),now(),'authenticated','authenticated'),
             (v,'revocation-fixture-2@example.invalid',now(),now(),now(),'authenticated','authenticated');
+    insert into auth.sessions(id,user_id,created_at,updated_at) values(s,u,now(),now());
     insert into zertainity_auth_pilot.native_eligible(canonical_id,enabled) values(u,true),(v,true);
     insert into zertainity_auth_pilot.approvals(provider,issuer,subject,canonical_id)
       values('firebase',f,'synthetic-revoke-1',u),('firebase',f,'synthetic-revoke-2',v);

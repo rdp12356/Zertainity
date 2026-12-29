@@ -22,3 +22,10 @@ test("intent issuance requires exact linked subject, live session and affirmativ
  const result=await startWorkosSessionIntent(proof,api,store,{sessionId:intent.sessionId,confirmation:"one-workos-session"},now);
  assert.match(result.state,/^[a-f0-9]{64}$/);assert.match(result.browserBinding,/^[a-f0-9]{64}$/);assert.equal(n,1);
 });
+
+test("WorkOS session listing gate passes the exact live canonical session, not a sessionless subject lookup",async()=>{
+ const calls=[];const store=createWorkosSessionIntentStore(()=>({connect:async()=>{},query:async(sql,args)=>{calls.push({sql,args});return {rows:[{ok:true}]};},end:async()=>{}}));
+ assert.equal(await store.checkLink({canonicalId,canonicalSessionId,issuer,subject}),true);
+ assert.deepEqual(calls[0].args,[canonicalId,canonicalSessionId,issuer,subject]);assert.match(calls[0].sql,/workos_session_link_allowed\(\$1::uuid,\$2::uuid,\$3::text,\$4::text\)/);
+ assert.equal(await store.checkLink({canonicalId,canonicalSessionId:"",issuer,subject}),false);assert.equal(calls.length,1);
+});

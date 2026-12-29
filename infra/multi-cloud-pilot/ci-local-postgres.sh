@@ -15,14 +15,14 @@ psql_local() {
 psql_local < ci-local-auth-schema.sql
 for file in staging-registry.sql staging-challenges.sql staging-gateway-role.sql \
   staging-native-auth.sql staging-revocation-intents.sql staging-workos-session-intents.sql \
-  staging-newsletter-consent.sql staging-session-gate.sql staging-newsletter-deliveries.sql staging-link-rate-limit.sql staging-newsletter-outbox.sql staging-disconnect.sql; do
+  staging-newsletter-consent.sql staging-session-gate.sql staging-newsletter-deliveries.sql staging-link-rate-limit.sql staging-newsletter-outbox.sql staging-disconnect.sql staging-revocation-gate.sql; do
   echo "::group::Apply isolated $file"
   psql_local < "$file"
   echo "::endgroup::"
 done
 for file in staging-registry-check.sql staging-challenges-check.sql staging-native-auth-check.sql \
   staging-revocation-intents-check.sql staging-workos-session-intents-check.sql \
-  staging-newsletter-consent-check.sql staging-session-gate-check.sql staging-newsletter-deliveries-check.sql staging-link-rate-limit-check.sql staging-newsletter-outbox-check.sql staging-disconnect-check.sql; do
+  staging-newsletter-consent-check.sql staging-session-gate-check.sql staging-newsletter-deliveries-check.sql staging-link-rate-limit-check.sql staging-newsletter-outbox-check.sql staging-disconnect-check.sql staging-revocation-gate-check.sql; do
   echo "::group::Execute $file"
   psql_local < "$file"
   echo "::endgroup::"
@@ -155,6 +155,81 @@ test "$(sort "$tmp"/outbox-* | xargs)" = "0 1"
 echo "Concurrent outbox claim: exactly one winner"
 psql_local -Atq <<'SQL'
 delete from zertainity_newsletter_pilot.consents where email='ci-outbox@example.invalid';
+SQL
+# Isolated provider intent races: exactly one consume can win; no consume
+# can succeed once the canonical native session deletion commits.
+psql_local -Atq <<'SQL'
+insert into auth.users(id,email,email_confirmed_at,created_at,updated_at,aud,role)
+values('00000000-0000-4000-8000-000000002501','ci-revoke-gate@example.invalid',now(),now(),now(),'authenticated','authenticated');
+insert into auth.sessions(id,user_id,created_at,updated_at) values('00000000-0000-4000-8000-000000002502','00000000-0000-4000-8000-000000002501',now(),now());
+insert into zertainity_auth_pilot.native_eligible(canonical_id,enabled) values('00000000-0000-4000-8000-000000002501',true);
+insert into zertainity_auth_pilot.approvals(provider,issuer,subject,canonical_id)
+values('firebase','https://securetoken.google.com/zertainity-staging','ci-revoke-gate','00000000-0000-4000-8000-000000002501'),('workos','https://api.workos.com/user_management/client_01MASPQZ98FNZNXQ5S989QH13M','user_cirevokegate','00000000-0000-4000-8000-000000002501');
+insert into zertainity_auth_pilot.links(provider,issuer,subject,canonical_id)
+values('firebase','https://securetoken.google.com/zertainity-staging','ci-revoke-gate','00000000-0000-4000-8000-000000002501'),('workos','https://api.workos.com/user_management/client_01MASPQZ98FNZNXQ5S989QH13M','user_cirevokegate','00000000-0000-4000-8000-000000002501');
+grant zertainity_auth_revoke_bridge,zertainity_workos_session_bridge to postgres with set true;
+do $setup$
+begin
+  if not zertainity_auth_pilot.create_revocation_intent(repeat('a',64),repeat('b',64),'revoke-all-firebase-sessions','00000000-0000-4000-8000-000000002501','00000000-0000-4000-8000-000000002502','https://securetoken.google.com/zertainity-staging','ci-revoke-gate')
+    or not zertainity_auth_pilot.create_revocation_intent(repeat('c',64),repeat('b',64),'revoke-all-firebase-sessions','00000000-0000-4000-8000-000000002501','00000000-0000-4000-8000-000000002502','https://securetoken.google.com/zertainity-staging','ci-revoke-gate')
+    or not zertainity_auth_pilot.create_workos_session_intent(repeat('a',64),repeat('b',64),'revoke-one-workos-session','00000000-0000-4000-8000-000000002501','00000000-0000-4000-8000-000000002502','https://api.workos.com/user_management/client_01MASPQZ98FNZNXQ5S989QH13M','user_cirevokegate','session_ci')
+    or not zertainity_auth_pilot.create_workos_session_intent(repeat('c',64),repeat('b',64),'revoke-one-workos-session','00000000-0000-4000-8000-000000002501','00000000-0000-4000-8000-000000002502','https://api.workos.com/user_management/client_01MASPQZ98FNZNXQ5S989QH13M','user_cirevokegate','session_ci')
+    then raise exception 'provider intent setup failed'; end if;
+end;
+$setup$;
+SQL
+for i in 1 2; do
+  psql_local -Atq <<'SQL' >"$tmp/firebase-consume-$i" &
+set role zertainity_auth_revoke_bridge;
+select count(*) from zertainity_auth_pilot.consume_revocation_intent(repeat('a',64),repeat('b',64),'revoke-all-firebase-sessions','00000000-0000-4000-8000-000000002501','00000000-0000-4000-8000-000000002502','https://securetoken.google.com/zertainity-staging','ci-revoke-gate');
+SQL
+  pids[$i]=$!
+done
+wait "${pids[1]}"
+wait "${pids[2]}"
+test "$(sort "$tmp"/firebase-consume-* | xargs)" = "0 1"
+for i in 1 2; do
+  psql_local -Atq <<'SQL' >"$tmp/workos-consume-$i" &
+set role zertainity_workos_session_bridge;
+select zertainity_auth_pilot.consume_workos_session_intent(repeat('a',64),repeat('b',64),'revoke-one-workos-session','00000000-0000-4000-8000-000000002501','00000000-0000-4000-8000-000000002502','https://api.workos.com/user_management/client_01MASPQZ98FNZNXQ5S989QH13M','user_cirevokegate','session_ci');
+SQL
+  pids[$i]=$!
+done
+wait "${pids[1]}"
+wait "${pids[2]}"
+test "$(sort "$tmp"/workos-consume-* | xargs)" = "f t"
+echo "Concurrent provider intent consumption: exactly one winner each"
+psql_local -Atq >"$tmp/provider-delete" <<'SQL' &
+begin;
+delete from auth.sessions where id='00000000-0000-4000-8000-000000002502';
+\echo provider-session-delete-locked
+select pg_sleep(1);
+commit;
+SQL
+revoker=$!
+for i in {1..50}; do
+  if grep -q '^provider-session-delete-locked$' "$tmp/provider-delete"; then break; fi
+  sleep .05
+done
+grep -q '^provider-session-delete-locked$' "$tmp/provider-delete"
+psql_local -Atq >"$tmp/firebase-denied" <<'SQL' &
+set role zertainity_auth_revoke_bridge;
+select count(*) from zertainity_auth_pilot.consume_revocation_intent(repeat('c',64),repeat('b',64),'revoke-all-firebase-sessions','00000000-0000-4000-8000-000000002501','00000000-0000-4000-8000-000000002502','https://securetoken.google.com/zertainity-staging','ci-revoke-gate');
+SQL
+pids[1]=$!
+psql_local -Atq >"$tmp/workos-denied" <<'SQL' &
+set role zertainity_workos_session_bridge;
+select zertainity_auth_pilot.consume_workos_session_intent(repeat('c',64),repeat('b',64),'revoke-one-workos-session','00000000-0000-4000-8000-000000002501','00000000-0000-4000-8000-000000002502','https://api.workos.com/user_management/client_01MASPQZ98FNZNXQ5S989QH13M','user_cirevokegate','session_ci');
+SQL
+pids[2]=$!
+wait "$revoker"
+wait "${pids[1]}"
+wait "${pids[2]}"
+test "$(cat "$tmp/firebase-denied")" = 0
+test "$(cat "$tmp/workos-denied")" = f
+echo "Concurrent canonical logout: both provider revocation intents denied"
+psql_local -Atq <<'SQL'
+delete from auth.users where id='00000000-0000-4000-8000-000000002501';
 SQL
 # Remove only the exact synthetic CI identity. Its FK-based pilot rows cascade.
 psql_local <<'SQL'

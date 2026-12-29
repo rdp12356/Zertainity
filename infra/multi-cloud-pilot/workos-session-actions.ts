@@ -26,10 +26,15 @@ export function createWorkosSessionApi(environmentId:string,key:string,request:t
   const headers={Authorization:"Bearer "+key,Accept:"application/json"};
   const origin="https://api.workos.com";
   async function call(path:string,body?:object){
-    const response=await request(origin+path,{method:body?"POST":"GET",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(10_000),
-      headers:body?{...headers,"Content-Type":"application/json"}:headers,...(body?{body:JSON.stringify(body)}:{})});
-    if(!response.ok)throw Error("provider unavailable");
-    return response;
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),10_000);
+    try{
+      const response=await request(origin+path,{method:body?"POST":"GET",redirect:"manual",cache:"no-store",signal:controller.signal,
+        headers:body?{...headers,"Content-Type":"application/json"}:headers,...(body?{body:JSON.stringify(body)}:{})});
+      if(!response.ok||response.redirected||response.type==="opaqueredirect"){void response.body?.cancel().catch(()=>undefined);throw Error("provider unavailable");}
+      if(body){void response.body?.cancel().catch(()=>undefined);return null;}
+      return await response.json();
+    }finally{clearTimeout(timer);}
   }
   return {environmentId,
     list:async(subject)=>{
@@ -40,8 +45,7 @@ export function createWorkosSessionApi(environmentId:string,key:string,request:t
       // to infer ownership. No raw IP address, user agent or identity returned.
       for(let page=0;page<8;page++){
         const query=new URLSearchParams({order:"asc",limit:"25"});if(after)query.set("after",after);
-        const response=await call("/user_management/users/"+subject+"/sessions?"+query);
-        const json=await response.json();
+        const json=await call("/user_management/users/"+subject+"/sessions?"+query);
         if(json?.object!=="list"||!Array.isArray(json.data)||json.data.length>25||!json.list_metadata)throw Error("invalid list");
         for(const r of json.data){
           if(r?.object!=="session"||r.user_id!==subject||typeof r.id!=="string"||!SESSION.test(r.id)||seen.has(r.id)||
@@ -70,7 +74,11 @@ export async function listLinkedWorkosSessions(proof:Proof,api:API,checkLink:Che
   try{
     const b=binding(proof,now);
     if(!b||api.environmentId!==ENVIRONMENT||await checkLink(b)!==true)return null;
-    return (await api.list(b.subject)).filter(s=>Date.parse(s.expiresAt)>now);
+    const sessions=await api.list(b.subject);
+    // Recheck after the remote list: logout, disable or unlink may occur
+    // during the API call. Never expose session summaries after that change.
+    if(await checkLink(b)!==true)return null;
+    return sessions.filter(s=>Date.parse(s.expiresAt)>now);
   }catch{return null;}
 }
 type Intent=Parameters<CheckLink>[0]&{state:string;browserBinding:string;sessionId:string;action:"revoke-one-workos-session"};

@@ -13,7 +13,7 @@ const config="sk_example_not_a_real_key";
 test("exact authenticated owner receives minimal paginated session summaries",async()=>{
  const calls=[];const api=createWorkosSessionApi(env,config,async(url,options)=>{calls.push([url,options]);return calls.length===1?list([row],other):list([{...row,id:other,impersonator:{email:"fixture@example.test"}}]);});
  assert.deepEqual(await listLinkedWorkosSessions(proof,api,async b=>b.subject===subject,now),[{id:session,updatedAt:row.updated_at,expiresAt:row.expires_at,authMethod:row.auth_method}]);
- assert.equal(new URL(calls[1][0]).searchParams.get("after"),other);assert.ok(calls.every(([url,opts])=>url.startsWith("https://api.workos.com/user_management/users/"+subject+"/sessions?")&&opts.redirect==="error"));
+ assert.equal(new URL(calls[1][0]).searchParams.get("after"),other);assert.ok(calls.every(([url,opts])=>url.startsWith("https://api.workos.com/user_management/users/"+subject+"/sessions?")&&opts.redirect==="manual"&&opts.signal instanceof AbortSignal));
 });
 test("wrong owner, duplicate, provider error, stale proof and unapproved mapping deny",async()=>{
  for(const rows of [[{...row,user_id:"user_other"}],[row,row]]){
@@ -37,4 +37,14 @@ test("post failure may be ambiguous; never auto retry or expose upstream error",
  let n=0;const api=createWorkosSessionApi(env,config,async(_url,opts)=>{if(opts.method==="POST"){n++;throw Error("private detail");}return list([row]);});
  assert.equal(await revokeLinkedWorkosSession(proof,api,async()=>true,input,now),"indeterminate");assert.equal(n,1);
  assert.throws(()=>createWorkosSessionApi("production",config));
+});
+
+test("session summaries are withheld if canonical eligibility changes during remote listing",async()=>{
+ const api=createWorkosSessionApi(env,config,async()=>list([row]));let checks=0;
+ assert.equal(await listLinkedWorkosSessions(proof,api,async b=>{assert.equal(b.canonicalSessionId,proof.legacy.sessionId);return ++checks===1;},now),null);
+ assert.equal(checks,2);
+});
+test("management API refuses redirects without following them or returning sessions",async()=>{
+ let n=0;const api=createWorkosSessionApi(env,config,async(url,options)=>{n++;assert.equal(new URL(url).origin,"https://api.workos.com");assert.equal(options.redirect,"manual");return new Response(null,{status:307,headers:{location:"https://untrusted.invalid/"}});});
+ assert.equal(await listLinkedWorkosSessions(proof,api,async()=>true,now),null);assert.equal(n,1);
 });
