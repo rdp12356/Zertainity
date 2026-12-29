@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# Run only on a throwaway GitHub-hosted Ubuntu runner. Never against a remote DB.
+set -euo pipefail
+if [[ "${GITHUB_ACTIONS:-}" != true || "${RUNNER_ENVIRONMENT:-}" != github-hosted ]]; then
+  echo "This check requires an ephemeral GitHub-hosted runner" >&2; exit 1
+fi
+cd "$(dirname "$0")"
+sudo systemctl start postgresql.service
+# Explicit Unix socket and clean environment: never use application secrets,
+# DATABASE_URL, PGHOST, a production project, or a cloud credential.
+psql_local() {
+  sudo -u postgres env -i PATH=/usr/bin:/bin PGOPTIONS='-c zertainity.ci_isolated=on' \
+    psql -X -h /var/run/postgresql -d postgres -v ON_ERROR_STOP=1 "$@"
+}
+psql_local < ci-local-auth-schema.sql
+for file in staging-registry.sql staging-challenges.sql staging-gateway-role.sql \
+  staging-native-auth.sql staging-revocation-intents.sql staging-workos-session-intents.sql \
+  staging-newsletter-consent.sql staging-session-gate.sql staging-newsletter-deliveries.sql; do
+  echo "::group::Apply isolated $file"
+  psql_local < "$file"
+  echo "::endgroup::"
+done
+for file in staging-registry-check.sql staging-challenges-check.sql staging-native-auth-check.sql \
+  staging-revocation-intents-check.sql staging-workos-session-intents-check.sql \
+  staging-newsletter-consent-check.sql staging-session-gate-check.sql staging-newsletter-deliveries-check.sql; do
+  echo "::group::Execute $file"
+  psql_local < "$file"
+  echo "::endgroup::"
+done
+# Check a real cross-connection race: atomically consuming a challenge must
+# produce exactly one result across two concurrent transactions.
+psql_local <<'SQL'
+insert into auth.users(id,email,email_confirmed_at,created_at,updated_at,aud,role)
+values('00000000-0000-4000-8000-000000001901','ci-race@example.invalid',now(),now(),now(),'authenticated','authenticated');
+grant zertainity_auth_gateway to postgres with set true;
+set role zertainity_auth_gateway;
+select zertainity_auth_pilot.gateway_start(repeat('a',64),repeat('b',64),'firebase',
+ '00000000-0000-4000-8000-000000001901','00000000-0000-4000-8000-000000001902');
+reset role;
+SQL
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+for i in 1 2; do
+  psql_local -Atq <<'SQL' >"$tmp/consume-$i" &
+set role zertainity_auth_gateway;
+select count(*) from zertainity_auth_pilot.gateway_consume(repeat('a',64),repeat('b',64));
+SQL
+  pids[$i]=$!
+done
+wait "${pids[1]}"
+wait "${pids[2]}"
+test "$(sort "$tmp"/consume-* | xargs)" = "0 1"
+echo "Concurrent challenge consumption: exactly one winner"
+# Prepare a session and exact approved link; the next transaction revokes
+# the session before committing. The racing link must never return success.
+psql_local <<'SQL'
+insert into auth.sessions(id,user_id,created_at,updated_at)
+values('00000000-0000-4000-8000-000000001902','00000000-0000-4000-8000-000000001901',now(),now());
+insert into zertainity_auth_pilot.native_eligible(canonical_id,enabled)
+values('00000000-0000-4000-8000-000000001901',true);
+insert into zertainity_auth_pilot.approvals(provider,issuer,subject,canonical_id)
+values('firebase','https://securetoken.google.com/zertainity-staging','ci-race-provider','00000000-0000-4000-8000-000000001901');
+SQL
+psql_local -Atq >"$tmp/revoke" <<'SQL' &
+set application_name='zertainity_ci_revoke';
+begin;
+delete from auth.sessions where id='00000000-0000-4000-8000-000000001902';
+select pg_sleep(1.5);
+commit;
+SQL
+revoker=$!
+locked=f
+for i in {1..50}; do
+  locked="$(psql_local -Atq -c "select exists(select 1 from pg_stat_activity where application_name='zertainity_ci_revoke' and wait_event='PgSleep')")"
+  if [[ "$locked" == t ]]; then break; fi
+  sleep .05
+done
+test "$locked" = t
+decision="$(psql_local -Atq <<'SQL'
+set role zertainity_auth_gateway;
+select zertainity_auth_pilot.gateway_link('firebase','https://securetoken.google.com/zertainity-staging',
+ 'ci-race-provider','00000000-0000-4000-8000-000000001901','00000000-0000-4000-8000-000000001902');
+SQL
+)"
+wait "$revoker"
+test "$decision" = f
+echo "Concurrent session revocation: link denied"
+# Remove only the exact synthetic CI identity. Its FK-based pilot rows cascade.
+psql_local <<'SQL'
+delete from auth.users where id='00000000-0000-4000-8000-000000001901';
+do $verify$
+begin
+  if exists(select 1 from auth.users) or exists(select 1 from auth.sessions)
+    or exists(select 1 from zertainity_auth_pilot.approvals)
+    or exists(select 1 from zertainity_auth_pilot.links)
+    or exists(select 1 from zertainity_auth_pilot.challenges)
+    or exists(select 1 from zertainity_auth_pilot.native_eligible)
+    or exists(select 1 from zertainity_auth_pilot.revocation_intents)
+    or exists(select 1 from zertainity_auth_pilot.workos_session_intents)
+    or exists(select 1 from zertainity_newsletter_pilot.consents)
+    or exists(select 1 from zertainity_newsletter_pilot.consent_events)
+    or exists(select 1 from zertainity_newsletter_pilot.deliveries)
+    or exists(select 1 from zertainity_newsletter_pilot.suppression_events)
+    or exists(select 1 from pg_roles where (rolname like 'zertainity_auth_%' or rolname like 'zertainity_newsletter_%' or rolname='zertainity_workos_session_bridge') and rolcanlogin)
+    then raise exception 'CI fixture cleanup or NOLOGIN boundary failed'; end if;
+end;
+$verify$;
+SQL
+echo "All isolated SQL regressions and cleanup passed"

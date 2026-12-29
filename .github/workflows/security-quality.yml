@@ -60,6 +60,14 @@ jobs:
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test_placeholder_not_for_network_use
         run: npm run build
 
+  staging-sql-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Execute isolated PostgreSQL schema and two-connection regressions
+        run: bash infra/multi-cloud-pilot/ci-local-postgres.sh
+
   dependency-audit:
     runs-on: ubuntu-latest
     steps:
