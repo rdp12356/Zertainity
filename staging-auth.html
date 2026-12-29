@@ -25,10 +25,11 @@
         <form id="stage-form" class="z-auth-form" hidden>
           <div class="z-auth-field"><label for="test-email">Synthetic email</label><input id="test-email" type="email" placeholder="auth-pilot-123@example.invalid" autocomplete="off" required maxlength="100"></div>
           <div class="z-auth-field"><label for="test-password">Test password</label><input id="test-password" type="password" autocomplete="off" required minlength="12" maxlength="256"></div>
+          <label class="stage-note"><input id="test-mfa" type="checkbox"> Also test authenticator enrollment, verification and removal (disposable confirmed accounts only).</label>
           <button id="stage-submit" type="submit" class="z-auth-primary">Test sign in</button>
         </form>
         <p id="result" class="z-auth-help-copy" role="status" aria-live="polite"></p>
-        <p class="stage-note">Use only an operator-created, temporary staging account. Do not enter your personal email or password. A successful test checks account isolation and signs out automatically.</p>
+        <p class="stage-note">Use only an operator-created, temporary staging account. Do not enter your personal email or password. A successful test checks account isolation and signs out automatically. For the optional MFA test, use a new confirmed account with no existing factors; delete the fixture afterward.</p>
         <div class="z-auth-help"><p class="z-auth-help-copy">Other authentication methods</p><ul class="z-auth-pilot-methods"><li><span>Firebase</span><span>Live smoke verified; UI pending</span></li><li><span>WorkOS</span><span>Live verification pending</span></li><li><span>Google, GitHub, registration and recovery</span><span>Not enabled in this test</span></li></ul></div>
       </div>
     </section>
