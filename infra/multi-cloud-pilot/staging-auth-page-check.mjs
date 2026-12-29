@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {isStagingAuthPage,isSyntheticAuthInput,testStagingSignIn} from "./staging-auth-page.ts";
+import {isStagingAuthPage,isSyntheticAuthInput,testStagingSignIn,syntheticTotp} from "./staging-auth-page.ts";
 const host="zertainity-abc-johans-projects-8eb6501a.vercel.app", key="sb_publishable_test_fixture";
 const input={origin:"https://"+host,expectedHost:host,publishableKey:key,email:"auth-pilot-123@example.invalid",password:"synthetic-password"};
 const body=(x,status=200)=>new Response(JSON.stringify(x),{status});
@@ -47,4 +47,10 @@ test("cleanup failure is never reported as success",async()=>{
 test("bad credentials are denied; rate limiting is unavailable",async()=>{
   assert.equal(await testStagingSignIn(input,async()=>body({},400)),"denied");
   assert.equal(await testStagingSignIn(input,async()=>body({},429)),"unavailable");
+});
+
+// RFC 6238 SHA-1 vector at 59 seconds, truncated to six digits.
+test("synthetic TOTP matches a known vector", async()=>{
+  assert.equal(await syntheticTotp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",59000),"287082");
+  await assert.rejects(syntheticTotp("not-base32!",59000));
 });
