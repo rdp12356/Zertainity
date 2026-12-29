@@ -27,7 +27,7 @@ export async function prepareWorkosLink(deps:Dependencies):Promise<Attempt|null>
  const state=d.state;channel=deps.makeChannel("zertainity-staging-workos:"+state);const activeChannel=channel;
  const remaining=300_000-(now()-started);if(!Number.isFinite(remaining)||remaining<=0||remaining>300_000){channel.close();return null;}
  let resolve!:(value:Result)=>void;const result=new Promise<Result>(r=>resolve=r);let finished=false,completing=false,sent=false,timer:unknown;const controller=new AbortController();
- const close=(value:Result)=>{if(finished)return;finished=true;controller.abort();activeChannel.onmessage=null;activeChannel.close();deps.clearTimer(timer);resolve(value);};
+ const close=(value:Result)=>{if(finished)return;finished=true;controller.abort();activeChannel.onmessage=null;activeChannel.close();if(timer!==undefined){deps.clearTimer(timer);timer=undefined;}resolve(value);};
  timer=deps.setTimer(()=>close(sent?"unconfirmed":"cancelled"),remaining);
  activeChannel.onmessage=async event=>{
   if(finished||completing||event.origin!==ORIGIN)return;
