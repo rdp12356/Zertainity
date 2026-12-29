@@ -49,3 +49,25 @@ export async function testStagingSignIn(input: Input, request: Request = fetch):
   }
   return result;
 }
+
+// TOTP generation for disposable synthetic preview fixtures only.
+export async function syntheticTotp(secret: string, now = Date.now()): Promise<string> {
+  if (!/^[A-Z2-7]{16,128}={0,6}$/.test(secret) || !Number.isFinite(now) || now < 0) throw new Error("Invalid synthetic factor");
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const bytes: number[] = [];
+  let bits = 0, value = 0;
+  for (const char of secret.replace(/=+$/, "")) {
+    const n = alphabet.indexOf(char);
+    if (n < 0) throw new Error("Invalid synthetic factor");
+    value = (value << 5) | n;
+    bits += 5;
+    if (bits >= 8) { bits -= 8; bytes.push((value >>> bits) & 255); }
+  }
+  const count = new ArrayBuffer(8);
+  new DataView(count).setBigUint64(0, BigInt(Math.floor(now / 30_000)));
+  const key = await crypto.subtle.importKey("raw", new Uint8Array(bytes), { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, count));
+  const offset = mac[mac.length - 1] & 15;
+  return String((new DataView(mac.buffer).getUint32(offset) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+
