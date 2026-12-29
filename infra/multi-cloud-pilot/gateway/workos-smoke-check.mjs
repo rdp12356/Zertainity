@@ -49,3 +49,13 @@ test('different user cannot access the staging RPC',async()=>{
   const original=globalThis.fetch;let n=0;globalThis.fetch=async()=>{n++;return Response.json({access_token:'mock-token',user:{id:'user_unexpected',email:env.TEST_EMAIL,email_verified:true}})};
   try{let r=await callback(await start());assert.equal(r.status,403);assert.equal(n,1)}finally{globalThis.fetch=original;}
 });
+
+test('unverified or impersonated synthetic identity cannot access the staging RPC',async()=>{
+  const original=globalThis.fetch;
+  try{
+    for(const override of [{user:{id:env.TEST_USER_ID,email:env.TEST_EMAIL,email_verified:false}},{impersonator:{email:'operator@example.invalid'}}]){
+      let calls=0;globalThis.fetch=async()=>{calls++;return Response.json({access_token:'mock-token',user:{id:env.TEST_USER_ID,email:env.TEST_EMAIL,email_verified:true},...override})};
+      const r=await callback(await start());assert.equal(r.status,403);assert.equal(calls,1);
+    }
+  }finally{globalThis.fetch=original;}
+});

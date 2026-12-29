@@ -21,9 +21,10 @@ test("all requests fail closed",async()=>{
 test("link query parameterized and teardown guaranteed",async()=>{
   const {db,calls}=fixture([{ok:true}]);
   const subject="test'--";
-  assert.equal(await db.link({provider:"firebase",issuer:"issuer",subject,canonicalId:"id"}),true);
+  assert.equal(await db.link({provider:"firebase",issuer:"issuer",subject,canonicalId:"id",sessionId:"session"}),true);
   assert.equal(calls[1].sql.includes(subject),false);
   assert.equal(calls[1].args[2],subject);
+  assert.deepEqual(calls[1].args.slice(3),["id","session"]);
   assert.equal(calls[2],"end");
 });
 test("failed connection still closes",async()=>{
@@ -51,7 +52,7 @@ test("multiple consumed rows fail closed",async()=>{
   assert.deepEqual(await db.challenges.consume("state","binding"),[]);
 });
 test("diagnostic requires explicit denial and all function privileges",async()=>{
-  const role={role:"zertainity_auth_gateway",auth_access:false,storage_access:false,approval_read:false,direct_link:false,direct_challenge:false,direct_function:false,can_link:true,can_start:true,can_consume:true};
+  const role={role:"zertainity_auth_gateway",auth_access:false,storage_access:false,approval_read:false,direct_link:false,direct_challenge:false,direct_function:false,can_link:true,can_start:true,can_consume:true,can_session:true,legacy_link:false};
   for(const [result,expected] of [[[],false],[[{ok:"false"}],false],[[{ok:true}],false],[[{ok:false}],true]]) {
     const db=makeDatabase(()=>({connect:async()=>{},query:async(sql)=>({rows:sql.includes("current_user")?[role]:result}),end:async()=>{}}));
     assert.equal(await db.probe(),expected);

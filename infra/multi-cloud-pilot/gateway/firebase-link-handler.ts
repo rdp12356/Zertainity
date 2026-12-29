@@ -10,7 +10,7 @@ const HEX = /^[a-f0-9]{64}$/;
 const MAX_BODY = 18_000;
 const MAX_TOKEN = 16_384;
 type FirebaseAdmin = Parameters<typeof verifyFreshFirebase>[0];
-type Link = {provider:"firebase"|"workos"; issuer:string; subject:string; canonicalId:string};
+type Link = {provider:"firebase"|"workos"; issuer:string; subject:string; canonicalId:string;sessionId:string};
 type Operation = "start" | "complete";
 export type FirebaseLinkDependencies = {
   challenges:ChallengeDatabase;
@@ -98,12 +98,12 @@ export function createFirebaseLinkHandler(deps:FirebaseLinkDependencies){
         verifyExternal:(provider,token,time)=>provider==="firebase"?verifyFreshFirebase(deps.firebaseAdmin,token,time):Promise.resolve(null),
         writeApprovedLink:async(link)=>{
           // Recheck after the independent Firebase proof, before any write.
-          // The live database transaction must also enforce current eligibility.
+          // The live database transaction rechecks and locks the exact session and eligibility.
           const current=await deps.verifyLegacy(legacyToken,now());
           if(!current||!verifiedLegacy||current.canonicalId!==verifiedLegacy.canonicalId||
              current.sessionId!==verifiedLegacy.sessionId||current.issuer!==verifiedLegacy.issuer||
              link.provider!=="firebase"||link.canonicalId!==current.canonicalId)return false;
-          return deps.writeApprovedLink(link);
+          return deps.writeApprovedLink({...link,sessionId:current.sessionId});
         },
       },now());
       return result==="linked"?respond(200,{status:"linked"},""):denied(true);

@@ -59,7 +59,7 @@ export default {async fetch(req,env){
       if(!auth.ok)return result({...flags,exchangeStatus:auth.status},502);
       const token=await auth.json();
       flags.codeExchanged=typeof token.access_token==='string'&&token.access_token.length<16384;
-      flags.syntheticUserMatched=token.user?.id===env.TEST_USER_ID&&token.user?.email===env.TEST_EMAIL&&token.user?.email_verified===true;
+      flags.syntheticUserMatched=token.user?.id===env.TEST_USER_ID&&token.user?.email===env.TEST_EMAIL&&token.user?.email_verified===true&&token.impersonator==null;
       if(!flags.codeExchanged||!flags.syntheticUserMatched)return result(flags,403);
       const apiHeaders={apikey:env.SUPABASE_PUBLISHABLE_KEY,authorization:'Bearer '+token.access_token};
       const s=await post(SUPABASE,{},apiHeaders);

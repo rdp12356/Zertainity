@@ -30,7 +30,7 @@ const complete=(f,c,body={state:c.state,firebaseToken:external},headers={})=>f.h
 test("same-origin fresh dual proof links once, cookie expires and no identity or token is returned",async()=>{
   const f=fixture(),c=await start(f);const r=await complete(f,c);
   assert.equal(r.status,200);assert.deepEqual(await r.json(),{status:"linked"});assert.match(r.headers.get("set-cookie"),/Max-Age=0/);
-  assert.equal(r.headers.get("cache-control"),"no-store");assert.deepEqual(f.writes,[{provider:"firebase",issuer:fbIssuer,subject:"synthetic-f",canonicalId:canonical}]);
+  assert.equal(r.headers.get("cache-control"),"no-store");assert.deepEqual(f.writes,[{provider:"firebase",issuer:fbIssuer,subject:"synthetic-f",canonicalId:canonical,sessionId:session}]);
   assert.equal(f.checks(),3);assert.equal((await complete(f,c)).status,403);assert.equal(f.writes.length,1);
 });
 test("foreign or missing origin, cross-site fetch, wrong host, query or GET cannot create a challenge",async()=>{
