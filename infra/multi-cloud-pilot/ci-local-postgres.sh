@@ -15,14 +15,14 @@ psql_local() {
 psql_local < ci-local-auth-schema.sql
 for file in staging-registry.sql staging-challenges.sql staging-gateway-role.sql \
   staging-native-auth.sql staging-revocation-intents.sql staging-workos-session-intents.sql \
-  staging-newsletter-consent.sql staging-session-gate.sql staging-newsletter-deliveries.sql; do
+  staging-newsletter-consent.sql staging-session-gate.sql staging-newsletter-deliveries.sql staging-link-rate-limit.sql; do
   echo "::group::Apply isolated $file"
   psql_local < "$file"
   echo "::endgroup::"
 done
 for file in staging-registry-check.sql staging-challenges-check.sql staging-native-auth-check.sql \
   staging-revocation-intents-check.sql staging-workos-session-intents-check.sql \
-  staging-newsletter-consent-check.sql staging-session-gate-check.sql staging-newsletter-deliveries-check.sql; do
+  staging-newsletter-consent-check.sql staging-session-gate-check.sql staging-newsletter-deliveries-check.sql staging-link-rate-limit-check.sql; do
   echo "::group::Execute $file"
   psql_local < "$file"
   echo "::endgroup::"
@@ -62,20 +62,18 @@ insert into zertainity_auth_pilot.approvals(provider,issuer,subject,canonical_id
 values('firebase','https://securetoken.google.com/zertainity-staging','ci-race-provider','00000000-0000-4000-8000-000000001901');
 SQL
 psql_local -Atq >"$tmp/revoke" <<'SQL' &
-set application_name='zertainity_ci_revoke';
 begin;
 delete from auth.sessions where id='00000000-0000-4000-8000-000000001902';
-select pg_sleep(1.5);
+\echo session-delete-locked
+select pg_sleep(1);
 commit;
 SQL
 revoker=$!
-locked=f
 for i in {1..50}; do
-  locked="$(psql_local -Atq -c "select exists(select 1 from pg_stat_activity where application_name='zertainity_ci_revoke' and wait_event='PgSleep')")"
-  if [[ "$locked" == t ]]; then break; fi
+  if grep -q '^session-delete-locked$' "$tmp/revoke"; then break; fi
   sleep .05
 done
-test "$locked" = t
+grep -q '^session-delete-locked$' "$tmp/revoke"
 decision="$(psql_local -Atq <<'SQL'
 set role zertainity_auth_gateway;
 select zertainity_auth_pilot.gateway_link('firebase','https://securetoken.google.com/zertainity-staging',
@@ -85,6 +83,29 @@ SQL
 wait "$revoker"
 test "$decision" = f
 echo "Concurrent session revocation: link denied"
+# Concurrent reservations against one key: prefill to one below limit, then
+# assert exactly one winner across independent DB connections. Prevent a test
+# starting in the last seconds of a fixed minute (not production behavior).
+sec=$((10#$(date +%S)))
+if (( sec >= 56 )); then sleep $((61-sec)); fi
+psql_local -Atq <<'SQL'
+set role zertainity_auth_gateway;
+select zertainity_auth_pilot.gateway_rate_limit('link-start',repeat('e',64)) from generate_series(1,5);
+SQL
+for i in 1 2; do
+  psql_local -Atq <<'SQL' >"$tmp/rate-$i" &
+set role zertainity_auth_gateway;
+select zertainity_auth_pilot.gateway_rate_limit('link-start',repeat('e',64));
+SQL
+  pids[$i]=$!
+done
+wait "${pids[1]}"
+wait "${pids[2]}"
+test "$(sort "$tmp"/rate-* | xargs)" = "f t"
+echo "Concurrent rate reservation: exactly one winner"
+psql_local -Atq <<'SQL'
+delete from zertainity_auth_pilot.link_rate_windows where scope='link-start' and key_hash in ('global',repeat('e',64));
+SQL
 # Remove only the exact synthetic CI identity. Its FK-based pilot rows cascade.
 psql_local <<'SQL'
 delete from auth.users where id='00000000-0000-4000-8000-000000001901';
@@ -95,6 +116,7 @@ begin
     or exists(select 1 from zertainity_auth_pilot.links)
     or exists(select 1 from zertainity_auth_pilot.challenges)
     or exists(select 1 from zertainity_auth_pilot.native_eligible)
+    or exists(select 1 from zertainity_auth_pilot.link_rate_windows)
     or exists(select 1 from zertainity_auth_pilot.revocation_intents)
     or exists(select 1 from zertainity_auth_pilot.workos_session_intents)
     or exists(select 1 from zertainity_newsletter_pilot.consents)

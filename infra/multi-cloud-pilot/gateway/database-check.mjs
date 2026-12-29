@@ -52,7 +52,7 @@ test("multiple consumed rows fail closed",async()=>{
   assert.deepEqual(await db.challenges.consume("state","binding"),[]);
 });
 test("diagnostic requires explicit denial and all function privileges",async()=>{
-  const role={role:"zertainity_auth_gateway",auth_access:false,storage_access:false,approval_read:false,direct_link:false,direct_challenge:false,direct_function:false,can_link:true,can_start:true,can_consume:true,can_session:true,legacy_link:false};
+  const role={role:"zertainity_auth_gateway",auth_access:false,storage_access:false,approval_read:false,direct_link:false,direct_challenge:false,direct_function:false,can_link:true,can_start:true,can_consume:true,can_session:true,legacy_link:false,direct_rate:false,can_rate:true};
   for(const [result,expected] of [[[],false],[[{ok:"false"}],false],[[{ok:true}],false],[[{ok:false}],true]]) {
     const db=makeDatabase(()=>({connect:async()=>{},query:async(sql)=>({rows:sql.includes("current_user")?[role]:result}),end:async()=>{}}));
     assert.equal(await db.probe(),expected);
@@ -68,3 +68,5 @@ test("session lookup is exact and requires an eligible active nonprivileged row"
     assert.equal(await fixture(rows).db.lookupSession("session","user"),null);
   }
 });
+
+test("rate reservation uses only fixed parameterized function and strict boolean response",async()=>{const {db,calls}=fixture([{ok:true}]);const key="a".repeat(64);assert.equal(await db.reserveLinkRate("link-start",key),true);assert.deepEqual(calls[1].args,["link-start",key]);assert.ok(!calls[1].sql.includes(key));assert.equal(await fixture([{ok:"true"}]).db.reserveLinkRate("link-start",key),false);});
