@@ -15,14 +15,14 @@ psql_local() {
 psql_local < ci-local-auth-schema.sql
 for file in staging-registry.sql staging-challenges.sql staging-gateway-role.sql \
   staging-native-auth.sql staging-revocation-intents.sql staging-workos-session-intents.sql \
-  staging-newsletter-consent.sql staging-session-gate.sql staging-newsletter-deliveries.sql staging-link-rate-limit.sql; do
+  staging-newsletter-consent.sql staging-session-gate.sql staging-newsletter-deliveries.sql staging-link-rate-limit.sql staging-newsletter-outbox.sql; do
   echo "::group::Apply isolated $file"
   psql_local < "$file"
   echo "::endgroup::"
 done
 for file in staging-registry-check.sql staging-challenges-check.sql staging-native-auth-check.sql \
   staging-revocation-intents-check.sql staging-workos-session-intents-check.sql \
-  staging-newsletter-consent-check.sql staging-session-gate-check.sql staging-newsletter-deliveries-check.sql staging-link-rate-limit-check.sql; do
+  staging-newsletter-consent-check.sql staging-session-gate-check.sql staging-newsletter-deliveries-check.sql staging-link-rate-limit-check.sql staging-newsletter-outbox-check.sql; do
   echo "::group::Execute $file"
   psql_local < "$file"
   echo "::endgroup::"
@@ -106,6 +106,26 @@ echo "Concurrent rate reservation: exactly one winner"
 psql_local -Atq <<'SQL'
 delete from zertainity_auth_pilot.link_rate_windows where scope='link-start' and key_hash in ('global',repeat('e',64));
 SQL
+# Two workers competing for one queued confirmation must not both receive it.
+psql_local -Atq <<'SQL'
+grant zertainity_newsletter_enqueue,zertainity_newsletter_dispatch to postgres with set true;
+set role zertainity_newsletter_enqueue;
+select zertainity_newsletter_pilot.enqueue_confirmation('ci-outbox@example.invalid','00000000-0000-4000-8000-000000009901',repeat('f',64),repeat('e',64));
+SQL
+for i in 1 2; do
+  psql_local -Atq <<SQL >"$tmp/outbox-$i" &
+set role zertainity_newsletter_dispatch;
+select count(*) from zertainity_newsletter_pilot.claim_confirmation('00000000-0000-4000-8000-00000000990$i');
+SQL
+  pids[$i]=$!
+done
+wait "${pids[1]}"
+wait "${pids[2]}"
+test "$(sort "$tmp"/outbox-* | xargs)" = "0 1"
+echo "Concurrent outbox claim: exactly one winner"
+psql_local -Atq <<'SQL'
+delete from zertainity_newsletter_pilot.consents where email='ci-outbox@example.invalid';
+SQL
 # Remove only the exact synthetic CI identity. Its FK-based pilot rows cascade.
 psql_local <<'SQL'
 delete from auth.users where id='00000000-0000-4000-8000-000000001901';
@@ -120,6 +140,7 @@ begin
     or exists(select 1 from zertainity_auth_pilot.revocation_intents)
     or exists(select 1 from zertainity_auth_pilot.workos_session_intents)
     or exists(select 1 from zertainity_newsletter_pilot.consents)
+    or exists(select 1 from zertainity_newsletter_pilot.confirmation_outbox)
     or exists(select 1 from zertainity_newsletter_pilot.consent_events)
     or exists(select 1 from zertainity_newsletter_pilot.deliveries)
     or exists(select 1 from zertainity_newsletter_pilot.suppression_events)
