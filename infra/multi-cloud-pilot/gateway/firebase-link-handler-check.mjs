@@ -82,3 +82,7 @@ test("legacy revocation after Firebase proof blocks atomic write; database appro
   const g=fixture(),d=await start(g);g.options.writeApprovedLink=async()=>false;
   assert.equal((await complete(g,d)).status,403);assert.equal((await complete(g,d)).status,403);
 });
+test("an unknown database write outcome is unconfirmed, not a definitive denial or retry",async()=>{
+  const f=fixture(),c=await start(f);f.options.writeApprovedLink=async()=>{throw Error("connection lost after possible commit");};
+  const r=await complete(f,c);assert.equal(r.status,503);assert.deepEqual(await r.json(),{status:"unconfirmed"});assert.equal((await complete(f,c)).status,403);
+});

@@ -42,7 +42,7 @@ export async function buildWorkosReauthentication(
     const challenge=b64url(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(v))));
     const url=new URL("https://api.workos.com/user_management/authorize");
     url.search=new URLSearchParams({client_id:CLIENT,provider:"authkit",response_type:"code",redirect_uri:config.callback,
-      state,code_challenge:challenge,code_challenge_method:"S256",max_age:"0"}).toString();
+      state,code_challenge:challenge,code_challenge_method:"S256",max_age:"0",prompt:"login"}).toString();
     return url.toString();
   }catch{return null;}
 }
@@ -50,7 +50,7 @@ export async function buildWorkosReauthentication(
 // and verified the current legacy session. No raw bearer token accepted here.
 export async function exchangeFreshWorkos(
   config:Config,state:string,browserBinding:string,code:string,now:number,
-  verifyJWT:VerifyJWT,upstream:typeof fetch=fetch,
+  verifyJWT:VerifyJWT,upstream:typeof fetch=fetch,clock:()=>number=()=>now,
 ):Promise<ExternalProof|null>{
   if(!valid(config,state,browserBinding)||typeof code!=="string"||!code||code.length>1024||!Number.isFinite(now))return null;
   try{
@@ -67,12 +67,15 @@ export async function exchangeFreshWorkos(
     // Bind to an official JOSE verifier against the pinned JWKS/issuer and
     // RS256 only. The AuthKit token may omit aud; client_id is mandatory.
     const c=await verifyJWT(result.access_token,{issuer:ISSUER,clientId:CLIENT,jwksUrl:JWKS,algorithms:["RS256"]});
+    const checkedAt=clock();
+    if(!Number.isFinite(checkedAt)||checkedAt<now||checkedAt-now>15_000)return null;
     if(c.iss!==ISSUER||c.client_id!==CLIENT||c.sub!==user.id||c.act!=null||c.impersonator!=null||
       typeof c.sid!=="string"||!/^session_[A-Za-z0-9]{1,120}$/.test(c.sid)||
       typeof c.auth_time!=="number"||!Number.isFinite(c.auth_time)||c.auth_time*1000>now||now-c.auth_time*1000>300_000||
-      typeof c.iat!=="number"||!Number.isFinite(c.iat)||c.iat<c.auth_time||c.iat*1000>now||
-      typeof c.exp!=="number"||!Number.isFinite(c.exp)||c.exp<=c.iat||c.exp*1000<=now)return null;
+      typeof c.iat!=="number"||!Number.isFinite(c.iat)||c.iat<c.auth_time||c.iat*1000>checkedAt||
+      typeof c.exp!=="number"||!Number.isFinite(c.exp)||c.exp<=c.iat||c.exp*1000<=checkedAt)return null;
     // Access/refresh tokens are neither logged, returned nor stored.
     return {provider:"workos",issuer:ISSUER,subject:user.id,authenticatedAtMs:c.auth_time*1000};
   }catch{return null;}
 }
+

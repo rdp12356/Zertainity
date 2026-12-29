@@ -86,7 +86,7 @@ export function createFirebaseLinkHandler(deps:FirebaseLinkDependencies){
       const binding=bindingFrom(request);
       if(!binding||Object.keys(data).length!==2||typeof data.state!=="string"||!HEX.test(data.state)||
          typeof data.firebaseToken!=="string"||!data.firebaseToken||data.firebaseToken.length>MAX_TOKEN)return denied();
-      let verifiedLegacy:LegacyProof|null=null;
+      let verifiedLegacy:LegacyProof|null=null,writeAttempted=false,writeResolved=false;
       const result=await completeStagingLink({
         state:data.state,browserBinding:binding,legacyToken,externalTokenOrCode:data.firebaseToken,
       },{
@@ -103,10 +103,12 @@ export function createFirebaseLinkHandler(deps:FirebaseLinkDependencies){
           if(!current||!verifiedLegacy||current.canonicalId!==verifiedLegacy.canonicalId||
              current.sessionId!==verifiedLegacy.sessionId||current.issuer!==verifiedLegacy.issuer||
              link.provider!=="firebase"||link.canonicalId!==current.canonicalId)return false;
-          return deps.writeApprovedLink({...link,sessionId:current.sessionId});
+          writeAttempted=true;
+          const written=await deps.writeApprovedLink({...link,sessionId:current.sessionId});
+          writeResolved=true;return written;
         },
       },now());
-      return result==="linked"?respond(200,{status:"linked"},""):denied(true);
+      return result==="linked"?respond(200,{status:"linked"},""):writeAttempted&&!writeResolved?respond(503,{status:"unconfirmed"},""):denied(true);
     }catch{return denied(operation==="complete");}
   };
 }
