@@ -12,7 +12,7 @@ const hex=(b:ArrayBuffer)=>Array.from(new Uint8Array(b),v=>v.toString(16).padSta
 const digest=async(s:string)=>hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s)));
 export async function campaignContentHash(content:Content):Promise<string|null>{
  if(!content||typeof content.subject!=="string"||typeof content.text!=="string"||
-    !content.subject.startsWith("Zertainity: ")||content.subject.length>100||/[\r\n\x00-\x1f\x7f]/.test(content.subject)||
+    !content.subject.startsWith("Zertainity: ")||content.subject.length>100||Array.from(content.subject).some(ch=>ch.charCodeAt(0)<32||ch.charCodeAt(0)===127)||
     !content.text.trim()||content.text.length>6000||content.text.includes("\x00"))return null;
  return digest(JSON.stringify([content.subject,content.text]));
 }
