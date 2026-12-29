@@ -18,9 +18,24 @@ function result(flags,status=200){
   h.append('set-cookie',cookie('state','',0));h.append('set-cookie',cookie('verifier','',0));
   return new Response(JSON.stringify(flags,null,2),{status,headers:h});
 }
-async function post(url,body,extra={}){
-  const res=await fetch(url,{method:'POST',headers:{'content-type':'application/json',...extra},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(12000)});
-  return res;
+// Use a portable timeout and reject redirects without ever following them.
+async function post(url,body,extra={},parse=false){
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),12000);
+  try{
+    const res=await fetch(url,{method:'POST',headers:{'content-type':'application/json',...extra},body:JSON.stringify(body),redirect:'manual',signal:controller.signal});
+    const trusted=!res.redirected&&res.type!=='opaqueredirect';
+    const ok=res.ok&&trusted;
+    const data=ok&&parse?await res.json():null;
+    if(!ok||!parse)void res.body?.cancel().catch(()=>undefined);
+    return {ok,status:res.status,data,trusted};
+  }finally{clearTimeout(timer);}
+}
+function failureKind(error){
+  if(error?.name==='AbortError'||error?.name==='TimeoutError')return 'timeout';
+  if(error?.name==='SyntaxError')return 'invalid-json';
+  if(error?.name==='TypeError')return 'network-or-runtime';
+  return 'other';
 }
 export default {async fetch(req,env){
   const url=new URL(req.url);
@@ -54,21 +69,26 @@ export default {async fetch(req,env){
     const state=getCookie(req,'state'),verifier=getCookie(req,'verifier'),returned=url.searchParams.get('state'),code=url.searchParams.get('code');
     if(!valid(state)||!valid(verifier)||!valid(returned)||!crypto.subtle.timingSafeEqual(new TextEncoder().encode(state),new TextEncoder().encode(returned))||!code||code.length>2048||url.searchParams.has('error'))return result({stateVerified:false,denied:true},403);
     const flags={stateVerified:true,codeExchanged:false,syntheticUserMatched:false,signedJwtAccepted:false,unlinkedDenied:false,malformedTokenDenied:false};
+    let step='exchange-request';
     try{
-      const auth=await post('https://api.workos.com/user_management/authenticate',{client_id:CLIENT,grant_type:'authorization_code',code,code_verifier:verifier});
-      if(!auth.ok)return result({...flags,exchangeStatus:auth.status},502);
-      const token=await auth.json();
-      flags.codeExchanged=typeof token.access_token==='string'&&token.access_token.length<16384;
-      flags.syntheticUserMatched=token.user?.id===env.TEST_USER_ID&&token.user?.email===env.TEST_EMAIL&&token.user?.email_verified===true&&token.impersonator==null;
-      if(!flags.codeExchanged||!flags.syntheticUserMatched)return result(flags,403);
+      const auth=await post('https://api.workos.com/user_management/authenticate',{client_id:CLIENT,grant_type:'authorization_code',code,code_verifier:verifier},{},true);
+      if(!auth.ok)return result({...flags,step,exchangeStatus:auth.status},502);
+      step='exchange-response';
+      const token=auth.data;
+      flags.codeExchanged=typeof token?.access_token==='string'&&token.access_token.length>0&&token.access_token.length<16384;
+      flags.syntheticUserMatched=token?.user?.id===env.TEST_USER_ID&&token.user?.email===env.TEST_EMAIL&&token.user?.email_verified===true&&token.impersonator==null;
+      if(!flags.codeExchanged||!flags.syntheticUserMatched)return result({...flags,step},403);
       const apiHeaders={apikey:env.SUPABASE_PUBLISHABLE_KEY,authorization:'Bearer '+token.access_token};
-      const s=await post(SUPABASE,{},apiHeaders);
+      step='supabase-verified-rpc';
+      const s=await post(SUPABASE,{},apiHeaders,true);
       flags.signedJwtAccepted=s.ok;
-      if(s.ok){const d=await s.json();flags.unlinkedDenied=d?.provider==='workos'&&d?.linked===false&&d?.canonical_id===null;}
+      if(s.ok){const d=s.data;flags.unlinkedDenied=d?.provider==='workos'&&d?.linked===false&&d?.canonical_id===null;}
+      step='supabase-malformed-rpc';
       const bad=await post(SUPABASE,{},{apikey:env.SUPABASE_PUBLISHABLE_KEY,authorization:'Bearer invalid-token'});
-      flags.malformedTokenDenied=[401,403].includes(bad.status);
-      return result(flags,flags.signedJwtAccepted&&flags.unlinkedDenied&&flags.malformedTokenDenied?200:502);
-    }catch{return result(flags,502);}
+      flags.malformedTokenDenied=bad.trusted&&[401,403].includes(bad.status);
+      if(flags.signedJwtAccepted&&flags.unlinkedDenied&&flags.malformedTokenDenied)return result(flags);
+      return result({...flags,step,supabaseStatus:s.status,malformedStatus:bad.status},502);
+    }catch(e){return result({...flags,step,failure:failureKind(e)},502);}
   }
   return result({denied:true},404);
 }};

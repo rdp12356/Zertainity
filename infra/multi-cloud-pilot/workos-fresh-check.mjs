@@ -20,7 +20,7 @@ test("WorkOS authorization requests fresh authentication and S256 PKCE without d
 test("one-time code exchange binds to derived PKCE and verified exact WorkOS identity",async()=>{
  const u=new URL(await buildWorkosReauthentication(config,state,binding));
  const response=await exchangeFreshWorkos(config,state,binding,"synthetic-code",now,verify(),async(url,options)=>{
-   assert.equal(url,"https://api.workos.com/user_management/authenticate");
+   assert.equal(url,"https://api.workos.com/user_management/authenticate");assert.equal(options.redirect,"manual");assert.ok(options.signal instanceof AbortSignal);
    const body=JSON.parse(options.body);assert.equal(body.client_id,client);assert.equal(body.code,"synthetic-code");
    const challenge=Buffer.from(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(body.code_verifier))).toString("base64url");
    assert.equal(challenge,u.searchParams.get("code_challenge"));
@@ -40,4 +40,13 @@ test("unapproved callback, failed verification, and network failure deny without
  assert.equal(await buildWorkosReauthentication(bad,state,binding),null);
  assert.equal(await exchangeFreshWorkos(config,state,binding,"code",now,async()=>{throw Error("signature")},upstream()),null);
  assert.equal(await exchangeFreshWorkos(config,state,binding,"code",now,verify(),async()=>{throw Error("offline")}),null);
+});
+
+test("OAuth exchange refuses redirects without invoking JWT verification",async()=>{
+ let requests=0,verifications=0;
+ const deny=await exchangeFreshWorkos(config,state,binding,"code",now,async()=>{verifications++;return claims;},async(url,options)=>{
+  requests++;assert.equal(url,"https://api.workos.com/user_management/authenticate");assert.equal(options.redirect,"manual");
+  return new Response(null,{status:307,headers:{location:"https://untrusted.invalid"}});
+ });
+ assert.equal(deny,null);assert.equal(requests,1);assert.equal(verifications,0);
 });

@@ -38,7 +38,7 @@ test('live flow forwards only the signed synthetic token and shows flags',async(
   };
   try{
     const r=await callback(await start());assert.equal(r.status,200);const out=await r.json();
-    assert.deepEqual(Object.values(out),Array(6).fill(true));assert.equal(calls.length,3);
+    assert.deepEqual(Object.values(out),Array(6).fill(true));assert.equal(calls.length,3);for(const [,options] of calls){assert.equal(options.redirect,'manual');assert.ok(options.signal instanceof AbortSignal);}
     assert.equal(JSON.parse(calls[0][1].body).grant_type,'authorization_code');
     assert.equal('client_secret' in JSON.parse(calls[0][1].body),false);
     assert.equal(calls[1][1].headers.authorization,'Bearer mock-signed-token');
@@ -58,4 +58,33 @@ test('unverified or impersonated synthetic identity cannot access the staging RP
       const r=await callback(await start());assert.equal(r.status,403);assert.equal(calls,1);
     }
   }finally{globalThis.fetch=original;}
+});
+
+test('exchange redirects never follow or forward credential material',async()=>{
+  const original=globalThis.fetch;let n=0;
+  globalThis.fetch=async(url,opts)=>{n++;assert.equal(url,'https://api.workos.com/user_management/authenticate');assert.equal(opts.redirect,'manual');return new Response(null,{status:307,headers:{location:'https://untrusted.invalid/token'}});};
+  try{const r=await callback(await start());const out=await r.json();assert.equal(r.status,502);assert.equal(out.step,'exchange-request');assert.equal(out.exchangeStatus,307);assert.equal(out.codeExchanged,false);assert.equal(n,1);assert.ok(!JSON.stringify(out).includes('untrusted.invalid'));}
+  finally{globalThis.fetch=original;}
+});
+test('exchange error reports only fixed diagnostic categories and never raw errors',async()=>{
+  const original=globalThis.fetch;
+  try{
+    globalThis.fetch=async()=>{throw new TypeError('do not disclose secret-bearing upstream errors')};
+    const r=await callback(await start()),out=await r.json();assert.equal(r.status,502);assert.equal(out.stateVerified,true);assert.equal(out.codeExchanged,false);assert.equal(out.step,'exchange-request');assert.equal(out.failure,'network-or-runtime');assert.ok(!JSON.stringify(out).includes('secret-bearing'));
+  }finally{globalThis.fetch=original;}
+});
+test('non-JSON exchange response fails closed and no second request occurs',async()=>{
+  const original=globalThis.fetch;let n=0;globalThis.fetch=async()=>{n++;return new Response('not json');};
+  try{const r=await callback(await start()),out=await r.json();assert.equal(r.status,502);assert.equal(out.failure,'invalid-json');assert.equal(n,1);}finally{globalThis.fetch=original;}
+});
+
+test('unexpected followed response is never trusted as an invalid-token denial',async()=>{
+  const original=globalThis.fetch;let n=0;
+  globalThis.fetch=async()=>{
+    n++;if(n===1)return Response.json({access_token:'mock-token',user:{id:env.TEST_USER_ID,email:env.TEST_EMAIL,email_verified:true}});
+    if(n===2)return Response.json({provider:'workos',linked:false,canonical_id:null});
+    const r=new Response(null,{status:401});Object.defineProperty(r,'redirected',{value:true});return r;
+  };
+  try{const r=await callback(await start()),out=await r.json();assert.equal(r.status,502);assert.equal(out.malformedTokenDenied,false);assert.equal(n,3);}
+  finally{globalThis.fetch=original;}
 });

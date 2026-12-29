@@ -53,13 +53,15 @@ export async function exchangeFreshWorkos(
   verifyJWT:VerifyJWT,upstream:typeof fetch=fetch,clock:()=>number=()=>now,
 ):Promise<ExternalProof|null>{
   if(!valid(config,state,browserBinding)||typeof code!=="string"||!code||code.length>1024||!Number.isFinite(now))return null;
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),10_000);
   try{
     const response=await upstream("https://api.workos.com/user_management/authenticate",{
-      method:"POST",redirect:"error",signal:AbortSignal.timeout(10_000),
+      method:"POST",redirect:"manual",signal:controller.signal,
       headers:{"Content-Type":"application/json",Accept:"application/json"},
       body:JSON.stringify({client_id:CLIENT,grant_type:"authorization_code",code,code_verifier:await verifier(config,state,browserBinding)})
     });
-    if(!response.ok)return null;
+    if(!response.ok||response.redirected||response.type==="opaqueredirect"){void response.body?.cancel().catch(()=>undefined);return null;}
     const result=record(await response.json()),user=record(result?.user);
     if(!result||!user||result.impersonator!=null||user.email_verified!==true||
       typeof user.id!=="string"||!SUBJECT.test(user.id)||
@@ -76,6 +78,6 @@ export async function exchangeFreshWorkos(
       typeof c.exp!=="number"||!Number.isFinite(c.exp)||c.exp<=c.iat||c.exp*1000<=checkedAt)return null;
     // Access/refresh tokens are neither logged, returned nor stored.
     return {provider:"workos",issuer:ISSUER,subject:user.id,authenticatedAtMs:c.auth_time*1000};
-  }catch{return null;}
+  }catch{return null;}finally{clearTimeout(timer);}
 }
 
