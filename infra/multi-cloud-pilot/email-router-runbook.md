@@ -27,3 +27,5 @@ Reviewed official public plan and API documentation 2026-12-30. No account was c
 
 ## Verification
 Run `node --test infra/multi-cloud-pilot/email-router-check.mjs`. The existing isolated PostgreSQL CI script applies the schema, rolls back fixture checks and tests concurrent quota admission. A successful mock acknowledgement is not provider delivery. Production rollout requires signed webhooks, provider quota reconciliation, real end-to-end approved synthetic tests, controlled consent/campaign wiring, secret storage and monitored deploy review.
+
+The server-only `email-runtime.mjs` composition boundary accepts a managed secret reader, constructs fixed `ZERTAINITY_STAGING_EMAIL_<PROVIDER>_<STREAM>_KEY` names (and Mailjet SECRET, Mailgun DOMAIN/REGION), and fails closed outside isolated mode. Bind only those staging secret names using the platform's encrypted secret configuration; no actual secrets are stored by this code. The separate `readEmailAdminStatus` interface validates caps and strips all non-allowlisted fields before returning aggregate status. Authorize actual admin identity server-side before exposing it; no public endpoint is created.

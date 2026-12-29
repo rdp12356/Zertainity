@@ -64,3 +64,19 @@ test('store parameterizes database and closes connection',async()=>{
  assert.equal(await s.reserve(fixture.jobId,'hash','sendpulse','lease'),'reserved');assert.equal(await s.finish(fixture.jobId,'sendpulse','lease','accepted','receipt'),true);await s.monitor();await s.suppress('sendpulse','receipt','hard-bounce');
  assert.equal(closed,4);assert.equal(calls[0].args[0],fixture.jobId);assert.ok(!calls[0].sql.includes(fixture.jobId));
 });
+import {createStagingEmailSecretReader,readEmailAdminStatus} from './email-runtime.mjs';
+test('secret binding uses fixed staging stream names only',async()=>{
+ const names=[];
+ const reader=createStagingEmailSecretReader({mode:'isolated-fixture-only',getSecret:async n=>{names.push(n);return 'fake-key';}});
+ assert.deepEqual(await reader('mailjet','transactional'),{key:'fake-key',secret:'fake-key'});
+ assert.deepEqual(await reader('mailtrap','newsletter'),{key:'fake-key'});
+ assert.equal(await reader('brevo','newsletter'),null);assert.equal(await reader('arbitrary','transactional'),null);
+ assert.deepEqual(names,['ZERTAINITY_STAGING_EMAIL_MAILJET_TRANSACTIONAL_KEY','ZERTAINITY_STAGING_EMAIL_MAILJET_TRANSACTIONAL_SECRET','ZERTAINITY_STAGING_EMAIL_MAILTRAP_NEWSLETTER_KEY']);
+ assert.throws(()=>createStagingEmailSecretReader({mode:'production',getSecret:()=>{}}));
+});
+test('admin status allowlists counters and fails closed on invalid caps',async()=>{
+ const rows=PROVIDERS.map(p=>({provider:p.id,available:true,hour_used:'0',day_used:'0',month_used:'0',hour_cap:p.hour,day_cap:p.day,month_cap:p.month,accepted:'0',rejected:'0',uncertain:'0',secret:'must-not-leak',email:'private@example.invalid'}));
+ const options={mode:'isolated-fixture-only',store:{monitor:async()=>rows}};
+ const result=await readEmailAdminStatus(options);assert.equal(result.status,'ok');assert.equal(result.providers.length,10);assert.equal(result.providers[0].remaining,50);assert.doesNotMatch(JSON.stringify(result),/must-not-leak|private@example/);
+ rows[0].hour_cap=51;assert.deepEqual(await readEmailAdminStatus(options),{status:'unavailable',providers:[]});
+});
