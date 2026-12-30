@@ -22,7 +22,7 @@ function confirmedFixture(value:unknown,id:string,email:string){
   Array.isArray(u.identities)&&u.identities.length===1&&object(u.identities[0])?.provider==='email'&&(!('factors' in u)||(Array.isArray(u.factors)&&u.factors.length===0));
 }
 export async function testStagingSecurity(input:Input,operation:Operation,request:typeof fetch=fetch):Promise<SecuritySmokeResult>{
- if(input.confirmed!==true||!['password','sessions'].includes(operation)||!isStagingAuthPage(input.origin,input.expectedHost,input.publishableKey)||!isSyntheticAuthInput(input.email,input.password))return 'denied';
+ if(input.confirmed!==true||new TextEncoder().encode(input.password).length>72||!['password','sessions'].includes(operation)||!isStagingAuthPage(input.origin,input.expectedHost,input.publishableKey)||!isSyntheticAuthInput(input.email,input.password))return 'denied';
  const tokens=new Set<string>();
  const verifiedTokens=new Set<string>();
  let trusted:Session|null=null, mutation=false, result:SecuritySmokeResult='failed';
@@ -58,7 +58,8 @@ export async function testStagingSecurity(input:Input,operation:Operation,reques
   trusted=first.session;
   if(operation==='password'){
    // Never display or persist the replacement. The operator must delete this disposable fixture.
-   const next='Z!'+crypto.randomUUID()+crypto.randomUUID();
+   // Supabase uses bcrypt with a 72-byte password maximum.
+   const next='Z!'+crypto.randomUUID();
    if(next===input.password)throw new Error('Random collision');
    mutation=true;
    const changed=await call('/auth/v1/user','PUT',{password:next,current_password:input.password},trusted.access);

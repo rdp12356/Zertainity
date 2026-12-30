@@ -24,7 +24,7 @@
         <p id="availability" role="status">Checking staging configuration…</p>
         <form id="stage-form" class="z-auth-form" hidden>
           <div class="z-auth-field"><label for="test-email">Synthetic email</label><input id="test-email" type="email" placeholder="auth-pilot-123@example.invalid" autocomplete="off" required maxlength="100"></div>
-          <div class="z-auth-field"><label for="test-password">Test password</label><input id="test-password" type="password" autocomplete="off" required minlength="12" maxlength="256"></div>
+          <div class="z-auth-field"><label for="test-password">Test password</label><input id="test-password" type="password" autocomplete="off" required minlength="12" maxlength="72"></div>
           <div class="z-auth-field"><label for="test-operation">Security check</label><select id="test-operation"><option value="signin">Sign-in and isolation</option><option value="mfa">Authenticator enrollment and removal</option><option value="password">Password change and old-password rejection</option><option value="sessions">Revoke other sessions and verify refresh denial</option></select></div>
           <label class="stage-note" id="destructive-note" hidden><input id="test-confirm" type="checkbox"> I confirm this is an operator-created disposable account. This check changes its password, revokes sessions or changes factors. I will delete the fixture afterward.</label>
           <button id="stage-submit" type="submit" class="z-auth-primary">Run security check</button>

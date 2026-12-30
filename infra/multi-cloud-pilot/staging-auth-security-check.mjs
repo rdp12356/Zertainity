@@ -21,11 +21,11 @@ const login=['/auth/v1/token?grant_type=password','POST',token('first')];
 const verify=[['/auth/v1/user','GET',account],['/rest/v1/rpc/zertainity_staging_auth_status','POST',isolated]];
 const logout=['/auth/v1/logout?scope=global','POST',{}];
 test('origin, synthetic account and confirmation are checked before network access',async()=>{
- for(const invalid of [{...input,confirmed:false},{...input,email:'actual@example.com'},{...input,origin:'https://www.zertainity.in'}])assert.equal(await testStagingSecurity(invalid,'password',()=>assert.fail('network')),'denied');
+ for(const invalid of [{...input,confirmed:false},{...input,password:'x'.repeat(73)},{...input,email:'actual@example.com'},{...input,origin:'https://www.zertainity.in'}])assert.equal(await testStagingSecurity(invalid,'password',()=>assert.fail('network')),'denied');
 });
 test('password smoke requires verified old-password rejection and same-user replacement sign-in',async()=>{
  let next='';
- const io=mock([login,...verify,['/auth/v1/user','PUT',account,200,i=>{const b=JSON.parse(i.body);assert.equal(b.current_password,input.password);assert.notEqual(b.password,input.password);next=b.password;}],['/auth/v1/token?grant_type=password','POST',{error_code:'invalid_credentials'},400,i=>assert.equal(JSON.parse(i.body).password,input.password)],['/auth/v1/token?grant_type=password','POST',token('replacement'),200,i=>assert.equal(JSON.parse(i.body).password,next)],...verify,logout]);
+ const io=mock([login,...verify,['/auth/v1/user','PUT',account,200,i=>{const b=JSON.parse(i.body);assert.equal(b.current_password,input.password);assert.notEqual(b.password,input.password);assert.ok(new TextEncoder().encode(b.password).length <= 72 && b.password.length >= 12);next=b.password;}],['/auth/v1/token?grant_type=password','POST',{error_code:'invalid_credentials'},400,i=>assert.equal(JSON.parse(i.body).password,input.password)],['/auth/v1/token?grant_type=password','POST',token('replacement'),200,i=>assert.equal(JSON.parse(i.body).password,next)],...verify,logout]);
  assert.equal(await testStagingSecurity(input,'password',io.fetch),'passed');io.done();
 });
 test('session smoke proves other refresh denied and current refresh succeeds',async()=>{
