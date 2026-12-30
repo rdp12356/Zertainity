@@ -15,14 +15,14 @@ psql_local() {
 psql_local < ci-local-auth-schema.sql
 for file in staging-registry.sql staging-challenges.sql staging-gateway-role.sql \
   staging-native-auth.sql staging-revocation-intents.sql staging-workos-session-intents.sql \
-  staging-newsletter-consent.sql staging-session-gate.sql staging-newsletter-deliveries.sql staging-link-rate-limit.sql staging-newsletter-outbox.sql staging-disconnect.sql staging-revocation-gate.sql staging-newsletter-campaign.sql staging-email-router.sql staging-auth-admission.sql; do
+  staging-newsletter-consent.sql staging-session-gate.sql staging-newsletter-deliveries.sql staging-link-rate-limit.sql staging-newsletter-outbox.sql staging-disconnect.sql staging-revocation-gate.sql staging-newsletter-campaign.sql staging-email-router.sql staging-auth-admission.sql staging-security-overview.sql; do
   echo "::group::Apply isolated $file"
   psql_local < "$file"
   echo "::endgroup::"
 done
 for file in staging-registry-check.sql staging-challenges-check.sql staging-native-auth-check.sql \
   staging-revocation-intents-check.sql staging-workos-session-intents-check.sql \
-  staging-newsletter-consent-check.sql staging-session-gate-check.sql staging-newsletter-deliveries-check.sql staging-link-rate-limit-check.sql staging-newsletter-outbox-check.sql staging-disconnect-check.sql staging-revocation-gate-check.sql staging-newsletter-campaign-check.sql staging-email-router-check.sql staging-auth-admission-check.sql; do
+  staging-newsletter-consent-check.sql staging-session-gate-check.sql staging-newsletter-deliveries-check.sql staging-link-rate-limit-check.sql staging-newsletter-outbox-check.sql staging-disconnect-check.sql staging-revocation-gate-check.sql staging-newsletter-campaign-check.sql staging-email-router-check.sql staging-auth-admission-check.sql staging-security-overview-check.sql; do
   if [[ "$file" == staging-auth-admission-check.sql ]]; then
     sec=$((10#$(date +%S))); if (( sec >= 55 )); then sleep $((61-sec)); fi
   fi
