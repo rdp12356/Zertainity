@@ -211,3 +211,24 @@ test("required CAPTCHA with missing site key fails closed", async () => {
   await submit();
   expect(auth.signInWithPassword).not.toHaveBeenCalled();
 });
+
+test("staging signup and verification resend forward fresh challenges", async () => {
+  const widget = enableCaptcha();
+  await mount();
+  await click("#auth-tab-signup");
+  fill("#full-name", "Synthetic Student");
+  fill("#auth-email", "student@example.com");
+  fill("#auth-password", "MyLongPassword2026!");
+  await submit();
+  expect(auth.signUp).not.toHaveBeenCalled();
+  await widget.solve();
+  await submit();
+  expect(auth.signUp).toHaveBeenCalledWith(expect.objectContaining({ options: expect.objectContaining({ captchaToken: "synthetic-challenge-token" }) }));
+  await click("#auth-tab-login");
+  await clickText("Resend verification email");
+  await submit();
+  expect(auth.resend).not.toHaveBeenCalled();
+  await widget.solve();
+  await submit();
+  expect(auth.resend).toHaveBeenCalledWith(expect.objectContaining({ options: expect.objectContaining({ captchaToken: "synthetic-challenge-token" }) }));
+});
