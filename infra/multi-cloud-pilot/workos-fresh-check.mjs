@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {buildWorkosReauthentication,exchangeFreshWorkos} from "./workos-fresh.ts";
+import {buildWorkosReauthentication,exchangeFreshWorkos as exchange} from "./workos-fresh.ts";
+const exchangeFreshWorkos=(config,state,binding,code,now,verify,upstream,clock=()=>now)=>exchange(config,state,binding,code,now,verify,upstream,clock);
 const now=1_800_000_000_000;
 const state="a".repeat(64),binding="b".repeat(64),client="client_01MASPQZ98FNZNXQ5S989QH13M";
 const issuer="https://api.workos.com/user_management/"+client;
@@ -50,3 +51,25 @@ test("OAuth exchange refuses redirects without invoking JWT verification",async(
  });
  assert.equal(deny,null);assert.equal(requests,1);assert.equal(verifications,0);
 });
+
+test("freshness is checked at completion including token expiry and clock movement",async()=>{
+ for(const t of [now-1,now+15_001,now+60_001]){
+   assert.equal(await exchangeFreshWorkos(config,state,binding,"code",now,verify(),upstream(),()=>t),null);
+ }
+ const nearlyStale={...claims,auth_time:now/1000-299};
+ assert.equal(await exchangeFreshWorkos(config,state,binding,"code",now,verify(nearlyStale),upstream(),()=>now+2_000),null);
+ const expiring={...claims,exp:now/1000+1};
+ assert.equal(await exchangeFreshWorkos(config,state,binding,"code",now,verify(expiring),upstream(),()=>now+1_001),null);
+ assert.equal(await exchangeFreshWorkos(config,state,binding,"code",now,verify({...claims,iat:now/1000-0.5}),upstream()),null);
+});
+test("live default clock is not frozen to the supplied request timestamp",async()=>{
+ const past=Date.now()-20_000;
+ const c={...claims,auth_time:Math.floor(past/1000)-1,iat:Math.floor(past/1000),exp:Math.floor(Date.now()/1000)+60};
+ assert.equal(await exchange(config,state,binding,"code",past,verify(c),upstream()),null);
+});
+test("oversized exchange body fails before JWT verification",async()=>{
+ let verification=0;
+ const out=await exchangeFreshWorkos(config,state,binding,"code",now,async()=>{verification++;return claims;},async()=>Response.json({...result,extra:"x".repeat(128*1024)}));
+ assert.equal(out,null);assert.equal(verification,0);
+});
+

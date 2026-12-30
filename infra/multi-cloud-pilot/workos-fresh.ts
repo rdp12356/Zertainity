@@ -46,11 +46,29 @@ export async function buildWorkosReauthentication(
     return url.toString();
   }catch{return null;}
 }
+// Bound provider response size before parsing. Fetch abort signal covers the
+// response stream; callers must use the native fetch transport.
+async function readExchangeResponse(response:Response):Promise<unknown>{
+  if(!response.body)throw new Error("Missing response");
+  const reader=response.body.getReader(),decoder=new TextDecoder("utf-8",{fatal:true});
+  let bytes=0,text="";
+  try{
+    for(;;){
+      const {done,value}=await reader.read();
+      if(done)break;
+      bytes+=value.byteLength;
+      if(bytes>128*1024){void reader.cancel().catch(()=>undefined);throw new Error("Oversized response");}
+      text+=decoder.decode(value,{stream:true});
+    }
+    text+=decoder.decode();
+    return JSON.parse(text);
+  }finally{reader.releaseLock();}
+}
 // Caller MUST have already atomically consumed the exact state/browser binding
 // and verified the current legacy session. No raw bearer token accepted here.
 export async function exchangeFreshWorkos(
   config:Config,state:string,browserBinding:string,code:string,now:number,
-  verifyJWT:VerifyJWT,upstream:typeof fetch=fetch,clock:()=>number=()=>now,
+  verifyJWT:VerifyJWT,upstream:typeof fetch=fetch,clock:()=>number=Date.now,
 ):Promise<ExternalProof|null>{
   if(!valid(config,state,browserBinding)||typeof code!=="string"||!code||code.length>1024||!Number.isFinite(now))return null;
   const controller=new AbortController();
@@ -62,7 +80,7 @@ export async function exchangeFreshWorkos(
       body:JSON.stringify({client_id:CLIENT,grant_type:"authorization_code",code,code_verifier:await verifier(config,state,browserBinding)})
     });
     if(!response.ok||response.redirected||response.type==="opaqueredirect"){void response.body?.cancel().catch(()=>undefined);return null;}
-    const result=record(await response.json()),user=record(result?.user);
+    const result=record(await readExchangeResponse(response)),user=record(result?.user);
     if(!result||!user||result.impersonator!=null||user.email_verified!==true||
       typeof user.id!=="string"||!SUBJECT.test(user.id)||
       typeof result.access_token!=="string"||!result.access_token||result.access_token.length>16_384)return null;
@@ -73,11 +91,12 @@ export async function exchangeFreshWorkos(
     if(!Number.isFinite(checkedAt)||checkedAt<now||checkedAt-now>15_000)return null;
     if(c.iss!==ISSUER||c.client_id!==CLIENT||c.sub!==user.id||c.act!=null||c.impersonator!=null||
       typeof c.sid!=="string"||!/^session_[A-Za-z0-9]{1,120}$/.test(c.sid)||
-      typeof c.auth_time!=="number"||!Number.isFinite(c.auth_time)||c.auth_time*1000>now||now-c.auth_time*1000>300_000||
-      typeof c.iat!=="number"||!Number.isFinite(c.iat)||c.iat<c.auth_time||c.iat*1000>checkedAt||
-      typeof c.exp!=="number"||!Number.isFinite(c.exp)||c.exp<=c.iat||c.exp*1000<=checkedAt)return null;
+      typeof c.auth_time!=="number"||!Number.isSafeInteger(c.auth_time)||c.auth_time*1000>now||checkedAt-c.auth_time*1000>300_000||
+      typeof c.iat!=="number"||!Number.isSafeInteger(c.iat)||c.iat<c.auth_time||c.iat*1000>checkedAt||
+      typeof c.exp!=="number"||!Number.isSafeInteger(c.exp)||c.exp<=c.iat||c.exp*1000<=checkedAt)return null;
     // Access/refresh tokens are neither logged, returned nor stored.
     return {provider:"workos",issuer:ISSUER,subject:user.id,authenticatedAtMs:c.auth_time*1000};
   }catch{return null;}finally{clearTimeout(timer);}
 }
+
 
