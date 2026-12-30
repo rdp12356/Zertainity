@@ -97,7 +97,7 @@ export function createLoopbackAttempt(config,{clock=Date.now}={}){
       return {kind:'authorize',location:u.href};
     }
     if(path==='/done'&&consumed)return {kind:'done'};
-    if(!launched||consumed)return {kind:'denied'};
+    if(!launched||consumed||!path.startsWith('/callback?'))return {kind:'denied'};
     const u=new URL(path,ORIGIN);
     if(u.origin!==ORIGIN||u.pathname!=='/callback'||u.searchParams.getAll('state').length!==1||!equal(u.searchParams.get('state'),state))return {kind:'denied'};
     // An exact returned state consumes the attempt even for an OAuth error.
@@ -124,7 +124,7 @@ export async function runLoopbackServer(config,{verifyJWT,fetcher=fetch,clock=Da
       };
       try{
         const next=attempt.handle({method:req.method,host:req.headers.host,path:req.url});
-        if(next.kind==='done')return send(200,'WorkOS smoke finished. Review the local terminal status. Close this tab.');
+        if(next.kind==='done')return send(200,'Callback received. Return to the local terminal and wait for the final result. You may close this tab.');
         if(finished)return send(403,'Test closed.');
         if(next.kind==='authorize')return send(303,'',next.location);
         if(next.kind==='aborted'){send(303,'','/done');return finish({flags:flags(),passed:false,failure:'callback'});}

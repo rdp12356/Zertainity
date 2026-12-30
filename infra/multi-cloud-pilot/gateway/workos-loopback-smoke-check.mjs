@@ -42,6 +42,7 @@ test('fixed loopback host, fixture-only authorization, one-time launch and callb
   assert.equal(handle(a,callback,{host:'evil.invalid'}).kind,'denied');
   assert.equal(handle(a,callback,{method:'POST'}).kind,'denied');
   assert.equal(handle(a,callback+'&state=other').kind,'denied');
+  assert.equal(handle(a,'/alternate/..'+callback).kind,'denied');
   assert.equal(handle(a,callback.replace('state=','wrong=')).kind,'denied');
   const proof=handle(a,callback);
   assert.equal(proof.kind,'exchange');
@@ -85,7 +86,7 @@ test('actual local listener redirects callback without exposing code or private 
       const state=new URL(start.headers.get('location')).searchParams.get('state');
       const cb=origin+'/callback?'+new URLSearchParams({state,code:'synthetic-code'});
       const response=await fetch(cb,{redirect:'manual'});assert.equal(response.status,303);assert.equal(response.headers.get('location'),'/done');assert.equal(response.headers.get('referrer-policy'),'no-referrer');
-      const done=await fetch(origin+'/done');assert.equal(done.status,200);assert.ok(!(await done.text()).includes('synthetic-code'));
+      const done=await fetch(origin+'/done');assert.equal(done.status,200);const body=await done.text();assert.ok(!body.includes('synthetic-code'));assert.match(body,/wait for the final result/);
     })();
   }});
   const r=await p;await browser;assert.equal(r.passed,true);assert.equal(d.calls.length,4);
