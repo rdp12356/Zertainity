@@ -12,7 +12,8 @@ const anon=status.ANON_KEY, admin=status.SERVICE_ROLE_KEY;
 const email='auth-pilot-'+Date.now()+'@example.invalid';
 const password=()=> 'Z!'+randomUUID();
 const initial=password(), changed=password(), recovered=password();
-let id, stage='signup';
+let id, peerId, peerSession, stage='signup';
+const peerEmail='auth-pilot-'+Date.now()+'1@example.invalid',peerPassword=password();
 const call=async(path,method='GET',body,token,apiKey=anon)=>{
   const response=await fetch(base+'/auth/v1'+path,{method,redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(10000),
     headers:{apikey:apiKey,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
@@ -72,6 +73,21 @@ try{
   await follow('signup');
   const first=assertSession(await login(initial),'Confirmed login failed');
   console.log('PASS: native registration, confirmation email captured locally, unverified login denied');
+  stage='independent account setup';
+  const peer=await call('/admin/users','POST',{email:peerEmail,password:peerPassword,email_confirm:true},admin,admin);
+  check(peer.ok&&peer.data?.email===peerEmail&&typeof peer.data.id==='string'&&/^[a-f0-9-]{36}$/i.test(peer.data.id)&&peer.data.id!==id,'Distinct peer required');
+  peerId=peer.data.id;
+  const peerLogin=()=>call('/token?grant_type=password','POST',{email:peerEmail,password:peerPassword});
+  const peerResult=await peerLogin();
+  check(peerResult.ok&&userId(peerResult)===peerId&&peerResult.data.refresh_token,'Peer sign-in failed');
+  peerSession=peerResult.data;
+  const verifyPeer=async()=>{
+    const refresh=await call('/token?grant_type=refresh_token','POST',{refresh_token:peerSession.refresh_token});
+    check(refresh.ok&&userId(refresh)===peerId&&refresh.data.refresh_token,'Independent refresh failed');
+    peerSession=refresh.data;
+    const account=await call('/user','GET',undefined,peerSession.access_token);
+    check(account.ok&&userId(account)===peerId&&account.data.email===peerEmail&&!(account.data.factors??[]).length,'Peer account changed');
+  };
   stage='password change';
   const change=await call('/user','PUT',{password:changed,current_password:initial},first.access_token);
   check(change.ok&&userId(change)===id,'Password update failed');
@@ -79,6 +95,7 @@ try{
   check(!old.ok&&old.data?.error_code==='invalid_credentials','Old password still accepted');
   const current=assertSession(await login(changed),'New password was rejected');
   console.log('PASS: native password change and old-password rejection');
+  await verifyPeer();
   stage='recovery';
   check((await call('/recover','POST',{email})).ok,'Recovery request failed');
   const fragment=await follow('recovery');
@@ -92,6 +109,7 @@ try{
   check(!stale.ok&&stale.data?.error_code==='invalid_credentials','Recovered old password still accepted');
   const firstNew=assertSession(await login(recovered),'Recovered password rejected');
   console.log('PASS: local recovery email, same identity, replacement password and old-password rejection');
+  await verifyPeer();
   stage='session revocation';
   const other=assertSession(await login(recovered),'Second session failed');
   check(other.refresh_token!==firstNew.refresh_token,'Independent session required');
@@ -102,6 +120,7 @@ try{
   const refreshed=assertSession(await call('/token?grant_type=refresh_token','POST',{refresh_token:firstNew.refresh_token}),'Current refresh failed');
   check((await call('/logout?scope=global','POST',{},refreshed.access_token)).ok,'Global logout failed');
   console.log('PASS: independent sessions, explicit revoked refresh denial, current refresh, global logout');
+  await verifyPeer();
   stage='MFA enrollment';
   const preMfa=assertSession(await login(recovered),'MFA setup login failed');
   const aal=token=>{
@@ -144,9 +163,24 @@ try{
   check((await call('/logout?scope=global','POST',{},elevated)).ok,'MFA global logout failed');
   console.log('PASS: native TOTP enrollment, incorrect code denied, AAL2 verified, AAL1 removal denied, AAL2 removal, global logout');
   // Retain no credentials or mailbox content in logs or artifacts.
+  stage='independent account verification';
+  await verifyPeer();
+  const again=await peerLogin();
+  check(again.ok&&userId(again)===peerId,'Original peer password failed');
+  check((await call('/logout?scope=global','POST',{},again.data.access_token)).ok,'Peer logout failed');
+  console.log('PASS: independent account retained its identity, password, factors and refresh access across password change, recovery, logout and MFA');
   void current;
 }catch(error){console.error('FAIL: local native auth lifecycle at '+stage+(error instanceof GateFailure?' — '+error.message:''));process.exitCode=1;}
 finally{
+  if(peerId){
+    try{
+      const path='/admin/users/'+encodeURIComponent(peerId);
+      const deleted=await call(path,'DELETE',undefined,admin,admin);
+      const absent=await call(path,'GET',undefined,admin,admin);
+      check(deleted.ok&&absent.status===404,'Peer cleanup failed');
+      console.log('PASS: independent local fixture deleted and absent');
+    }catch{console.error('FAIL: independent fixture cleanup');process.exitCode=1;}
+  }
   if(id){
     try{
       const deleted=await call('/admin/users/'+encodeURIComponent(id),'DELETE',undefined,admin,admin);
