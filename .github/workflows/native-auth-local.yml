@@ -45,6 +45,21 @@ jobs:
           changed,count=re.subn(r'(?m)^enable_confirmations\s*=\s*false\s*$', 'enable_confirmations = true',raw,count=1)
           if count != 1:
               raise SystemExit('Expected local email confirmation setting missing')
+          # TOTP is explicitly disabled in the default local CLI config.
+          section=re.search(r'(?ms)^\[auth\.mfa\.totp\][ \t]*\n(.*?)(?=^\[|\Z)',changed)
+          if section is None:
+              raise SystemExit('Expected local TOTP config missing')
+          body=section.group(1)
+          for key in ('enroll_enabled','verify_enabled'):
+              body,count=re.subn(r'(?m)^'+key+r'[ \t]*=[ \t]*false[ \t]*$',key+' = true',body,count=1)
+              if count != 1:
+                  raise SystemExit('Expected disabled local TOTP setting missing')
+          changed=changed[:section.start(1)]+body+changed[section.end(1):]
+          import tomllib
+          parsed=tomllib.loads(changed)
+          assert parsed['auth']['email']['enable_confirmations'] is True
+          assert parsed['auth']['mfa']['totp']['enroll_enabled'] is True
+          assert parsed['auth']['mfa']['totp']['verify_enabled'] is True
           config.write_text(changed)
           PY
           docker network create -o 'com.docker.network.bridge.host_binding_ipv4=127.0.0.1' zertainity-auth-local >/dev/null
