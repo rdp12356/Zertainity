@@ -1,0 +1,115 @@
+// Disposable real local Supabase Auth integration; no hosted project or SMTP.
+import {readFile} from 'node:fs/promises';
+import {randomUUID} from 'node:crypto';
+const check=(ok,label)=>{if(!ok)throw new Error(label);};
+check(process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_ENVIRONMENT==='github-hosted','Isolated hosted CI runner required');
+const status=JSON.parse(await readFile(process.argv[2],'utf8'));
+const base='http://127.0.0.1:54321', mail='http://127.0.0.1:54324';
+check(status.API_URL===base&&typeof status.ANON_KEY==='string'&&typeof status.SERVICE_ROLE_KEY==='string','Local Auth configuration required');
+const anon=status.ANON_KEY, admin=status.SERVICE_ROLE_KEY;
+const email='auth-pilot-'+Date.now()+'@example.invalid';
+const password=()=> 'Z!'+randomUUID();
+const initial=password(), changed=password(), recovered=password();
+let id, stage='signup';
+const call=async(path,method='GET',body,token,apiKey=anon)=>{
+  const response=await fetch(base+'/auth/v1'+path,{method,redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(10000),
+    headers:{apikey:apiKey,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
+    ...(body?{body:JSON.stringify(body)}:{})});
+  const data=await response.json().catch(()=>null);
+  return {ok:response.ok,status:response.status,data};
+};
+const login=p=>call('/token?grant_type=password','POST',{email,password:p});
+const userId=r=>r.data?.user?.id??r.data?.id;
+const assertSession=(r,label)=>{
+  check(r.ok&&userId(r)===id&&typeof r.data?.access_token==='string'&&typeof r.data?.refresh_token==='string',label);
+  return r.data;
+};
+const getMailLink=async(type)=>{
+  // Mailpit receives local SMTP only. Never print a URL, token or message body.
+  for(let attempt=0;attempt<30;attempt++){
+    const listing=await fetch(mail+'/api/v1/messages',{redirect:'error',signal:AbortSignal.timeout(5000)});
+    check(listing.ok,'Local mailbox unavailable');
+    const messages=(await listing.json()).messages??[];
+    for(const msg of messages){
+      if(!Array.isArray(msg.To)||!msg.To.some(t=>t.Address===email)||typeof msg.ID!=='string')continue;
+      const detail=await fetch(mail+'/api/v1/message/'+encodeURIComponent(msg.ID),{redirect:'error',signal:AbortSignal.timeout(5000)});
+      if(!detail.ok)continue;
+      const body=await detail.json();
+      const content=String(body.HTML??'')+' '+String(body.Text??'');
+      for(const match of content.matchAll(/https?:\/\/[^\s"'<>]+/g)){
+        let url;
+        try{url=new URL(match[0].replaceAll('&amp;','&'));}catch{continue;}
+        if(url.origin===base&&url.pathname==='/auth/v1/verify'&&url.searchParams.get('type')===type&&url.searchParams.get('token'))return url;
+      }
+    }
+    await new Promise(resolve=>setTimeout(resolve,500));
+  }
+  throw new Error('Expected local email absent');
+};
+const follow=async(type)=>{
+  const url=await getMailLink(type);
+  // Verify on the local service only; never follow the redirect.
+  const response=await fetch(url,{redirect:'manual',signal:AbortSignal.timeout(10000)});
+  check([302,303,307].includes(response.status),'Email verification redirect missing');
+  const location=response.headers.get('location');
+  check(typeof location==='string','Email verification result missing');
+  const target=new URL(location,base);
+  check(['localhost','127.0.0.1'].includes(target.hostname)&&target.protocol==='http:','Unexpected local redirect');
+  const fragment=new URLSearchParams(target.hash.slice(1));
+  check(!fragment.has('error')&&!target.searchParams.has('error'),'Email verification rejected');
+  return fragment;
+};
+try{
+  const signup=await call('/signup','POST',{email,password:initial});
+  id=userId(signup);
+  check(signup.ok&&typeof id==='string'&&/^[a-f0-9-]{36}$/i.test(id)&&!signup.data?.access_token,'Signup must require email confirmation');
+  stage='unverified login denial';
+  const unconfirmed=await login(initial);
+  check(!unconfirmed.ok&&unconfirmed.data?.error_code==='email_not_confirmed','Unverified login must be denied');
+  stage='mail verification';
+  await follow('signup');
+  const first=assertSession(await login(initial),'Confirmed login failed');
+  console.log('PASS: native registration, confirmation email captured locally, unverified login denied');
+  stage='password change';
+  const change=await call('/user','PUT',{password:changed,current_password:initial},first.access_token);
+  check(change.ok&&userId(change)===id,'Password update failed');
+  const old=await login(initial);
+  check(!old.ok&&old.data?.error_code==='invalid_credentials','Old password still accepted');
+  const current=assertSession(await login(changed),'New password was rejected');
+  console.log('PASS: native password change and old-password rejection');
+  stage='recovery';
+  check((await call('/recover','POST',{email})).ok,'Recovery request failed');
+  const fragment=await follow('recovery');
+  const recoveryToken=fragment.get('access_token');
+  check(typeof recoveryToken==='string'&&recoveryToken.length>0,'Recovery session missing');
+  const recoveryUser=await call('/user','GET',undefined,recoveryToken);
+  check(recoveryUser.ok&&userId(recoveryUser)===id,'Wrong recovered identity');
+  const reset=await call('/user','PUT',{password:recovered},recoveryToken);
+  check(reset.ok&&userId(reset)===id,'Recovery password update failed');
+  const stale=await login(changed);
+  check(!stale.ok&&stale.data?.error_code==='invalid_credentials','Recovered old password still accepted');
+  const firstNew=assertSession(await login(recovered),'Recovered password rejected');
+  console.log('PASS: local recovery email, same identity, replacement password and old-password rejection');
+  stage='session revocation';
+  const other=assertSession(await login(recovered),'Second session failed');
+  check(other.refresh_token!==firstNew.refresh_token,'Independent session required');
+  const revoke=await call('/logout?scope=others','POST',{},firstNew.access_token);
+  check(revoke.ok,'Other-session revocation failed');
+  const rejected=await call('/token?grant_type=refresh_token','POST',{refresh_token:other.refresh_token});
+  check(!rejected.ok&&['refresh_token_not_found','refresh_token_already_used','session_not_found'].includes(rejected.data?.error_code),'Revoked refresh not explicitly denied');
+  const refreshed=assertSession(await call('/token?grant_type=refresh_token','POST',{refresh_token:firstNew.refresh_token}),'Current refresh failed');
+  check((await call('/logout?scope=global','POST',{},refreshed.access_token)).ok,'Global logout failed');
+  console.log('PASS: independent sessions, explicit revoked refresh denial, current refresh, global logout');
+  // Retain no credentials or mailbox content in logs or artifacts.
+  void current;
+}catch{console.error('FAIL: local native auth lifecycle at '+stage);process.exitCode=1;}
+finally{
+  if(id){
+    try{
+      const deleted=await call('/admin/users/'+encodeURIComponent(id),'DELETE',undefined,admin,admin);
+      const absent=await call('/admin/users/'+encodeURIComponent(id),'GET',undefined,admin,admin);
+      check(deleted.ok&&absent.status===404,'Fixture cleanup failed');
+      console.log('PASS: exact local fixture deleted and absent');
+    }catch{console.error('FAIL: fixture cleanup; unconditional stack teardown follows');process.exitCode=1;}
+  }
+}
