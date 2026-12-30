@@ -58,6 +58,7 @@ import { prepareHistoryReport } from "@/utils/historyReport";
 import { withHistoryDeadline } from "@/utils/historyRequest";
 import { supabase } from "@/integrations/supabase/client";
 import { changeAccountPassword, validatePassword } from "@/lib/accountPassword";
+import { authProviderFlags } from "@/lib/authProviderFlags";
 
 import { computeStreamsFromCareers } from "./SharedResult";
 
@@ -617,6 +618,30 @@ const Settings = () => {
             {/* -- SECURITY -- */}
             {activeSection === "security" && (
               <>
+                <Card className="border-border/40">
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2 text-lg"><Shield className="h-5 w-5" />Sign-in methods</CardTitle>
+                    <CardDescription>Verified methods on your current account. Password and session settings below apply to your Zertainity account.</CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-medium">Email verification</span>
+                      <Badge variant="secondary">{user.email_confirmed_at ? "Verified" : "Not verified"}</Badge>
+                    </div>
+                    {user.identities?.length ? <ul className="divide-y divide-border/60">
+                      {[...new Set(user.identities.map(identity => identity.provider))].map(provider => (
+                        <li key={provider} className="flex items-center justify-between gap-3 py-3">
+                          <span className="text-sm">{provider === "email" ? "Email" : provider === "google" ? "Google" : provider === "github" ? "GitHub" : provider === "azure" ? "Microsoft" : provider === "apple" ? "Apple" : "External identity provider"}</span>
+                          <Badge variant="outline">Connected</Badge>
+                        </li>
+                      ))}
+                    </ul> : <p className="text-sm text-muted-foreground">Connected methods could not be confirmed.</p>}
+                    {authProviderFlags.pilotMethods && !isStudio && <div className="space-y-2 rounded-lg border border-border/40 p-3">
+                      <p className="text-sm font-medium">Additional methods (staging)</p>
+                      <p className="text-xs text-muted-foreground">Firebase and WorkOS connection status and security actions are unavailable until the live account-link and action checks pass. No account is assumed to be connected.</p>
+                    </div>}
+                  </CardContent>
+                </Card>
                 <DeviceSessions key={user.id} />
                 <Card className="border-border/40">
                   <CardHeader>
