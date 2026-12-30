@@ -2,7 +2,8 @@
 import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {syntheticTotp} from './staging-auth-page.ts';
-const check=(ok,label)=>{if(!ok)throw new Error(label);};
+class GateFailure extends Error {}
+const check=(ok,label)=>{if(!ok)throw new GateFailure(label);};
 check(process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_ENVIRONMENT==='github-hosted','Isolated hosted CI runner required');
 const status=JSON.parse(await readFile(process.argv[2],'utf8'));
 const base='http://127.0.0.1:54321', mail='http://127.0.0.1:54324';
@@ -107,9 +108,10 @@ try{
     try{return JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString()).aal;}catch{return null;}
   };
   check(aal(preMfa.access_token)==='aal1','Initial MFA session must be AAL1');
+  stage='MFA factor creation';
   const enrollment=await call('/factors','POST',{factor_type:'totp',friendly_name:'CI synthetic TOTP'},preMfa.access_token);
   const factorId=enrollment.data?.id, secret=enrollment.data?.totp?.secret;
-  check(enrollment.ok&&typeof factorId==='string'&&/^[a-f0-9-]{36}$/i.test(factorId)&&typeof secret==='string','MFA enrollment failed');
+  check(enrollment.ok&&typeof factorId==='string'&&/^[a-f0-9-]{36}$/i.test(factorId)&&typeof secret==='string','MFA enrollment failed: HTTP '+enrollment.status);
   const factorPath='/factors/'+factorId;
   const challenge=async()=>{
     const r=await call(factorPath+'/challenge','POST',{},preMfa.access_token);
@@ -117,15 +119,18 @@ try{
     return r.data.id;
   };
   // Derive the TOTP only from this disposable local enrollment. Never log it.
+  stage='MFA synthetic TOTP generation';
   const now=Date.now();
   const validCodes=new Set(await Promise.all([-2,-1,0,1,2].map(offset=>syntheticTotp(secret,now+offset*30000))));
   let wrong='000000';
   while(validCodes.has(wrong))wrong=String(Number(wrong)+1).padStart(6,'0');
+  stage='MFA incorrect TOTP denial';
   const rejectedCode=await call(factorPath+'/verify','POST',{challenge_id:await challenge(),code:wrong},preMfa.access_token);
-  check(!rejectedCode.ok&&[400,401,422].includes(rejectedCode.status),'Incorrect TOTP was not rejected');
+  check(!rejectedCode.ok&&[400,401,422].includes(rejectedCode.status),'Incorrect TOTP was not rejected: HTTP '+rejectedCode.status);
+  stage='MFA correct TOTP verification';
   const verified=await call(factorPath+'/verify','POST',{challenge_id:await challenge(),code:await syntheticTotp(secret)},preMfa.access_token);
   const elevated=verified.data?.access_token;
-  check(verified.ok&&typeof elevated==='string'&&aal(elevated)==='aal2','MFA session did not elevate');
+  check(verified.ok&&typeof elevated==='string'&&aal(elevated)==='aal2','MFA session did not elevate: HTTP '+verified.status);
   const elevatedUser=await call('/user','GET',undefined,elevated);
   check(elevatedUser.ok&&userId(elevatedUser)===id&&elevatedUser.data?.factors?.some(f=>f.id===factorId&&f.status==='verified'),'Verified factor or identity missing');
   stage='MFA lower-assurance denial and removal';
@@ -140,7 +145,7 @@ try{
   console.log('PASS: native TOTP enrollment, incorrect code denied, AAL2 verified, AAL1 removal denied, AAL2 removal, global logout');
   // Retain no credentials or mailbox content in logs or artifacts.
   void current;
-}catch{console.error('FAIL: local native auth lifecycle at '+stage);process.exitCode=1;}
+}catch(error){console.error('FAIL: local native auth lifecycle at '+stage+(error instanceof GateFailure?' — '+error.message:''));process.exitCode=1;}
 finally{
   if(id){
     try{
