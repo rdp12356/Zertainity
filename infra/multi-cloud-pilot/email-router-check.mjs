@@ -4,27 +4,27 @@ import {readFileSync} from 'node:fs';
 import {PROVIDERS,validateEmail,messageDigest,buildProviderRequest,sendPrepared} from './email-providers.mjs';
 import {routeEmail,createEmailRouterStore} from './email-router.mjs';
 const fixture={jobId:'00000000-0000-4000-8000-000000002800',to:'router@example.invalid',kind:'transactional',subject:'[TEST] Zertainity',text:'Synthetic fixture only',html:'<p>Synthetic fixture only</p>'};
-const key={key:'fixture-not-a-secret',secret:'fixture-not-a-secret',domain:'zertainity.in',region:'us'};
+const key={key:'fixture-not-a-secret',secret:'fixture-not-a-secret',domain:'zertainity.in',region:'us',template:'fixturetemplateid1234',appId:'00000000-0000-4000-8000-000000002899'};
 const responses={
- sendpulse:{result:true,id:'receipt'},brevo:{messageId:'receipt'},mailjet:{Messages:[{Status:'success',To:[{MessageUUID:'receipt'}]}]},mailtrap:{success:true,message_ids:['receipt']},resend:{id:'receipt'},mailgun:{id:'receipt'},smtp2go:{data:{succeeded:1,failed:0,email_id:'receipt'}},plunk:{success:true,data:{emails:[{email:'receipt',status:'queued'}]}},postmark:{ErrorCode:0,MessageID:'receipt'}};
-const hosts=['api.sendpulse.com','api.brevo.com','api.mailjet.com','send.api.mailtrap.io','api.resend.com','api.mailgun.net','api.smtp2go.com','next-api.useplunk.com','api.mailersend.com','api.postmarkapp.com'];
+ sendpulse:{result:true,id:'receipt'},brevo:{messageId:'receipt'},mailjet:{Messages:[{Status:'success',To:[{MessageUUID:'receipt'}]}]},mailtrap:{success:true,message_ids:['receipt']},resend:{id:'receipt'},mailgun:{id:'receipt'},smtp2go:{data:{succeeded:1,failed:0,email_id:'receipt'}},plunk:{success:true,data:{emails:[{email:'receipt',status:'queued'}]}},postmark:{ErrorCode:0,MessageID:'receipt'},elasticemail:{state:'Pending',data:{TransactionId:'receipt'}},loops:{success:true,emailId:'receipt'},onesignal:{id:'receipt'}};
+const hosts=['api.sendpulse.com','api.brevo.com','api.mailjet.com','send.api.mailtrap.io','api.resend.com','api.mailgun.net','api.smtp2go.com','next-api.useplunk.com','api.mailersend.com','api.postmarkapp.com','api.elasticemail.com','app.loops.so','api.onesignal.com'];
 const success=p=>p==='mailersend'?new Response(null,{status:202,headers:{'x-message-id':'receipt'}}):new Response(JSON.stringify(responses[p]),{status:200});
 for(const [i,p] of PROVIDERS.entries())test(p.id+' request and acknowledgement fixture',async()=>{
- const m=validateEmail(fixture),req=buildProviderRequest(p.id,m,key);
+ const m=validateEmail(p.newsletterOnly?{...fixture,kind:'newsletter'}:fixture),req=buildProviderRequest(p.id,m,key);
  assert.equal(new URL(req.url).hostname,hosts[i]);assert.equal(new URL(req.url).protocol,'https:');
  const body=req.body instanceof FormData?JSON.stringify(Object.fromEntries(req.body)):req.body;
- assert.match(body,/router@example\.invalid/);assert.match(body,/noreply@zertainity\.in/);
+ assert.match(body,/router@example\.invalid/);assert.match(body,p.newsletterOnly?/newsletter@zertainity\.in/:/noreply@zertainity\.in/);
  assert.deepEqual(await sendPrepared(p.id,req,async(url,opts)=>{assert.equal(url,req.url);assert.equal(opts.redirect,'manual');assert.equal(opts.method,'POST');return success(p.id);}),{status:'accepted',receipt:'receipt'});
 });
 test('catalog matches SQL caps and default disabled',()=>{
  const sql=readFileSync(new URL('./staging-email-router.sql',import.meta.url),'utf8');
  for(const p of PROVIDERS)assert.ok(sql.includes("('"+p.id+"',"+p.hour+','+p.day+','+p.month+','+p.newsletter+','+p.hour+','+p.day+','+p.month+')'));
- assert.equal(PROVIDERS.reduce((n,p)=>n+p.month,0),39600);
+ assert.equal(PROVIDERS.reduce((n,p)=>n+p.month,0),56600);
  assert.match(sql,/enabled boolean not null default false/);
 });
 test('newsletter only dedicated streams with fixture unsubscribe',()=>{
  const m=validateEmail({...fixture,kind:'newsletter'});
- for(const p of PROVIDERS){const req=buildProviderRequest(p.id,m,key);assert.equal(!!req,p.newsletter);if(req){assert.match(req.body,/newsletter@zertainity\.in/);assert.match(req.body,/List-Unsubscribe/);assert.match(req.body,/example\.invalid\/unsubscribe/);}}
+ for(const p of PROVIDERS){const req=buildProviderRequest(p.id,m,key);assert.equal(!!req,p.newsletter);if(req){assert.match(req.body,/newsletter@zertainity\.in/);assert.match(req.body,p.id==='onesignal'?/\[unsubscribe_url\]/:/List-Unsubscribe/);assert.match(req.body,/example\.invalid\/unsubscribe/);}}
  assert.match(buildProviderRequest('mailtrap',m,key).url,/bulk\.api/);
  assert.equal(JSON.parse(buildProviderRequest('postmark',m,key).body).MessageStream,'broadcast');
 });
@@ -75,8 +75,38 @@ test('secret binding uses fixed staging stream names only',async()=>{
  assert.throws(()=>createStagingEmailSecretReader({mode:'production',getSecret:()=>{}}));
 });
 test('admin status allowlists counters and fails closed on invalid caps',async()=>{
- const rows=PROVIDERS.map(p=>({provider:p.id,available:true,hour_used:'0',day_used:'0',month_used:'0',hour_cap:p.hour,day_cap:p.day,month_cap:p.month,accepted:'0',rejected:'0',uncertain:'0',secret:'must-not-leak',email:'private@example.invalid'}));
+ const rows=PROVIDERS.map(p=>({provider:p.id,available:true,hour_used:'0',day_used:'0',month_used:'0',hour_cap:p.hour,day_cap:p.day,month_cap:p.month,accepted:'0',rejected:'0',uncertain:'0',contact_cap:p.contacts??null,contacts_used:'0',secret:'must-not-leak',email:'private@example.invalid'}));
  const options={mode:'isolated-fixture-only',store:{monitor:async()=>rows}};
- const result=await readEmailAdminStatus(options);assert.equal(result.status,'ok');assert.equal(result.providers.length,10);assert.equal(result.providers[0].remaining,50);assert.doesNotMatch(JSON.stringify(result),/must-not-leak|private@example/);
+ const result=await readEmailAdminStatus(options);assert.equal(result.status,'ok');assert.equal(result.providers.length,13);assert.equal(result.providers[0].remaining,50);assert.doesNotMatch(JSON.stringify(result),/must-not-leak|private@example/);
  rows[0].hour_cap=51;assert.deepEqual(await readEmailAdminStatus(options),{status:'unavailable',providers:[]});
+});
+
+test('Elastic Email v5 distinguishes bulk and transactional, counts one recipient, honors idempotency',async()=>{
+ const tx=buildProviderRequest('elasticemail',validateEmail(fixture),key), news=buildProviderRequest('elasticemail',validateEmail({...fixture,kind:'newsletter'}),key);
+ assert.equal(tx.url,'https://api.elasticemail.com/v5/emails/transactional');assert.equal(news.url,'https://api.elasticemail.com/v5/emails');
+ assert.deepEqual(JSON.parse(tx.body).Recipients,{To:[fixture.to]});assert.deepEqual(JSON.parse(news.body).Recipients,[{Email:fixture.to}]);
+ assert.equal(news.headers['Idempotency-Key'],fixture.jobId);assert.equal(JSON.parse(news.body).Options.TrackClicks,false);
+ assert.deepEqual(await sendPrepared('elasticemail',news,async()=>new Response(JSON.stringify({state:'Failed',data:{TransactionId:'receipt'}}))),{status:'unknown'});
+});
+test('Loops template only: no audience mutation, missing template and bad receipt fail closed',async()=>{
+ const m=validateEmail(fixture);assert.equal(buildProviderRequest('loops',m,{key:'fake-key'}),null);
+ const req=buildProviderRequest('loops',m,key),body=JSON.parse(req.body);
+ assert.equal(body.addToAudience,false);assert.equal(body.transactionalId,key.template);assert.equal(body.email,fixture.to);
+ assert.equal(req.headers['Idempotency-Key'],fixture.jobId);
+ assert.deepEqual(await sendPrepared('loops',req,async()=>new Response(JSON.stringify({success:true}))),{status:'unknown'});
+});
+test('OneSignal newsletter only, no segments, no unsubscribe override or billable BCC',async()=>{
+ assert.equal(buildProviderRequest('onesignal',validateEmail(fixture),key),null);
+ const m=validateEmail({...fixture,kind:'newsletter'});assert.equal(buildProviderRequest('onesignal',m,{key:'fake-key'}),null);
+ const req=buildProviderRequest('onesignal',m,key),body=JSON.parse(req.body);
+ assert.deepEqual(body.email_to,[fixture.to]);assert.equal(body.include_unsubscribed,false);assert.equal(body.target_channel,'email');assert.equal(body.email_bcc,undefined);assert.equal(body.included_segments,undefined);
+ assert.deepEqual(await sendPrepared('onesignal',req,async()=>new Response(JSON.stringify({id:'receipt',errors:{invalid_email_tokens:['fixture']}}))),{status:'unknown'});
+ const h=harness({decisions:{mailtrap:'unavailable',postmark:'unavailable',elasticemail:'unavailable'}});
+ assert.equal(await routeEmail({...fixture,kind:'newsletter'},h.options),'accepted');assert.deepEqual(h.sent,['onesignal']);
+});
+test('new fixed secret names and contact monitoring',async()=>{
+ const values={'ZERTAINITY_STAGING_EMAIL_LOOPS_TRANSACTIONAL_KEY':'fake-key','ZERTAINITY_STAGING_EMAIL_LOOPS_TRANSACTIONAL_TEMPLATE':key.template,'ZERTAINITY_STAGING_EMAIL_ONESIGNAL_NEWSLETTER_KEY':'fake-key','ZERTAINITY_STAGING_EMAIL_ONESIGNAL_NEWSLETTER_APP_ID':key.appId};
+ const reader=createStagingEmailSecretReader({mode:'isolated-fixture-only',getSecret:async n=>values[n]});
+ assert.deepEqual(await reader('loops','transactional'),{key:'fake-key',template:key.template});
+ assert.deepEqual(await reader('onesignal','newsletter'),{key:'fake-key',appId:key.appId});assert.equal(await reader('onesignal','transactional'),null);
 });

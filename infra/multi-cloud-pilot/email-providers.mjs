@@ -3,7 +3,7 @@
 export const PROVIDERS = Object.freeze([
   {id:'sendpulse',day:400,month:12000,hour:50,newsletter:false},
   {id:'brevo',day:300,month:9000,hour:300,newsletter:false},
-  {id:'mailjet',day:200,month:6000,hour:200,newsletter:false},
+  {id:'mailjet',day:200,month:6000,hour:200,newsletter:false,contacts:1000},
   {id:'mailtrap',day:150,month:4000,hour:150,newsletter:true},
   {id:'resend',day:100,month:3000,hour:100,newsletter:false},
   {id:'mailgun',day:100,month:3000,hour:100,newsletter:false},
@@ -11,6 +11,9 @@ export const PROVIDERS = Object.freeze([
   {id:'plunk',day:100,month:1000,hour:100,newsletter:false},
   {id:'mailersend',day:100,month:500,hour:100,newsletter:false},
   {id:'postmark',day:100,month:100,hour:100,newsletter:true},
+  {id:'elasticemail',day:100,month:3000,hour:100,newsletter:true,contacts:1000},
+  {id:'loops',day:200,month:4000,hour:100,newsletter:false,contacts:1000},
+  {id:'onesignal',day:400,month:10000,hour:100,newsletter:true,newsletterOnly:true},
 ].map(Object.freeze));
 const fixture=/^[a-z0-9][a-z0-9._+-]{0,100}@example\.invalid$/;
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -45,7 +48,7 @@ export function buildProviderRequest(provider,m,c){
     !clean(m.subject,120)||!m.subject.startsWith('[TEST] Zertainity')||typeof m.text!=='string'||typeof m.html!=='string'||
     m.text.length>6300||m.html.length>12300||!m.text.includes('Synthetic fixture only')||!m.html.includes('Synthetic fixture only')||
     (m.kind==='newsletter'&&(!p.newsletter||m.unsubscribe!=='https://example.invalid/unsubscribe/'+m.jobId))||
-    (m.kind==='transactional'&&m.unsubscribe!==null)||!c||!secret(c.key))return null;
+    (m.kind==='transactional'&&(m.unsubscribe!==null||p.newsletterOnly))||!c||!secret(c.key))return null;
   const {to,subject,text,html,kind,jobId}=m;
   const email=kind==='newsletter'?'newsletter@zertainity.in':'noreply@zertainity.in';
   const name=kind==='newsletter'?'Zertainity Updates':'Zertainity';
@@ -67,6 +70,11 @@ export function buildProviderRequest(provider,m,c){
     case 'plunk':return json('https://next-api.useplunk.com/v1/send',bearer(c.key),{from:email,to,subject,body:html,name});
     case 'mailersend':return json('https://api.mailersend.com/v1/email',bearer(c.key),{from:address,to:[recipient],subject,text,html});
     case 'postmark':return json('https://api.postmarkapp.com/email',{'X-Postmark-Server-Token':c.key},{From:from,To:to,Subject:subject,TextBody:text+(kind==='newsletter'?'\n{{{ pm:unsubscribe }}}':''),HtmlBody:html+(kind==='newsletter'?'<p>{{{ pm:unsubscribe }}}</p>':''),TrackOpens:false,TrackLinks:'None',MessageStream:kind==='newsletter'?'broadcast':'outbound',Headers:Object.entries(unsub).map(([Name,Value])=>({Name,Value}))});
+    case 'elasticemail':return json('https://api.elasticemail.com/v5/emails'+(kind==='transactional'?'/transactional':''),{'X-Auth-Token':c.key,'Idempotency-Key':jobId},{Recipients:kind==='transactional'?{To:[to]}:[{Email:to}],Content:{From:from,Subject:subject,Body:[{ContentType:'Html',Content:html},{ContentType:'PlainText',Content:text}],Headers:Object.entries(unsub).map(([Name,Value])=>({Name,Value}))},Options:{TrackOpens:false,TrackClicks:false}});
+    // Only a pre-reviewed staging transactional template; never add auth recipients to a marketing audience.
+    case 'loops':return typeof c.template==='string'&&/^[a-z0-9]{16,64}$/.test(c.template)?json('https://app.loops.so/api/v1/transactional',{...bearer(c.key),'Idempotency-Key':jobId},{email:to,transactionalId:c.template,addToAudience:false,dataVariables:{subject,bodyText:text,sender:email}}):null;
+    // Direct targeting creates a subscription, so only consent-checked newsletter jobs may use this route.
+    case 'onesignal':return typeof c.appId==='string'&&uuid.test(c.appId)?json('https://api.onesignal.com/notifications?c=email',{Authorization:'Key '+c.key},{app_id:c.appId,email_to:[to],target_channel:'email',email_subject:subject,email_body:html+'<p><a href="[unsubscribe_url]">Unsubscribe</a></p>',email_from_name:name,email_from_address:email,include_unsubscribed:false,disable_email_click_tracking:true,idempotency_key:jobId}):null;
     default:return null;
   }
 }
@@ -95,6 +103,9 @@ export async function sendPrepared(provider,request,transport){
         case 'smtp2go':receipt=j.data?.succeeded===1&&j.data?.failed===0?id(j.data.email_id):null;break;
         case 'plunk':receipt=j.success===true&&j.data?.emails?.length===1&&j.data.emails[0].status==='queued'?id(j.data.emails[0].email):null;break;
         case 'postmark':receipt=j.ErrorCode===0?id(j.MessageID):null;break;
+        case 'elasticemail':receipt=j.state==='Pending'?id(j.data?.TransactionId):null;break;
+        case 'loops':receipt=j.success===true?id(j.emailId):null;break;
+        case 'onesignal':receipt=!j.errors&&!j.warnings?id(j.id):null;break;
       }
     }
     return receipt?{status:'accepted',receipt}:{status:'unknown'};

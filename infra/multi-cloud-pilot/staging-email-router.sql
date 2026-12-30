@@ -9,7 +9,10 @@ create role zertainity_email_receipts nologin noinherit nobypassrls nosuperuser 
 grant usage on schema zertainity_email_pilot to zertainity_email_dispatch,zertainity_email_monitor,zertainity_email_receipts;
 create table zertainity_email_pilot.providers(
  id text primary key, max_hour integer not null check(max_hour>0), max_day integer not null check(max_day>0), max_month integer not null check(max_month>0),
- newsletter boolean not null, enabled boolean not null default false,
+ newsletter boolean not null, newsletter_only boolean not null default false check(not newsletter_only or newsletter),
+ max_contacts integer check(max_contacts>0), quota_contacts integer check(quota_contacts>0 and quota_contacts<=max_contacts),
+ check((max_contacts is null)=(quota_contacts is null)),
+ enabled boolean not null default false,
  quota_hour integer not null check(quota_hour between 1 and max_hour),
  quota_day integer not null check(quota_day between 1 and max_day),
  quota_month integer not null check(quota_month between 1 and max_month),
@@ -24,7 +27,10 @@ values ('sendpulse',50,400,12000,false,50,400,12000),('brevo',300,300,9000,false
  ('mailjet',200,200,6000,false,200,200,6000),('mailtrap',150,150,4000,true,150,150,4000),
  ('resend',100,100,3000,false,100,100,3000),('mailgun',100,100,3000,false,100,100,3000),
  ('smtp2go',25,200,1000,false,25,200,1000),('plunk',100,100,1000,false,100,100,1000),
- ('mailersend',100,100,500,false,100,100,500),('postmark',100,100,100,true,100,100,100);
+ ('mailersend',100,100,500,false,100,100,500),('postmark',100,100,100,true,100,100,100),
+ ('elasticemail',100,100,3000,true,100,100,3000),('loops',100,200,4000,false,100,200,4000),('onesignal',100,400,10000,true,100,400,10000);
+update zertainity_email_pilot.providers set max_contacts=1000,quota_contacts=1000 where id in ('mailjet','elasticemail','loops');
+update zertainity_email_pilot.providers set newsletter_only=true where id='onesignal';
 create table zertainity_email_pilot.jobs(
  id uuid primary key, email text not null check(email ~ '^[a-z0-9][a-z0-9._+-]{0,100}@example[.]invalid$'),
  kind text not null check(kind in ('transactional','newsletter')), generation uuid,
@@ -73,9 +79,16 @@ begin
  end if;
  select * into p from zertainity_email_pilot.providers where id=p_provider and enabled
    and attested_at<=t and attested_until>t and (hold_until is null or hold_until<=t) for update;
- if not found or (j.kind='newsletter' and not p.newsletter)
+ if not found or (j.kind='newsletter' and not p.newsletter) or (j.kind='transactional' and p.newsletter_only)
    or exists(select 1 from zertainity_email_pilot.attempts where job_id=j.id and provider=p_provider)
    then return 'unavailable'; end if;
+ -- Conservatively count unique recipients ever attempted, including failures.
+ -- No deletion or reset to recover capacity; a trusted operator must reconcile
+ -- vendor audience occupancy before activation. Repeated recipients still spend send quota.
+ if p.quota_contacts is not null
+  and not exists(select 1 from zertainity_email_pilot.attempts a join zertainity_email_pilot.jobs x on x.id=a.job_id where a.provider=p_provider and x.email=j.email)
+  and (select count(distinct x.email) from zertainity_email_pilot.attempts a join zertainity_email_pilot.jobs x on x.id=a.job_id where a.provider=p_provider)>=p.quota_contacts
+  then return 'unavailable'; end if;
  -- Rolling windows (31 days for monthly caps) are conservative vs calendar resets.
  -- Every attempt counts, even explicit rejects and unknown outcomes.
  select count(*) filter(where a.reserved_at>t-interval '1 hour'),
@@ -127,7 +140,7 @@ as $$declare target text; begin
 exception when lock_not_available then return false;
 end$$;
 create function zertainity_email_pilot.monitor()
-returns table(provider text,available boolean,hour_used bigint,day_used bigint,month_used bigint,hour_cap integer,day_cap integer,month_cap integer,accepted bigint,rejected bigint,uncertain bigint)
+returns table(provider text,available boolean,hour_used bigint,day_used bigint,month_used bigint,hour_cap integer,day_cap integer,month_cap integer,accepted bigint,rejected bigint,uncertain bigint,contact_cap integer,contacts_used bigint)
 language sql security definer set search_path=''
 as $$select p.id,p.enabled and coalesce(p.attested_until>statement_timestamp() and p.attested_at<=statement_timestamp(),false)
  and coalesce(p.hold_until<=statement_timestamp(),true)
@@ -138,7 +151,8 @@ as $$select p.id,p.enabled and coalesce(p.attested_until>statement_timestamp() a
  count(a.lease) filter(where a.reserved_at>statement_timestamp()-interval '24 hours'),count(a.lease),
  p.quota_hour,p.quota_day,p.quota_month,
  count(a.lease) filter(where a.status='accepted'),count(a.lease) filter(where a.status='rejected'),
- count(a.lease) filter(where a.status in ('reserved','unknown'))
+ count(a.lease) filter(where a.status in ('reserved','unknown')),
+ p.quota_contacts,(select count(distinct x.email) from zertainity_email_pilot.attempts z join zertainity_email_pilot.jobs x on x.id=z.job_id where z.provider=p.id)
  from zertainity_email_pilot.providers p left join zertainity_email_pilot.attempts a on a.provider=p.id and a.reserved_at>statement_timestamp()-interval '31 days'
  group by p.id order by p.id$$;
 revoke all on all functions in schema zertainity_email_pilot from public,anon,authenticated,service_role,zertainity_email_dispatch,zertainity_email_monitor,zertainity_email_receipts;

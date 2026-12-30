@@ -31,7 +31,7 @@ export async function routeEmail(input,options){
   try{
     const digest=await messageDigest(m);
     for(const provider of PROVIDERS){
-      if(m.kind==='newsletter'&&!provider.newsletter)continue;
+      if((m.kind==='newsletter'&&!provider.newsletter)||(m.kind==='transactional'&&provider.newsletterOnly))continue;
       // Secret source receives static provider and stream only. Never log values.
       let request;
       try{request=buildProviderRequest(provider.id,m,await options.readSecret(provider.id,m.kind));}catch{continue;}
