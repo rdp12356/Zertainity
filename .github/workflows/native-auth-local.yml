@@ -16,8 +16,6 @@ jobs:
     if: github.repository == 'rdp12356/Zertainity' && github.ref == 'refs/heads/staging/multi-cloud-policy-pilot'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      LOCAL_AUTH_DIR: ${{ runner.temp }}/zertainity-native-auth
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -35,6 +33,7 @@ jobs:
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
           umask 077
+          LOCAL_AUTH_DIR="$RUNNER_TEMP/zertainity-native-auth"
           mkdir "$LOCAL_AUTH_DIR"
           cd "$LOCAL_AUTH_DIR"
           supabase init
@@ -52,12 +51,13 @@ jobs:
           supabase start --network-id zertainity-auth-local -x realtime,storage-api,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor >/dev/null
           supabase status -o json > "$LOCAL_AUTH_DIR/status.json"
       - name: Run native Auth lifecycle and exact fixture cleanup
-        run: node infra/multi-cloud-pilot/ci-local-native-auth.mjs "$LOCAL_AUTH_DIR/status.json"
+        run: node infra/multi-cloud-pilot/ci-local-native-auth.mjs "$RUNNER_TEMP/zertainity-native-auth/status.json"
       - name: Tear down local services and remove ephemeral credentials and email
         if: always()
         shell: bash
         run: |
           set -euo pipefail
+          LOCAL_AUTH_DIR="$RUNNER_TEMP/zertainity-native-auth"
           if [[ -d "$LOCAL_AUTH_DIR/supabase" ]]; then
             cd "$LOCAL_AUTH_DIR"
             supabase stop --no-backup >/dev/null
