@@ -1,6 +1,7 @@
 // Disposable real local Supabase Auth integration; no hosted project or SMTP.
 import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
+import {syntheticTotp} from './staging-auth-page.ts';
 const check=(ok,label)=>{if(!ok)throw new Error(label);};
 check(process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_ENVIRONMENT==='github-hosted','Isolated hosted CI runner required');
 const status=JSON.parse(await readFile(process.argv[2],'utf8'));
@@ -100,6 +101,43 @@ try{
   const refreshed=assertSession(await call('/token?grant_type=refresh_token','POST',{refresh_token:firstNew.refresh_token}),'Current refresh failed');
   check((await call('/logout?scope=global','POST',{},refreshed.access_token)).ok,'Global logout failed');
   console.log('PASS: independent sessions, explicit revoked refresh denial, current refresh, global logout');
+  stage='MFA enrollment';
+  const preMfa=assertSession(await login(recovered),'MFA setup login failed');
+  const aal=token=>{
+    try{return JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString()).aal;}catch{return null;}
+  };
+  check(aal(preMfa.access_token)==='aal1','Initial MFA session must be AAL1');
+  const enrollment=await call('/factors','POST',{factor_type:'totp',friendly_name:'CI synthetic TOTP'},preMfa.access_token);
+  const factorId=enrollment.data?.id, secret=enrollment.data?.totp?.secret;
+  check(enrollment.ok&&typeof factorId==='string'&&/^[a-f0-9-]{36}$/i.test(factorId)&&typeof secret==='string','MFA enrollment failed');
+  const factorPath='/factors/'+factorId;
+  const challenge=async()=>{
+    const r=await call(factorPath+'/challenge','POST',{},preMfa.access_token);
+    check(r.ok&&typeof r.data?.id==='string','MFA challenge failed');
+    return r.data.id;
+  };
+  // Derive the TOTP only from this disposable local enrollment. Never log it.
+  const now=Date.now();
+  const validCodes=new Set(await Promise.all([-2,-1,0,1,2].map(offset=>syntheticTotp(secret,now+offset*30000))));
+  let wrong='000000';
+  while(validCodes.has(wrong))wrong=String(Number(wrong)+1).padStart(6,'0');
+  const rejectedCode=await call(factorPath+'/verify','POST',{challenge_id:await challenge(),code:wrong},preMfa.access_token);
+  check(!rejectedCode.ok&&[400,401,422].includes(rejectedCode.status),'Incorrect TOTP was not rejected');
+  const verified=await call(factorPath+'/verify','POST',{challenge_id:await challenge(),code:await syntheticTotp(secret)},preMfa.access_token);
+  const elevated=verified.data?.access_token;
+  check(verified.ok&&typeof elevated==='string'&&aal(elevated)==='aal2','MFA session did not elevate');
+  const elevatedUser=await call('/user','GET',undefined,elevated);
+  check(elevatedUser.ok&&userId(elevatedUser)===id&&elevatedUser.data?.factors?.some(f=>f.id===factorId&&f.status==='verified'),'Verified factor or identity missing');
+  stage='MFA lower-assurance denial and removal';
+  const low=assertSession(await login(recovered),'AAL1 login failed');
+  check(aal(low.access_token)==='aal1','Password login after enrollment must be AAL1');
+  const deniedRemoval=await call(factorPath,'DELETE',undefined,low.access_token);
+  check(!deniedRemoval.ok&&[400,401,403,422].includes(deniedRemoval.status),'AAL1 must not remove a verified factor');
+  check((await call(factorPath,'DELETE',undefined,elevated)).ok,'AAL2 factor removal failed');
+  const afterMfa=await call('/user','GET',undefined,elevated);
+  check(afterMfa.ok&&userId(afterMfa)===id&&!(afterMfa.data?.factors??[]).some(f=>f.id===factorId),'Removed factor remains');
+  check((await call('/logout?scope=global','POST',{},elevated)).ok,'MFA global logout failed');
+  console.log('PASS: native TOTP enrollment, incorrect code denied, AAL2 verified, AAL1 removal denied, AAL2 removal, global logout');
   // Retain no credentials or mailbox content in logs or artifacts.
   void current;
 }catch{console.error('FAIL: local native auth lifecycle at '+stage);process.exitCode=1;}
