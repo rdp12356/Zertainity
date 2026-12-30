@@ -1,0 +1,69 @@
+name: Native Auth local integration
+on:
+  push:
+    branches: [staging/multi-cloud-policy-pilot]
+    paths:
+      - '.github/workflows/native-auth-local.yml'
+      - 'infra/multi-cloud-pilot/ci-local-native-auth.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: native-auth-local
+  cancel-in-progress: false
+jobs:
+  native-auth:
+    if: github.repository == 'rdp12356/Zertainity' && github.ref == 'refs/heads/staging/multi-cloud-policy-pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      LOCAL_AUTH_DIR: ${{ runner.temp }}/zertainity-native-auth
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13
+        with:
+          version: '2.84.2'
+      - name: Initialize isolated local project, never link to a hosted project
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          umask 077
+          mkdir "$LOCAL_AUTH_DIR"
+          cd "$LOCAL_AUTH_DIR"
+          supabase init
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          config=Path('supabase/config.toml')
+          raw=config.read_text()
+          changed,count=re.subn(r'(?m)^enable_confirmations\s*=\s*false\s*$', 'enable_confirmations = true',raw,count=1)
+          if count != 1:
+              raise SystemExit('Expected local email confirmation setting missing')
+          config.write_text(changed)
+          PY
+          docker network create -o 'com.docker.network.bridge.host_binding_ipv4=127.0.0.1' zertainity-auth-local >/dev/null
+          supabase start --network-id zertainity-auth-local -x realtime,storage-api,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor >/dev/null
+          supabase status -o json > "$LOCAL_AUTH_DIR/status.json"
+      - name: Run native Auth lifecycle and exact fixture cleanup
+        run: node infra/multi-cloud-pilot/ci-local-native-auth.mjs "$LOCAL_AUTH_DIR/status.json"
+      - name: Tear down local services and remove ephemeral credentials and email
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -d "$LOCAL_AUTH_DIR/supabase" ]]; then
+            cd "$LOCAL_AUTH_DIR"
+            supabase stop --no-backup >/dev/null
+            cd "$RUNNER_TEMP"
+          fi
+          if docker network inspect zertainity-auth-local >/dev/null 2>&1; then
+            docker network rm zertainity-auth-local >/dev/null
+          fi
+          if [[ -d "$LOCAL_AUTH_DIR" ]]; then rm -rf -- "$LOCAL_AUTH_DIR"; fi
