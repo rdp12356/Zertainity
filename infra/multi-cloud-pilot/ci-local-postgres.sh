@@ -15,14 +15,17 @@ psql_local() {
 psql_local < ci-local-auth-schema.sql
 for file in staging-registry.sql staging-challenges.sql staging-gateway-role.sql \
   staging-native-auth.sql staging-revocation-intents.sql staging-workos-session-intents.sql \
-  staging-newsletter-consent.sql staging-session-gate.sql staging-newsletter-deliveries.sql staging-link-rate-limit.sql staging-newsletter-outbox.sql staging-disconnect.sql staging-revocation-gate.sql staging-newsletter-campaign.sql staging-email-router.sql; do
+  staging-newsletter-consent.sql staging-session-gate.sql staging-newsletter-deliveries.sql staging-link-rate-limit.sql staging-newsletter-outbox.sql staging-disconnect.sql staging-revocation-gate.sql staging-newsletter-campaign.sql staging-email-router.sql staging-auth-admission.sql; do
   echo "::group::Apply isolated $file"
   psql_local < "$file"
   echo "::endgroup::"
 done
 for file in staging-registry-check.sql staging-challenges-check.sql staging-native-auth-check.sql \
   staging-revocation-intents-check.sql staging-workos-session-intents-check.sql \
-  staging-newsletter-consent-check.sql staging-session-gate-check.sql staging-newsletter-deliveries-check.sql staging-link-rate-limit-check.sql staging-newsletter-outbox-check.sql staging-disconnect-check.sql staging-revocation-gate-check.sql staging-newsletter-campaign-check.sql staging-email-router-check.sql; do
+  staging-newsletter-consent-check.sql staging-session-gate-check.sql staging-newsletter-deliveries-check.sql staging-link-rate-limit-check.sql staging-newsletter-outbox-check.sql staging-disconnect-check.sql staging-revocation-gate-check.sql staging-newsletter-campaign-check.sql staging-email-router-check.sql staging-auth-admission-check.sql; do
+  if [[ "$file" == staging-auth-admission-check.sql ]]; then
+    sec=$((10#$(date +%S))); if (( sec >= 55 )); then sleep $((61-sec)); fi
+  fi
   echo "::group::Execute $file"
   psql_local < "$file"
   echo "::endgroup::"
@@ -306,6 +309,37 @@ delete from zertainity_email_pilot.attempts where job_id in ('00000000-0000-4000
 delete from zertainity_email_pilot.jobs where id in ('00000000-0000-4000-8000-000000002891','00000000-0000-4000-8000-000000002892');
 update zertainity_email_pilot.providers set enabled=false,attested_at=null,attested_until=null,quota_hour=max_hour where id='sendpulse';
 SQL
+# Two independent sessions compete for the last staging authentication attempt.
+sec=$((10#$(date +%S)))
+if (( sec >= 55 )); then sleep $((61-sec)); fi
+psql_local -Atq <<'SQL'
+update zertainity_auth_pilot.admission_policy set enabled=true,attested_at=now()-interval '1 minute',attested_until=now()+interval '30 minutes' where provider='firebase';
+grant zertainity_auth_probe,zertainity_auth_admission to postgres with set true;
+set role zertainity_auth_probe;
+select zertainity_auth_pilot.publish_admission_health('firebase','healthy',now(),now(),50,100);
+reset role;
+insert into zertainity_auth_pilot.admission_counts(scope,period,bucket,used) values
+('global','minute',date_trunc('minute',now()),7),('firebase','minute',date_trunc('minute',now()),7),
+('global','day',date_trunc('day',now() at time zone 'UTC') at time zone 'UTC',7),
+('firebase','day',date_trunc('day',now() at time zone 'UTC') at time zone 'UTC',7);
+SQL
+for i in 1 2; do
+  psql_local -Atq <<'SQL' >"$tmp/auth-admission-$i" &
+set role zertainity_auth_admission;
+select zertainity_auth_pilot.reserve_auth_admission('firebase','student-signup');
+SQL
+  pids[$i]=$!
+done
+wait "${pids[1]}"
+wait "${pids[2]}"
+test "$(sort "$tmp"/auth-admission-* | xargs)" = "f t"
+echo "Concurrent authentication admission: exactly one winner"
+psql_local -Atq <<'SQL'
+delete from zertainity_auth_pilot.admission_counts;
+delete from zertainity_auth_pilot.admission_health;
+update zertainity_auth_pilot.admission_policy set enabled=false,attested_at=null,attested_until=null where provider='firebase';
+SQL
+
 # Remove only the exact synthetic CI identity. Its FK-based pilot rows cascade.
 psql_local <<'SQL'
 delete from auth.users where id='00000000-0000-4000-8000-000000001901';
@@ -318,6 +352,9 @@ begin
     or exists(select 1 from zertainity_auth_pilot.native_eligible)
     or exists(select 1 from zertainity_auth_pilot.reconnect_blocks)
     or exists(select 1 from zertainity_auth_pilot.link_rate_windows)
+    or exists(select 1 from zertainity_auth_pilot.admission_policy where enabled)
+    or exists(select 1 from zertainity_auth_pilot.admission_health)
+    or exists(select 1 from zertainity_auth_pilot.admission_counts)
     or exists(select 1 from zertainity_auth_pilot.revocation_intents)
     or exists(select 1 from zertainity_auth_pilot.workos_session_intents)
     or exists(select 1 from zertainity_newsletter_pilot.consents)
