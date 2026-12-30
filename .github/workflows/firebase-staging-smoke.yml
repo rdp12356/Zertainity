@@ -61,3 +61,9 @@ jobs:
           FIREBASE_STAGING_WEB_API_KEY: ${{ secrets.FIREBASE_STAGING_WEB_API_KEY }}
           SUPABASE_STAGING_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_STAGING_PUBLISHABLE_KEY }}
         run: node infra/multi-cloud-pilot/gateway/firebase-smoke.mjs
+      - name: Verify staging Firebase email action lifecycle (no email sent)
+        if: vars.FIREBASE_STAGING_RECOVERY_SMOKE_ENABLED == 'true'
+        env:
+          FIREBASE_RECOVERY_SMOKE_CONFIRM: zertainity-staging
+          FIREBASE_STAGING_WEB_API_KEY: ${{ secrets.FIREBASE_STAGING_WEB_API_KEY }}
+        run: node infra/multi-cloud-pilot/gateway/firebase-recovery-smoke.mjs
