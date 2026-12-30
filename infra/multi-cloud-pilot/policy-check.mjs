@@ -71,27 +71,46 @@ test("security actions never switch to an unrelated auth provider",()=>{
   assert.equal(accountSecurityRoute("firebase","change-password",identities,true),"unavailable");
   assert.equal(accountSecurityRoute("workos","change-password",[{provider:"workos",subject:"sso",passwordEnabled:false}],false),"external-identity-provider");
 });
-const fUser={uid:"firebase-user",email:"student@example.test",providerData:[{providerId:"password"}]};
+const fUser={uid:"firebase-user",email:"student@example.test",emailVerified:true,providerData:[{providerId:"password"}]};
 const oldPassword="old-test-password";
 const newPassword="new-test-password";
-test("Firebase password change requires fresh same-user credential proof",async()=>{
-  let updated=false;
-  const auth={currentUser:()=>fUser,reauthenticate:async(u,email,p)=>{
+const basePasswordAuth=()=>({
+  projectId:"zertainity-staging",currentUser:()=>fUser,reload:async()=>{},
+  authorizeCurrentLink:async()=>true,reserveAttempt:async()=>true,
+  reauthenticate:async()=>({user:fUser}),updatePassword:async()=>{},
+});
+test("Firebase password change requires fresh same-user credential proof and exact link",async()=>{
+  let updated=false,checks=0,reservations=0;
+  const auth={...basePasswordAuth(),authorizeCurrentLink:async(s)=>{assert.equal(s,fUser.uid);checks++;return true;},
+    reserveAttempt:async(s)=>{assert.equal(s,fUser.uid);reservations++;return true;},
+    reauthenticate:async(u,email,p)=>{
     assert.equal(u,fUser);assert.equal(email,fUser.email);assert.equal(p,oldPassword);return {user:fUser};
   },updatePassword:async(u,p)=>{assert.equal(u,fUser);assert.equal(p,newPassword);updated=true;}};
-  assert.equal(await changeFirebasePassword(auth,fUser.uid,oldPassword,newPassword,newPassword),true);
-  assert.equal(updated,true);
+  assert.equal(await changeFirebasePassword(auth,fUser.uid,oldPassword,newPassword,newPassword),"changed");
+  assert.equal(updated,true);assert.equal(checks,2);assert.equal(reservations,1);
 });
 test("Firebase denies social-only account, wrong account, failed fresh proof and session switch",async()=>{
   const notPassword={...fUser,providerData:[{providerId:"google.com"}]};
   let updated=0;
-  const base={currentUser:()=>fUser,reauthenticate:async()=>({user:fUser}),updatePassword:async()=>{updated++;}};
-  for(const auth of [{...base,currentUser:()=>notPassword},{...base,reauthenticate:async()=>({user:{...fUser,uid:"other"}})},{...base,reauthenticate:async()=>{throw Error("denied");}},{...base,currentUser:()=>null}]){
-    assert.equal(await changeFirebasePassword(auth,fUser.uid,oldPassword,newPassword,newPassword),false);
+  const base={...basePasswordAuth(),updatePassword:async()=>{updated++;}};
+  for(const auth of [{...base,currentUser:()=>notPassword},{...base,currentUser:()=>({...fUser,emailVerified:false})},
+    {...base,projectId:"production"},{...base,authorizeCurrentLink:async()=>false},{...base,reserveAttempt:async()=>false},
+    {...base,reauthenticate:async()=>({user:{...fUser}})},{...base,reauthenticate:async()=>{throw Error("denied");}},{...base,currentUser:()=>null}]){
+    assert.equal(await changeFirebasePassword(auth,fUser.uid,oldPassword,newPassword,newPassword),"denied");
   }
   let calls=0;
-  assert.equal(await changeFirebasePassword({...base,currentUser:()=>++calls===1?fUser:{...fUser,uid:"other"}},fUser.uid,oldPassword,newPassword,newPassword),false);
+  assert.equal(await changeFirebasePassword({...base,currentUser:()=>++calls===1?fUser:{...fUser,uid:"other"}},fUser.uid,oldPassword,newPassword,newPassword),"denied");
+  let proofs=0;
+  assert.equal(await changeFirebasePassword({...base,authorizeCurrentLink:async()=>++proofs===1},fUser.uid,oldPassword,newPassword,newPassword),"denied");
+  const mutable={...fUser};
+  assert.equal(await changeFirebasePassword({...base,currentUser:()=>mutable,reauthenticate:async()=>{mutable.email="other@example.test";return {user:mutable};}},fUser.uid,oldPassword,newPassword,newPassword),"denied");
   assert.equal(updated,0);
+});
+test("Firebase password change reports ambiguous provider mutation and never retries",async()=>{
+  let attempted=0;
+  const auth={...basePasswordAuth(),updatePassword:async()=>{attempted++;throw Error("network after mutation");}};
+  assert.equal(await changeFirebasePassword(auth,fUser.uid,oldPassword,newPassword,newPassword),"indeterminate");
+  assert.equal(attempted,1);
 });
 
 
@@ -130,5 +149,5 @@ test("malformed account security contracts and database identifiers fail closed"
   assert.equal(accountSecurityRoute("firebase","change-password",identities,"false"),"unavailable");
   assert.equal(await resolve(verified,[{...mapping,canonicalId:[canonicalId]}]),null);
   assert.equal(await resolve(verified,[null]),null);
-  assert.equal(await changeFirebasePassword(null,"uid","old",null,null),false);
+  assert.equal(await changeFirebasePassword(null,"uid","old",null,null),"denied");
 });

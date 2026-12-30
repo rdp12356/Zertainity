@@ -26,32 +26,57 @@ export function accountSecurityRoute(
   return "unavailable";
 }
 
-type FirebaseUser = { uid: string; email: string | null; providerData: readonly { providerId: string }[] };
+type FirebaseUser = {
+  uid: string; email: string | null; emailVerified: boolean;
+  providerData: readonly { providerId: string }[];
+};
 type FirebaseAdapter = {
+  projectId: string;
   currentUser: () => FirebaseUser | null;
-  // Adapt these methods to the official SDK with EmailAuthProvider.credential()
-  // and reauthenticateWithCredential()/updatePassword(). No admin password API.
+  reload: (user: FirebaseUser) => Promise<void>;
+  // This callback must obtain a fresh, server-verified exact canonical-link
+  // authorization for the current native session and provider subject.
+  authorizeCurrentLink: (subject: string) => Promise<boolean>;
+  // This callback must reserve an authenticated subject+ingress rate budget.
+  reserveAttempt: (subject: string) => Promise<boolean>;
+  // Native client SDK only. Passwords never leave the Firebase SDK boundary.
   reauthenticate: (user: FirebaseUser, email: string, currentPassword: string) => Promise<{ user: FirebaseUser }>;
   updatePassword: (user: FirebaseUser, newPassword: string) => Promise<void>;
 };
+export type FirebasePasswordChangeResult = "changed" | "denied" | "indeterminate";
 
 export async function changeFirebasePassword(
   auth: FirebaseAdapter, subject: string, currentPassword: string, next: string, confirmation: string,
-): Promise<boolean> {
-  if (typeof subject !== "string" || !subject.trim() || typeof currentPassword !== "string" ||
-    !currentPassword || typeof next !== "string" || next.length < 12 ||
-    next !== confirmation || next === currentPassword) return false;
+): Promise<FirebasePasswordChangeResult> {
+  if (typeof subject !== "string" || !subject.trim() || subject.length > 128 ||
+    typeof currentPassword !== "string" || !currentPassword || currentPassword.length > 4096 ||
+    typeof next !== "string" || next.length < 12 || next.length > 4096 ||
+    next !== confirmation || next === currentPassword) return "denied";
+  // Denial is definitive only before the provider mutation has begun.
+  let mutating = false;
   try {
+    if (auth.projectId !== "zertainity-staging") return "denied";
     const user = auth.currentUser();
-    if (!user || user.uid !== subject || !user.email || !user.providerData.some(p => p.providerId === "password")) return false;
-    const result = await auth.reauthenticate(user, user.email, currentPassword);
-    const active = auth.currentUser();
-    // A provider or account switch during a challenge must not change a different account.
-    if (result.user.uid !== subject || !active || active.uid !== subject || active !== user) return false;
+    if (!user || user.uid !== subject) return "denied";
+    await auth.reload(user);
+    const email = user.email;
+    const same = () => auth.projectId === "zertainity-staging" &&
+      auth.currentUser() === user && user.uid === subject &&
+      typeof email === "string" && !!email.trim() && user.email === email &&
+      user.emailVerified === true && Array.isArray(user.providerData) &&
+      user.providerData.some(p => p?.providerId === "password");
+    if (!same() || !email || await auth.authorizeCurrentLink(subject) !== true ||
+        !same() || await auth.reserveAttempt(subject) !== true || !same()) return "denied";
+    const result = await auth.reauthenticate(user, email, currentPassword);
+    if (result.user !== user || !same()) return "denied";
+    // Revalidate after the challenge; a disconnect/rate or session change
+    // must not authorize password changes on a different linked identity.
+    if (await auth.authorizeCurrentLink(subject) !== true || !same()) return "denied";
+    mutating = true;
     await auth.updatePassword(user, next);
-    return true;
+    // Do not claim a failed mutation or auto-retry after ambiguous responses.
+    return "changed";
   } catch {
-    return false;
+    return mutating ? "indeterminate" : "denied";
   }
 }
-

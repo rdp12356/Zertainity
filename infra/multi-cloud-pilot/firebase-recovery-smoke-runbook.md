@@ -19,3 +19,9 @@ Official documentation:
 - https://docs.cloud.google.com/identity-platform/docs/access-control
 
 Local: `node --test infra/multi-cloud-pilot/gateway/firebase-recovery-smoke-check.mjs`. Mock tests validate safety controls and cannot establish real Firebase behavior. Real email inbox delivery, onboarding, hosted canonical linking, WorkOS token exchange, actual cross-account isolation, and all production activation checks remain independent gates.
+
+## Staged settings password-change adapter
+
+The isolated `changeFirebasePassword` contract now returns `changed`, `denied`, or `indeterminate`. It requires the staging project, a verified password-enabled user, exact current SDK user object and verified email, trusted canonical native-session/link authorization before and after reauthentication, and one protected rate reservation before attempting credentials. No password or credential is passed to the canonical/rate callbacks. They must be bound to trusted server checks, not browser-supplied identity assertions. After a remote mutation begins, an error is ambiguous: do not automatically resend the update or silently switch providers. Ask the user to check the new credential through the native provider flow; the UI must not claim success unless confirmed.
+
+This is a staged contract and fixture-tested only, not a deployed settings integration. Canonical disconnect/session changes may still race the already-authorized provider call; the app must not describe this as an atomic cross-provider operation.
