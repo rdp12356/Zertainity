@@ -2,8 +2,65 @@
 // The platform secret binding is injected; this module cannot read process.env,
 // provision credentials, fetch secrets by caller-supplied names, or persist them.
 import {PROVIDERS} from './email-providers.mjs';
-export function createStagingEmailSecretReader({mode,getSecret}={}){
+// Optional OAuth client-credentials exchange, with no default fetch. Tokens
+// stay in this reader's memory, never in a database or application response.
+function createSendPulseTokenReader(transport){
+ const valid=v=>typeof v==='string'&&/^[A-Za-z0-9._~+\\/-]{1,1024}={0,2}$/.test(v);
+ let current=null;
+ async function exchange(clientId,clientSecret){
+  const controller=new AbortController();
+  let timer;
+  try{
+   const started=Date.now();
+   const task=(async()=>{
+    const response=await transport('https://api.sendpulse.com/oauth/access_token',{
+     method:'POST',redirect:'manual',signal:controller.signal,
+     headers:{'Content-Type':'application/json','Accept':'application/json'},
+     body:JSON.stringify({grant_type:'client_credentials',client_id:clientId,client_secret:clientSecret})
+    });
+    if(response.status!==200||!response.body)return null;
+    const reader=response.body.getReader();
+    const decoder=new TextDecoder('utf-8',{fatal:true});
+    let raw='',size=0;
+    try{
+     for(;;){
+      const {done,value}=await reader.read();
+      if(done)break;
+      size+=value.byteLength;
+      if(size>8192)return null;
+      raw+=decoder.decode(value,{stream:true});
+     }
+     raw+=decoder.decode();
+    }finally{void reader.cancel().catch(()=>undefined);}
+    const data=JSON.parse(raw);
+    if(!valid(data.access_token)||typeof data.token_type!=='string'||data.token_type.toLowerCase()!=='bearer'||
+     !Number.isSafeInteger(data.expires_in)||data.expires_in<=60||data.expires_in>3600)return null;
+    const expiresAt=started+data.expires_in*1000;
+    return Date.now()<expiresAt-30000?{key:data.access_token,expiresAt}:null;
+   })();
+   const timeout=new Promise(resolve=>{timer=setTimeout(()=>{controller.abort();resolve(null);},5000);});
+   return await Promise.race([task,timeout]);
+  }catch{return null;}finally{clearTimeout(timer);}
+ }
+ return async(clientId,clientSecret)=>{
+  if(!valid(clientId)||!valid(clientSecret))return null;
+  const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
+   new TextEncoder().encode(JSON.stringify([clientId,clientSecret])))),x=>x.toString(16).padStart(2,'0')).join('');
+  if(current?.fingerprint!==fingerprint)current={fingerprint,token:null,pending:null};
+  const entry=current;
+  if(entry.token&&Date.now()<entry.token.expiresAt-30000)return {key:entry.token.key};
+  if(!entry.pending){
+   entry.pending=exchange(clientId,clientSecret).then(token=>{entry.token=token;return token;}).finally(()=>{entry.pending=null;});
+  }
+  const token=await entry.pending;
+  // Concurrent rotation invalidates an already-running exchange.
+  return current===entry&&token?{key:token.key}:null;
+ };
+}
+
+export function createStagingEmailSecretReader({mode,getSecret,sendPulseOAuthTransport}={}){
  if(mode!=='isolated-fixture-only'||typeof getSecret!=='function')throw new Error('isolated secret binding required');
+ const oauth=typeof sendPulseOAuthTransport==='function'?createSendPulseTokenReader(sendPulseOAuthTransport):null;
  const safeRead=async name=>{const v=await getSecret(name);return typeof v==='string'&&v.length>0&&v.length<=1026?v:null;};
  return async(provider,kind)=>{
   const p=PROVIDERS.find(item=>item.id===provider);
@@ -11,6 +68,10 @@ export function createStagingEmailSecretReader({mode,getSecret}={}){
   const prefix='ZERTAINITY_STAGING_EMAIL_'+p.id.toUpperCase()+'_'+kind.toUpperCase();
   try{
    const key=await safeRead(prefix+'_KEY');
+   if(!key&&p.id==='sendpulse'&&oauth){
+    const clientId=await safeRead(prefix+'_CLIENT_ID'),clientSecret=await safeRead(prefix+'_CLIENT_SECRET');
+    return await oauth(clientId,clientSecret);
+   }
    if(!key)return null;
    if(p.id==='mailjet'){const secret=await safeRead(prefix+'_SECRET');return secret?{key,secret}:null;}
    if(p.id==='mailgun'){

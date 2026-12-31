@@ -110,3 +110,62 @@ test('new fixed secret names and contact monitoring',async()=>{
  assert.deepEqual(await reader('loops','transactional'),{key:'fake-key',template:key.template});
  assert.deepEqual(await reader('onesignal','newsletter'),{key:'fake-key',appId:key.appId});assert.equal(await reader('onesignal','transactional'),null);
 });
+
+test('SendPulse OAuth uses fixed endpoint, injected transport and single-flight token cache',async()=>{
+ const prefix='ZERTAINITY_STAGING_EMAIL_SENDPULSE_TRANSACTIONAL';
+ const values={[prefix+'_CLIENT_ID']:'fixture-client',[prefix+'_CLIENT_SECRET']:'fixture-secret'};
+ let calls=0;
+ const reader=createStagingEmailSecretReader({mode:'isolated-fixture-only',getSecret:async n=>values[n],
+  sendPulseOAuthTransport:async(url,opts)=>{
+   calls++;assert.equal(url,'https://api.sendpulse.com/oauth/access_token');
+   assert.equal(opts.method,'POST');assert.equal(opts.redirect,'manual');
+   assert.deepEqual(JSON.parse(opts.body),{grant_type:'client_credentials',client_id:'fixture-client',client_secret:values[prefix+'_CLIENT_SECRET']});
+   return new Response(JSON.stringify({access_token:'fixture-token-'+calls,token_type:'Bearer',expires_in:3600}));
+  }});
+ const results=await Promise.all(Array.from({length:20},()=>reader('sendpulse','transactional')));
+ assert.ok(results.every(r=>r?.key==='fixture-token-1'));assert.equal(calls,1);
+ assert.deepEqual(await reader('sendpulse','transactional'),{key:'fixture-token-1'});
+ values[prefix+'_CLIENT_SECRET']='rotated-fixture-secret';
+ assert.deepEqual(await reader('sendpulse','transactional'),{key:'fixture-token-2'});assert.equal(calls,2);
+ values[prefix+'_KEY']='fixture-static-key';
+ assert.deepEqual(await reader('sendpulse','transactional'),{key:'fixture-static-key'});assert.equal(calls,2);
+ assert.equal(await reader('sendpulse','newsletter'),null);
+});
+test('SendPulse OAuth rejects non-200, invalid tokens, oversized bodies and missing credentials',async()=>{
+ const read=async n=>n.endsWith('_CLIENT_ID')?'fixture-id':n.endsWith('_CLIENT_SECRET')?'fixture-secret':null;
+ for(const response of [
+  new Response(null,{status:302}),new Response(null,{status:401}),new Response('not-json'),new Response('x'.repeat(8193)),
+  new Response(JSON.stringify({access_token:'invalid token',token_type:'Bearer',expires_in:3600})),
+  new Response(JSON.stringify({access_token:'token',token_type:'Basic',expires_in:3600})),
+  new Response(JSON.stringify({access_token:'token',token_type:'Bearer',expires_in:0})),
+  new Response(JSON.stringify({access_token:'token',token_type:'Bearer',expires_in:7200}))
+ ]){
+  const reader=createStagingEmailSecretReader({mode:'isolated-fixture-only',getSecret:read,sendPulseOAuthTransport:async()=>response});
+  assert.equal(await reader('sendpulse','transactional'),null);
+ }
+ const reader=createStagingEmailSecretReader({mode:'isolated-fixture-only',getSecret:async()=>null,sendPulseOAuthTransport:async()=>assert.fail('no request allowed')});
+ assert.equal(await reader('sendpulse','transactional'),null);
+ const noTransport=createStagingEmailSecretReader({mode:'isolated-fixture-only',getSecret:read});
+ assert.equal(await noTransport('sendpulse','transactional'),null);
+});
+
+test('SendPulse OAuth refreshes before expiry and rejects stale exchange during rotation',async(t)=>{
+ t.mock.timers.enable({apis:['Date'],now:100000});
+ let secret='fixture-secret',calls=0,release;
+ const reader=createStagingEmailSecretReader({mode:'isolated-fixture-only',
+  getSecret:async n=>n.endsWith('_CLIENT_ID')?'fixture-id':n.endsWith('_CLIENT_SECRET')?secret:null,
+  sendPulseOAuthTransport:async()=>{
+   const index=++calls;
+   if(index===3)await new Promise(resolve=>{release=resolve;});
+   return new Response(JSON.stringify({access_token:'fixture-token-'+index,token_type:'Bearer',expires_in:120}));
+  }});
+ assert.deepEqual(await reader('sendpulse','transactional'),{key:'fixture-token-1'});
+ t.mock.timers.tick(91000);
+ assert.deepEqual(await reader('sendpulse','transactional'),{key:'fixture-token-2'});
+ secret='fixture-rotated';
+ const stale=reader('sendpulse','transactional');
+ while(!release)await new Promise(resolve=>setImmediate(resolve));
+ secret='fixture-rotated-again';
+ assert.deepEqual(await reader('sendpulse','transactional'),{key:'fixture-token-4'});
+ release();assert.equal(await stale,null);
+});
