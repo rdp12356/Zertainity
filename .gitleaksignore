@@ -7,3 +7,6 @@
 65ae372dc36361e98a6a0e03dfb0cd796971966d:.env:jwt:2
 # 2026-12-16: historical ConsentContext STORAGE_KEY is a localStorage consent preference label, not a credential. Verified at the exact commit; no network or auth use.
 3f18affbbeb2ad00c670316d93c07c45d8a8109c:src/contexts/ConsentContext.tsx:generic-api-key:11
+# 2027-01-01: exact historical Mailjet test fixtures, verified mocked transports and synthetic credentials.
+c96ac8e32919a2aee00f4f015fd7f32d64f982f0:infra/multi-cloud-pilot/mailjet-sandbox-check.mjs:generic-api-key:4
+c72581d6ccd2e9adfb44ce1668a3940aed33595a:infra/multi-cloud-pilot/mailjet-preflight-check.mjs:generic-api-key:4
