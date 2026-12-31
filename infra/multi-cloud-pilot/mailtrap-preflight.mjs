@@ -33,7 +33,7 @@ export async function mailtrapPreflight({key,transport}={}){
   const id=safeId(matches[0].id);
   const domains=await read(base+'/'+id+'/sending_domains');
   if(domains.status!==200)return state('verified','matched',[401,403].includes(domains.status)?'list-scope-restricted':'list-unavailable');
-  const list=Array.isArray(domains.data)?domains.data:domains.data?.sending_domains;
+  const list=Array.isArray(domains.data)?domains.data:[domains.data?.sending_domains,domains.data?.domains,domains.data?.data].find(Array.isArray);
   if(!Array.isArray(list))return state('verified','matched','list-format-unrecognized');
   const selected=list.filter(d=>d?.domain_name===domainName&&safeId(d.id));
   if(selected.length!==1)return state('verified','matched','not-found');

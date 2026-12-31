@@ -30,3 +30,10 @@ test('scope-restricted domain list is distinguishable without broadening access'
  let calls=0;const result=await mailtrapPreflight({key,transport:async()=>++calls===1?new Response(JSON.stringify([{id:123,name:'Zertainity Support'}])):new Response(null,{status:403})});
  assert.equal(result.domain,'list-scope-restricted');assert.equal(calls,2);
 });
+
+test('bounded recognized domain-list envelope still requires exact domain',async()=>{
+ for(const field of ['sending_domains','domains','data']){
+  let calls=0;const result=await mailtrapPreflight({key,transport:async()=>new Response(JSON.stringify(++calls===1?[{id:123,name:'Zertainity Support'}]:calls===2?{[field]:[{id:789,domain_name:'zertainity.in'}]}:{id:789,domain_name:'zertainity.in',dns_verified:true,compliance_status:'compliant'}))});
+  assert.equal(result.dns,true);assert.equal(result.compliance,'compliant');
+ }
+});
