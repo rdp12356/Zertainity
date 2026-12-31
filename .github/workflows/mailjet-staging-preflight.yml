@@ -1,4 +1,4 @@
-name: Mailjet staging read-only preflight
+name: Mailjet staging verification
 on:
   push:
     branches: [staging/multi-cloud-policy-pilot]
@@ -6,6 +6,8 @@ on:
       - '.github/workflows/mailjet-staging-preflight.yml'
       - 'infra/multi-cloud-pilot/mailjet-preflight.mjs'
       - 'infra/multi-cloud-pilot/mailjet-preflight-check.mjs'
+      - 'infra/multi-cloud-pilot/mailjet-sandbox.mjs'
+      - 'infra/multi-cloud-pilot/mailjet-sandbox-check.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,9 +28,14 @@ jobs:
         with:
           node-version: '22'
       - name: Verify mocked safety gates before binding credentials
-        run: node --test infra/multi-cloud-pilot/mailjet-preflight-check.mjs
+        run: node --test infra/multi-cloud-pilot/mailjet-preflight-check.mjs infra/multi-cloud-pilot/mailjet-sandbox-check.mjs
       - name: Verify Mailjet credentials and domain record (GET only)
         env:
           ZERTAINITY_STAGING_EMAIL_MAILJET_TRANSACTIONAL_KEY: ${{ secrets.ZERTAINITY_STAGING_EMAIL_MAILJET_TRANSACTIONAL_KEY }}
           ZERTAINITY_STAGING_EMAIL_MAILJET_TRANSACTIONAL_SECRET: ${{ secrets.ZERTAINITY_STAGING_EMAIL_MAILJET_TRANSACTIONAL_SECRET }}
         run: node infra/multi-cloud-pilot/mailjet-preflight.mjs
+      - name: Validate single synthetic payload in Mailjet SandboxMode (no delivery)
+        env:
+          ZERTAINITY_STAGING_EMAIL_MAILJET_TRANSACTIONAL_KEY: ${{ secrets.ZERTAINITY_STAGING_EMAIL_MAILJET_TRANSACTIONAL_KEY }}
+          ZERTAINITY_STAGING_EMAIL_MAILJET_TRANSACTIONAL_SECRET: ${{ secrets.ZERTAINITY_STAGING_EMAIL_MAILJET_TRANSACTIONAL_SECRET }}
+        run: node infra/multi-cloud-pilot/mailjet-sandbox.mjs
