@@ -25,3 +25,8 @@ test('unknown domain or unsupported compliance remains fail closed',async()=>{
  let calls=0;const result=await mailtrapPreflight({key,transport:async()=>new Response(JSON.stringify(++calls===1?[{id:123,name:'Zertainity Support'}]:calls===2?[{id:789,domain_name:'zertainity.in'}]:{domain_name:'zertainity.in',dns_verified:false,compliance_status:'private-string'}))});
  assert.equal(result.dns,false);assert.equal(result.compliance,'unknown');
 });
+
+test('scope-restricted domain list is distinguishable without broadening access',async()=>{
+ let calls=0;const result=await mailtrapPreflight({key,transport:async()=>++calls===1?new Response(JSON.stringify([{id:123,name:'Zertainity Support'}])):new Response(null,{status:403})});
+ assert.equal(result.domain,'list-scope-restricted');assert.equal(calls,2);
+});

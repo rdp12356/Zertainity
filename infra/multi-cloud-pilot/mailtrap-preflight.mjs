@@ -4,7 +4,7 @@ const base='https://mailtrap.io/api/accounts';
 const accountName='Zertainity Support',domainName='zertainity.in';
 const safeId=v=>typeof v==='number'&&Number.isSafeInteger(v)&&v>0?String(v):typeof v==='string'&&/^[1-9][0-9]{0,15}$/.test(v)?v:null;
 const valid=v=>typeof v==='string'&&/^[A-Za-z0-9._~+\\/-]{16,1024}={0,2}$/.test(v);
-const complianceStates=new Set(['approved','verified','allowed','under_review','awaiting_questionnaire','awaiting_card_verification','demo_exhausted','rejected','blocked','pending','pending_cc','initial','exhausted']);
+const complianceStates=new Set(['approved','compliant','verified','allowed','under_review','awaiting_questionnaire','awaiting_card_verification','demo_exhausted','rejected','blocked','pending','pending_cc','initial','exhausted']);
 export async function mailtrapPreflight({key,transport}={}){
  const state=(auth,account='unchecked',domain='unchecked',dns=false,compliance='unchecked')=>({auth,account,domain,dns,compliance});
  if(!valid(key)||typeof transport!=='function')return state('missing-or-invalid');
@@ -32,12 +32,14 @@ export async function mailtrapPreflight({key,transport}={}){
   if(matches.length!==1)return state('verified','not-unique');
   const id=safeId(matches[0].id);
   const domains=await read(base+'/'+id+'/sending_domains');
-  if(domains.status!==200)return state('verified','matched','unavailable');
-  if(!Array.isArray(domains.data))return state('verified','matched','unavailable');
-  const selected=domains.data.filter(d=>d?.domain_name===domainName&&safeId(d.id));
+  if(domains.status!==200)return state('verified','matched',[401,403].includes(domains.status)?'list-scope-restricted':'list-unavailable');
+  const list=Array.isArray(domains.data)?domains.data:domains.data?.sending_domains;
+  if(!Array.isArray(list))return state('verified','matched','list-format-unrecognized');
+  const selected=list.filter(d=>d?.domain_name===domainName&&safeId(d.id));
   if(selected.length!==1)return state('verified','matched','not-found');
   const detail=await read(base+'/'+id+'/sending_domains/'+safeId(selected[0].id));
-  if(detail.status!==200||detail.data?.domain_name!==domainName)return state('verified','matched','unavailable');
+  if(detail.status!==200)return state('verified','matched',[401,403].includes(detail.status)?'detail-scope-restricted':'detail-unavailable');
+  if(detail.data?.domain_name!==domainName)return state('verified','matched','detail-format-unrecognized');
   const compliance=complianceStates.has(detail.data.compliance_status)?detail.data.compliance_status:'unknown';
   return state('verified','matched','record-found',detail.data.dns_verified===true,compliance);
  }catch{return state('unavailable');}
