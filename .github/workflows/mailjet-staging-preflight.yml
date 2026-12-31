@@ -1,0 +1,34 @@
+name: Mailjet staging read-only preflight
+on:
+  push:
+    branches: [staging/multi-cloud-policy-pilot]
+    paths:
+      - '.github/workflows/mailjet-staging-preflight.yml'
+      - 'infra/multi-cloud-pilot/mailjet-preflight.mjs'
+      - 'infra/multi-cloud-pilot/mailjet-preflight-check.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mailjet-staging-preflight
+  cancel-in-progress: true
+jobs:
+  preflight:
+    if: github.repository == 'rdp12356/Zertainity' && github.ref == 'refs/heads/staging/multi-cloud-policy-pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: email-staging
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Verify mocked safety gates before binding credentials
+        run: node --test infra/multi-cloud-pilot/mailjet-preflight-check.mjs
+      - name: Verify Mailjet credentials and domain record (GET only)
+        env:
+          ZERTAINITY_STAGING_EMAIL_MAILJET_TRANSACTIONAL_KEY: ${{ secrets.ZERTAINITY_STAGING_EMAIL_MAILJET_TRANSACTIONAL_KEY }}
+          ZERTAINITY_STAGING_EMAIL_MAILJET_TRANSACTIONAL_SECRET: ${{ secrets.ZERTAINITY_STAGING_EMAIL_MAILJET_TRANSACTIONAL_SECRET }}
+        run: node infra/multi-cloud-pilot/mailjet-preflight.mjs
