@@ -114,5 +114,5 @@ For the selected free-first business and engineering stack, monitoring schedule 
 ---
 
 <div align="center">
-  <i>Proprietary — All Rights Reserved © 2026 Zertainity. See <a href="./LICENSE">LICENSE</a>.</i>
+  <i>Proprietary — All Rights Reserved © 2026–2027 Zertainity. See <a href="./LICENSE">LICENSE</a>.</i>
 </div>

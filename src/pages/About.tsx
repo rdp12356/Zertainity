@@ -6,6 +6,7 @@ import { useNavigate } from "react-router-dom";
 
 import { useSetCurves } from "@/components/CurvesContext";
 import { SEO } from "@/components/SEO";
+import { FOUNDING_YEAR, getCurrentCalendarYear } from "@/lib/calendarYear";
 
 export default function About() {
     const navigate = useNavigate();
@@ -152,7 +153,7 @@ export default function About() {
                         className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-[13px] font-light bg-[color:var(--z-canvas)] border border-[color:var(--z-border)] text-[color:var(--z-ink-muted)]"
                     >
                         <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                        Platform Built & Maintained in 2026
+                        Established in {FOUNDING_YEAR} · Maintained in {getCurrentCalendarYear()}
                     </div>
                 </div>
             </main>

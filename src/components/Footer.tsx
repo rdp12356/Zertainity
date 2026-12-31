@@ -1,5 +1,6 @@
 import { Logo } from "@/components/Logo";
 import { Link } from "react-router-dom";
+import { getCopyrightYears } from "@/lib/calendarYear";
 
 function scrollToTop() {
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -87,7 +88,7 @@ const linkGroups = [
 ];
 
 export function Footer() {
-    const currentYear = new Date().getFullYear();
+    const copyrightYears = getCopyrightYears();
 
     return (
         <footer className="relative transition-colors duration-300 bg-[var(--z-surface-dark)] text-[var(--z-surface-dark-muted)]">
@@ -177,7 +178,7 @@ export function Footer() {
                 {/* Copyright bar */}
                 <div className="flex flex-col sm:flex-row justify-between items-center gap-4 text-[12px] font-light text-[var(--z-surface-dark-muted)]">
                     <span>
-                        Designed with care by Johan Manoj &amp; Viney Ragesh. © {currentYear}{" "}
+                        Designed with care by Johan Manoj &amp; Viney Ragesh. © {copyrightYears}{" "}
                         Zertainity.
                     </span>
 
