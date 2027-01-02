@@ -8,6 +8,7 @@ import { useNavigate } from "react-router-dom";
 import { ArrowLeft, CalendarDays, ExternalLink, FileText, GraduationCap, Info, Search } from "lucide-react";
 
 import { SEO } from "@/components/SEO";
+import { getCurrentCalendarYear } from "@/lib/calendarYear";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -231,7 +232,7 @@ const Exams = () => {
         title="Indian Entrance Exams Guide"
         description="Complete guide to Indian entrance exams — JEE, NEET, CUET, CLAT, NDA, UPSC, and more. Application steps, eligibility, dates, syllabus, and career pathways for every major exam."
         canonical="/exams"
-        keywords="JEE Main 2026, NEET 2026, CUET, CLAT exam, NDA exam, UPSC, entrance exams India, college entrance exams, exam dates India, exam preparation guide"
+        keywords={`JEE Main ${getCurrentCalendarYear()}, NEET ${getCurrentCalendarYear()}, CUET, CLAT exam, NDA exam, UPSC, entrance exams India, college entrance exams, exam dates India, exam preparation guide`}
         breadcrumbs={[
           { name: "Home", path: "/" },
           { name: "Exams", path: "/exams" },
