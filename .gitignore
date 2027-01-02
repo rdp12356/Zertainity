@@ -49,3 +49,6 @@ archive/
 
 # Generated local OCR runtime assets
 /public/ocr-v6/
+
+# GitHub Actions keyless ADC export
+gha-creds-*.json

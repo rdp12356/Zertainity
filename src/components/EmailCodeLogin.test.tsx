@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { EmailCodeLogin } from "./EmailCodeLogin";
 import { supabase } from "@/integrations/supabase/client";
+jest.mock("@/lib/authProviderFlags", () => ({ authProviderFlags: { captchaRequired: false, captchaSiteKey: undefined } }));
 jest.mock("@/integrations/supabase/client", () => ({
   supabase: { auth: { signInWithOtp: jest.fn(), verifyOtp: jest.fn() } },
 }));

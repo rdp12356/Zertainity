@@ -1,0 +1,10 @@
+# Cloudflare Worker staging rollout
+
+The existing production frontend stays on Cloudflare Pages. The separate zertainity-auth-pilot Worker has no routes, public workers.dev hostname or preview URLs, bindings or credentials. Its deployed entry returns a no-store 404 for every request. The tested router is a composition seam, not a publicly enabled gateway. No environment variable or incoming HTTP request can enable it.
+
+Before exposing the staging router:
+- Verify real Firebase revoked-token check and genuine WorkOS callback/token exchange and canonical Supabase session, all against staging; do not forward credentials from one provider to another.
+- Apply and independently test remaining disconnect, revocation and security-overview SQL on the isolated staging database; verify restricted role grants. Provision isolated NOLOGIN-derived credentials only after review; do not reuse existing zertainity-workos-staging Hyperdrive (different role). Use a dedicated Hyperdrive binding with query caching disabled, correct role and Supabase Tokyo region, no privileged connection string. Confirm current Workers/Hyperdrive Free quotas; no billing upgrades.
+- Bind edge ingress limiter before DB and provider traffic. Trusted normalized network context only, HMAC-only persistence; shared SQL limiter is authoritative. Explicit server-owned short-lived admission attestation required on every route; provider flags independent. No public runtime endpoint with operator access, no arbitrary origin, no production identity or tokens.
+- Enable observability before production, but never record callback query, tokens, IP, cookies, bodies or identity data. This dark stage disables invocation logs and traces; review sanitization and sampling before enabling traces on routes.
+- Keep workers.dev and previews disabled until an approved bounded test window; test with disposable identities and verify cleanup. No production DNS switch, routes, paid services, live session issuance or provider secret in this change. Deploy previous closed version on any ambiguity.

@@ -1,0 +1,69 @@
+name: Firebase staging smoke
+
+on:
+  push:
+    branches: [staging/multi-cloud-policy-pilot]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: firebase-staging-smoke
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    if: >-
+      github.repository == 'rdp12356/Zertainity' &&
+      github.ref == 'refs/heads/staging/multi-cloud-policy-pilot' &&
+      vars.FIREBASE_STAGING_SMOKE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: firebase-staging
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install and audit the isolated Admin SDK
+        working-directory: infra/multi-cloud-pilot/firebase-admin
+        run: |
+          npm ci --omit=optional --ignore-scripts --no-audit
+          npm audit --omit=optional --audit-level=high
+      - name: Verify staging inputs are configured
+        env:
+          FIREBASE_STAGING_WEB_API_KEY: ${{ secrets.FIREBASE_STAGING_WEB_API_KEY }}
+          SUPABASE_STAGING_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_STAGING_PUBLISHABLE_KEY }}
+          WIF_PROVIDER: ${{ vars.FIREBASE_STAGING_WIF_PROVIDER }}
+          SERVICE_ACCOUNT: ${{ vars.FIREBASE_STAGING_SERVICE_ACCOUNT }}
+        run: |
+          if [[ -z "$FIREBASE_STAGING_WEB_API_KEY" || -z "$SUPABASE_STAGING_PUBLISHABLE_KEY" ||
+                -z "$WIF_PROVIDER" || "$SERVICE_ACCOUNT" != *@zertainity-staging.iam.gserviceaccount.com ]]; then
+            echo 'The firebase-staging environment is missing required staging configuration.'
+            exit 1
+          fi
+      - name: Obtain keyless staging ADC
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          project_id: zertainity-staging
+          workload_identity_provider: ${{ vars.FIREBASE_STAGING_WIF_PROVIDER }}
+          service_account: ${{ vars.FIREBASE_STAGING_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+      - name: Verify live Firebase and Supabase staging authentication
+        env:
+          FIREBASE_SMOKE_CONFIRM: zertainity-staging
+          FIREBASE_STAGING_WEB_API_KEY: ${{ secrets.FIREBASE_STAGING_WEB_API_KEY }}
+          SUPABASE_STAGING_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_STAGING_PUBLISHABLE_KEY }}
+        run: node infra/multi-cloud-pilot/gateway/firebase-smoke.mjs
+      - name: Verify staging Firebase email action lifecycle (no email sent)
+        if: vars.FIREBASE_STAGING_RECOVERY_SMOKE_ENABLED == 'true'
+        env:
+          FIREBASE_RECOVERY_SMOKE_CONFIRM: zertainity-staging
+          FIREBASE_STAGING_WEB_API_KEY: ${{ secrets.FIREBASE_STAGING_WEB_API_KEY }}
+        run: node infra/multi-cloud-pilot/gateway/firebase-recovery-smoke.mjs

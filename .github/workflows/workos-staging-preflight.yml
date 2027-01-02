@@ -1,0 +1,31 @@
+name: WorkOS staging preflight
+on:
+  push:
+    branches: [staging/multi-cloud-policy-pilot]
+    paths:
+      - '.github/workflows/workos-staging-preflight.yml'
+      - 'infra/multi-cloud-pilot/workos-preflight*.mjs'
+      - 'infra/multi-cloud-pilot/workos-fresh.ts'
+      - 'infra/multi-cloud-pilot/workos-jwt/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: workos-staging-preflight
+  cancel-in-progress: true
+jobs:
+  preflight:
+    if: github.repository == 'rdp12356/Zertainity' && github.ref == 'refs/heads/staging/multi-cloud-policy-pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Check fixed staging WorkOS endpoints without real auth
+        env:
+          WORKOS_PREFLIGHT_CONFIRM: client_01MASPQZ98FNZNXQ5S989QH13M
+        run: node infra/multi-cloud-pilot/workos-preflight.mjs

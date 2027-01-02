@@ -1,0 +1,18 @@
+:root {
+  --background: 240 33% 98%; --foreground: 237 24% 17%; --border: 237 19% 86%;
+  --muted-foreground: 235 13% 40%; --primary: 249 62% 51%; --card: 0 0% 100%;
+  --font-serif: Georgia, serif; color-scheme: light; font-family: system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: hsl(var(--background)); }
+p,h1 { margin: 0; }
+[hidden] { display: none !important; }
+.stage-label { font-size: 12px; font-weight: 600; color: hsl(var(--primary)); margin-bottom: 12px; }
+.stage-note { padding: 13px; color: hsl(var(--muted-foreground)); font-size: 13px; line-height: 1.55; background: hsl(var(--background)); border-radius: 12px; margin: 14px 0; }
+#availability,#result { font-size: 14px; line-height: 1.5; margin: 12px 0; }
+.z-auth-field input, .z-auth-field select { width: 100%; border-radius: 10px; border: 1px solid hsl(var(--border)); padding: 12px; font: inherit; min-height: 46px; background: hsl(var(--card)); color: hsl(var(--foreground)); }
+.z-auth-field input:focus-visible, .z-auth-field select:focus-visible, button:focus-visible { outline: 2px solid hsl(var(--primary)); outline-offset: 3px; }
+.z-auth-primary { font: inherit; cursor: pointer; border: 0; }
+.z-auth-primary:disabled { cursor: wait; opacity: .65; }
+.z-auth-orbit-core { display: grid; place-items: center; font-size: 40px; }
+@media (prefers-color-scheme: dark) { :root { --background: 233 29% 12%; --foreground: 235 30% 94%; --border: 235 19% 28%; --muted-foreground: 235 16% 72%; --primary: 250 76% 72%; --card: 233 25% 17%; color-scheme: dark; } }

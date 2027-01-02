@@ -39,7 +39,11 @@
     }
   },
   "include": [
-    "src"
+    "src",
+    "infra/multi-cloud-pilot/staging-auth-page.ts",
+    "infra/multi-cloud-pilot/staging-auth-security.ts",
+    "infra/multi-cloud-pilot/supabase-mfa.ts",
+    "supabase/functions/_shared/support-budget.ts"
   ],
   "exclude": [
     "src/**/*.test.ts",
