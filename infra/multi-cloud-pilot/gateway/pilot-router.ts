@@ -43,14 +43,14 @@ type Deps = {
 };
 export function closedResponse(): Response {
   return new Response("Not found",{status:404,headers:{
-    "cache-control":"private, no-store","content-type":"text/plain; charset=utf-8",
+    "cache-control":"no-store","content-type":"text/plain; charset=utf-8",
     "x-content-type-options":"nosniff","referrer-policy":"no-referrer","x-frame-options":"DENY",
     "cross-origin-resource-policy":"same-origin","x-robots-tag":"noindex, nofollow"
   }});
 }
 function overviewResponse(status:number,data:object):Response {
   return new Response(JSON.stringify(data),{status,headers:{
-    "content-type":"application/json; charset=utf-8","cache-control":"private, no-store",
+    "content-type":"application/json; charset=utf-8","cache-control":"no-store",
     "x-content-type-options":"nosniff","referrer-policy":"no-referrer","x-frame-options":"DENY",
     "cross-origin-resource-policy":"same-origin","x-robots-tag":"noindex, nofollow"
   }});
