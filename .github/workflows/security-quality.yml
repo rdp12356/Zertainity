@@ -38,6 +38,13 @@ jobs:
           npm ci --ignore-scripts --no-audit
           npm audit --omit=dev --audit-level=high
           node --experimental-strip-types --test verify-check.mjs
+      - name: Verify isolated Hyperdrive staging adapters
+        working-directory: infra/multi-cloud-pilot/gateway-db
+        run: |
+          npm ci --ignore-scripts --no-audit
+          npm audit --omit=dev --audit-level=high
+          node --test connect.test.mjs
+          node --experimental-strip-types --input-type=module -e 'import {handleBoundGateway} from "./gateway.mjs"; if((await handleBoundGateway(new Request("https://example.invalid"),{},{})).status!==404) process.exit(1)'
       - name: Security handoff regression checks
         run: node scripts/verify-security-handoff.cjs
       - name: Verify audited handoff remediations
