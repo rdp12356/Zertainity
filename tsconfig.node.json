@@ -20,6 +20,7 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": [
-    "vite.config.ts"
+    "vite.config.ts",
+    "infra/multi-cloud-pilot/hosting-auth-build.ts"
   ]
 }
